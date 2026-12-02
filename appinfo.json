@@ -6,6 +6,7 @@
   "versionLabel": "1.0",
   "versionCode": 1,
   "sdkVersion": "3",
+  "manifestVersion": 1,
   "projectType": "native",
   "enableMultiJS": false,
   "watchapp": {

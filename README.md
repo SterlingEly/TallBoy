@@ -15,7 +15,7 @@ A Pebble watchface built around oversized vector-drawn digits that dynamically s
 
 ## Current status
 
-Internal version **v3.70** targets all 7 Pebble platforms. Animated digits, three display layouts, health and weather data, and pace-based background color are all working. Round platform support was added in v3.60–v3.61 with per-column digit heights that follow the circular bezel; in v3.64 the Pebble Round 2 (gabbro, 260×260) got its own geometry instead of sharing the original Time Round's (chalk, 180×180), and v3.65 / v3.66 tightened the digit-to-colon spacing on gabbro and chalk to match the Time 2 design. **v3.67 raised the round digit heights (measured against the bezel) and brought the wide and stacked left/right layouts to both round watches.** v3.68 widened the gabbro digit and colon spacing to 2 units and v3.69 made the gabbro stacked layouts follow it. **v3.70 relaxes the gabbro spacing from 2 units to 1.5 units** (the 2U spread looked good in full view but crunched the stacked digits; the digits get taller again, with outer columns 158 px and inner columns 224 px), **and changes how round watches handle Quick View: full-time mode pins the digit tops and shortens only the bottoms to fit above the panel, while wide and stacked info modes ignore Quick View entirely so nothing moves** (chalk uses the same code path; its spacing is unchanged). The v3.65–v3.70 changes still need device verification. A config page (PebbleKit JS) covers layouts, units, info slots and colors; v3.62 added three pace palettes (dark / medium / light) and a colon color, and v3.63 added air quality (AQI) from Open-Meteo, now confirmed working on device.
+Internal version **v3.70** targets all 7 Pebble platforms. Animated digits, three display layouts, health and weather data, and pace-based background color are implemented; verification varies by revision and device. Round platform support was added in v3.60–v3.61 with per-column digit heights that follow the circular bezel; in v3.64 the Pebble Round 2 (gabbro, 260×260) got its own geometry instead of sharing the original Time Round's (chalk, 180×180), and v3.65 / v3.66 tightened the digit-to-colon spacing on gabbro and chalk to match the Time 2 design. **v3.67 raised the round digit heights (measured against the bezel) and brought the wide and stacked left/right layouts to both round watches.** v3.68 widened the gabbro digit and colon spacing to 2 units and v3.69 made the gabbro stacked layouts follow it. **v3.70 relaxes the gabbro spacing from 2 units to 1.5 units** (the 2U spread looked good in full view but crunched the stacked digits; the digits get taller again, with outer columns 158 px and inner columns 224 px), **and changes how round watches handle Quick View: full-time mode pins the digit tops and shortens only the bottoms to fit above the panel, while wide and stacked info modes ignore Quick View entirely so nothing moves** (chalk uses the same code path; its spacing is unchanged). The v3.65–v3.70 changes still need device verification. A config page (PebbleKit JS) covers layouts, units, info slots and colors; v3.62 added three pace palettes (dark / medium / light) and a colon color, and v3.63 added air quality (AQI) from Open-Meteo, now confirmed working on device.
 
 TallBoy is not on any store yet. [`STORE_LISTING.md`](STORE_LISTING.md) holds its store listing (while unpublished the file is the listing; once published, edits become update drafts).
 
@@ -43,7 +43,7 @@ Three display modes, accessible by shake or configured as always-on:
 | Wide | Up to 3 info slots above + 3 below time; digits fill remaining space; empty slots collapse |
 | Stacked L / R | Stacked hour/minute digits on one side, up to 8 info slots in a column on the other |
 
-All three layouts work on every platform. On the round watches (chalk, gabbro) the digit columns follow the circular bezel — outer columns shorter, inner columns taller, no clipping — and the info layouts adapt to the circle:
+The source implements all three layouts for all seven targets; the latest round layouts still need watch verification. On the round watches (chalk, gabbro) the digit columns follow the circular bezel — outer columns shorter, inner columns taller, no clipping — and the info layouts adapt to the circle:
 
 - **Wide:** short-format lines only, inset to fit the bezel (Pebble Round 2: 2 lines above and 2 below; Pebble Time Round: 1 and 1). Slots that only have a long form (for example the combined Temp + UV + AQI line) don't appear on round.
 - **Stacked:** the top digits' tops and the bottom digits' bottoms stretch to the same bounds as the full view, and the other ends meet at the middle; the info column is clamped to the bezel.
@@ -76,7 +76,7 @@ On color platforms with health data, the background color reflects today's step 
 | ≤ 200% | Green |
 | ≤ 400% | Blue |
 | ≤ 700% | Indigo |
-| ≤ 1000% | Vivid Violet |
+| Above 700% | Vivid Violet |
 
 (The table shows the medium palette; dark and light palettes use the same thresholds.)
 
@@ -84,7 +84,7 @@ On color platforms with health data, the background color reflects today's step 
 
 ## Weather, solar and air-quality data
 
-Fetched by PebbleKit JS (`src/pkjs/index.js`) on watch connect and every 30 minutes, using the [Open-Meteo API](https://open-meteo.com/) (no API key required). Air-quality data is CAMS ENSEMBLE data via Open-Meteo.
+Fetched by PebbleKit JS (`src/pkjs/index.js`) on startup and every 30 minutes, using the [Open-Meteo API](https://open-meteo.com/) (no API key required). The phone requests location and sends its latitude/longitude to Open-Meteo to get local conditions. Missing weather data does not stop the face from telling time. Air-quality data is CAMS ENSEMBLE data via Open-Meteo.
 
 Weather, UV and AQI data ages out after 3 hours without a phone update. Sunrise and sunset times never age out.
 
@@ -98,7 +98,9 @@ All 7 Pebble platforms: aplite, basalt, chalk, diorite, emery, flint, gabbro.
 
 ## Build
 
-Import `SterlingEly/TallBoy` (branch: `main`) into [CloudPebble](https://cloudpebble.net) and build. See [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) for CloudPebble-specific rules and known traps.
+For CloudPebble, import `SterlingEly/TallBoy` and choose the branch to build in [CloudPebble](https://cloudpebble.net). For a local checkout, install the [Pebble SDK](https://developer.repebble.com/sdk/) and run `pebble build` from the repository root; inspect the resulting PBW for the PebbleKit JavaScript companion as well as the target binaries. To check the phone-side weather mapping without live location or a watch, run `node --test tests/weather.test.cjs`.
+
+See [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) for geometry, decisions, source gaps and device verification.
 
 ---
 

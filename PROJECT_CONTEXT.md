@@ -18,6 +18,14 @@ The watchface supports all seven Pebble hardware platforms, three display layout
 
 ---
 
+## Rebuild guide and evidence boundary
+
+The authoritative implementation is `src/main.c`, `src/pkjs/index.js`, `appinfo.json` and `wscript`, interpreted alongside the design and failure history in this file. The `resources/images` digit mockups are archived exploration; the manifest has no live image resources, and the current watchface renders vectors. Preserve them as design evidence, not build inputs.
+
+For a from-scratch implementation, rebuild in this order: (1) draw the 4-unit-wide vector glyphs with fixed caps, the stretched stems and colon; (2) implement the full layout and minute anticipation/squish/expand before splitting into the wide and stacked layouts; (3) fit and test each shape separately, using the per-column round bezel bounds and the rectangular unobstructed bounds; (4) add step-pace and custom palettes, including a legible no-data state; (5) wire the settings schema and phone-side weather/air-quality fields; (6) verify layout, live data and configuration on device. The later sections preserve the layout geometry, chronology, app keys, defaults and exact iteration trade-offs.
+
+**Unrecovered reproducibility inputs (2026-12-02):** `tb/tbsim.py`, `tb/gapscan.py` and `tb/verify370.py` are cited by the historical notes but absent from this Git tree. Their reported measurements remain historical evidence, not locally rerunnable tests. Recover the original tools and contact sheets if available; if recreated later, identify the replacement and its assumptions rather than calling it an original.
+
 ## Current Status
 
 **Internal version: v3.70** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
@@ -423,6 +431,16 @@ CFG_VERSION=6  ← bump this if the persist layout changes (bumped to 6 in v3.62
 On round, wide mode uses the short format (`wide=false`), so the wide-only slots (18, 19, 20, 24, 25, 30) render nothing there.
 
 ---
+
+## Audit branch changes (2026-12-02)
+
+- The local Waf entry point no longer executes an undeclared, unused worker probe. It uses the standard Pebble program/bundle targets and explicitly packages `src/pkjs/index.js` as `pebble-js-app.js`, which is needed for configuration and the data feeds. The manifest explicitly uses legacy version 1 to preserve the existing non-plugin network/location behavior with SDK 4.44; a future permission-model migration is a separate decision.
+- Light Pace now uses white foreground on the black fallback when pace is unavailable or rounds to zero; its colored palette keeps the intended black foreground.
+- Weather/AQI messages omit missing or nonnumeric fields rather than making false zeros. A numeric UV or AQI of zero is valid. Weather and UV expire independently, so a UV-only response cannot renew an old temperature. AQI remains independently timestamped. Valid solar pairs may still be delivered without current weather, and their existing caching policy is unchanged.
+- Fixture command: `node --test tests/weather.test.cjs`. The fixture runs the real PebbleKit source with mocked network/location and no personal data. A passing fixture is not a phone/watch test.
+- **Verified in local Pebble SDK 4.44:** the unmodified `0be6f26` checkout fails in Waf with `NameError: name 'os' is not defined`. The patched source built all seven binaries. PBW inspection found `pebble-js-app.js` identical to the source and a legacy version 1 manifest. Four Node fixture tests passed. The SDK still notes that MultiJS-generated JSON is not included (this app uses legacy named AppMessage keys); the compiler also reports unused functions/variables and linker warnings. Aplite has about 2.5 KB free app heap in this build, so retain an animation soak test before shipment. CloudPebble, current phone behavior and a physical watch were not established by this build.
+- **Remaining review seams:** settings updates persist the display mode, but the incoming handler does not explicitly switch the active layout when the user selects Always or Off mid-session; test toggling modes during transitions and after relaunch before fixing animation state. The health code also retains its last positive heart-rate sample with no explicit age cutoff; agree on freshness semantics and verify both supported devices before changing it. Weather and AQI each use a separate asynchronous AppMessage, so test phone delivery when both return close together; a mock mapping test cannot verify the SDK outbox behavior.
+- Keep these audit changes distinct from the v3.70 geometry work and the public 1.0 placeholder. Devices still need the checks under Current TODO; a built artifact is not a store release.
 
 ## Known Bugs / Known Traps
 

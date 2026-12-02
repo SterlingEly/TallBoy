@@ -32,7 +32,7 @@ FEATURES:
 - Sunrise, sunset, daylight duration and daylight remaining
 - Hide, don't mislead: stale or unavailable data disappears rather than displaying zeros
 - Round-screen geometry measured against the bezel for Pebble Time Round and Pebble Round 2
-- Responds to Quick Look (the notification peek)
+- Adapts to Quick Look in full-time mode on round watches; round info layouts keep their layout
 
 PLATFORMS:
 Pebble Classic/Steel · Pebble Time/Steel · Pebble Time Round · Pebble 2 · Pebble Time 2 · Pebble 2 Duo · Pebble Round 2
@@ -58,7 +58,7 @@ Feedback is appreciated: please hit me up at @sterlingely on Twitter/X with any 
 
 - **Template:** new listings and future update drafts start from the live Radium 2 listing on repebble (https://apps.repebble.com/radium-2_69a6531826cc4f0009c65926): tagline, description, features, platforms, credits, feedback line. It is the best listing so far, not a perfect one. The repo copy at `SterlingEly/Radium2` STORE_LISTING.md mirrors it.
 - **Status of this file:** unpublished, so no "DRAFT" label (Sterling, 2026-10-24). After publication this file holds update drafts only.
-- **Pre-release status:** internal version v3.70. v3.65–v3.70 have not been compiled against the real SDK or tested on a device; feature claims come from `README.md` and `PROJECT_CONTEXT.md`, so re-check them against the build before submitting. Public version number, screenshots and banner are still to do.
+- **Pre-release status:** internal version v3.70. The December review branch built on SDK 4.44, but v3.65–v3.70 round layout and Quick Look claims still need hardware verification. See `PROJECT_CONTEXT.md` for audit-branch build evidence and re-check against the candidate build before submitting. Public version number, screenshots and banner are still to do.
 - **Framing (decided 2026-10-24):** TallBoy is more original work than Radium 2 or Bar Graph 2. It is not a rebuild of an older face, so there is no "rebuilt from" timeline. Credits read: design by Sterling, implementation by Sterling & Claude.
 - **Monogram relationship:** Monogram is **deferred** (superseded by TallBoy on round, which covers about 90% of what Monogram was meant to be). Revival only if bounds can someday be pushed dynamically to fit the circle; then branch Monogram off TallBoy. The public listing need not mention Monogram.
 - **Version label:** `appinfo.json` has `versionLabel` 1.0; internal builds are v3.xx. Collapse the internal history into one first-release note.

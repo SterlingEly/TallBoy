@@ -393,6 +393,7 @@ static int        s_uv_index = -1;          // -1 = never received; 0+ = valid (
 static int        s_aqi = -1;               // -1 = never received; 0+ = valid AQI
 static int        s_sunrise_tom_min = -1;
 static time_t     s_weather_ts = 0;         // unix time of last weather receipt; 0 = never
+static time_t     s_uv_ts = 0;              // UV is independently timestamped
 static time_t     s_aqi_ts = 0;             // unix time of last AQI receipt; 0 = never
 static int        s_layout = LAYOUT_FULL;
 
@@ -1698,7 +1699,9 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 #else
     bg = GColorBlack;
 #endif
-    bool dark = prv_pace_mode_needs_dark_fg(pace_mode);
+    // No step data and rounded-to-zero pace use a black background in every palette.
+    // The Light palette must keep white digits on that fallback background.
+    bool dark = prv_pace_mode_needs_dark_fg(pace_mode) && !gcolor_equal(bg, GColorBlack);
     s_fg = dark ? GColorBlack : GColorWhite;
     s_fg_hr = s_fg; s_fg_mn = s_fg; s_fg_colon = s_fg;
     s_shadow_col = dark ? GColorWhite : GColorBlack;
@@ -2231,10 +2234,15 @@ static void tick_handler(struct tm *t, TimeUnits units) {
     if (s_weather_ts > 0 && (_now - s_weather_ts) > WEATHER_MAX_AGE) {
       s_weather_temp_f = -999;
       s_weather_temp_c = -999;
+      s_weather_ts = 0;
+    }
+    if (s_uv_ts > 0 && (_now - s_uv_ts) > WEATHER_MAX_AGE) {
       s_uv_index = -1;
+      s_uv_ts = 0;
     }
     if (s_aqi_ts > 0 && (_now - s_aqi_ts) > WEATHER_MAX_AGE) {
       s_aqi = -1;
+      s_aqi_ts = 0;
     }
   }
 }
@@ -2254,7 +2262,7 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   t = dict_find(iter, MESSAGE_KEY_SunsetTime);
   if(t){time_t ts=(time_t)(uint32_t)t->value->uint32;struct tm*lt=localtime(&ts);if(lt)s_sunset_min=lt->tm_hour*60+lt->tm_min;}
   t = dict_find(iter, MESSAGE_KEY_UvIndex);
-  if(t) { s_uv_index = (int)t->value->int32; s_weather_ts = time(NULL); }
+  if(t) { s_uv_index = (int)t->value->int32; s_uv_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_AqiIndex);
   if(t) { s_aqi = (int)t->value->int32; s_aqi_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_SunriseTomorrow);
