@@ -1,6 +1,21 @@
 // ============================================================
 // TallBoy -- src/pkjs/index.js  v3.63
 // PebbleKit JS: weather, solar, AQI, config page
+//
+// The phone side of the face. The watch (src/main.c) never touches the
+// network, so this file does three jobs:
+//  1. Weather, UV and sunrise/sunset from the Open-Meteo forecast API, and
+//     US AQI from the Open-Meteo air-quality API. Both are fetched at startup
+//     and every 30 minutes, and sent to the watch with the message keys in
+//     appinfo.json. Fields the API did not return are left out of the
+//     message, so the watch keeps showing nothing rather than a false zero.
+//  2. The settings page: an inline HTML page built in buildConfigPage()
+//     (no Clay, same approach as Radium 2), shown on 'showConfiguration'.
+//  3. Settings storage: saved in localStorage under STORAGE_KEY and sent to
+//     the watch as the Cfg* message keys on 'webviewclosed'.
+// Do not rename STORAGE_KEY or any message key: that drops users' saved
+// settings. The header version tracks the last JS change (v3.63), not the
+// watch version.
 // ============================================================
 
 var STORAGE_KEY = 'tallboy_settings_v362';

@@ -1,3 +1,9 @@
+// TallBoy -- tests/weather.test.cjs
+// Node test for the weather and AQI parsing in src/pkjs/index.js.
+// It loads index.js in a vm sandbox with fake Pebble, geolocation and
+// XMLHttpRequest objects, feeds it canned API responses, and checks which
+// message keys are sent: missing fields are left out rather than sent as 0,
+// and real zero values still go through. Run with: node tests/weather.test.cjs
 const assert = require('node:assert/strict'), vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
