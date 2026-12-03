@@ -184,6 +184,8 @@ SterlingEly/TallBoy  (branch: main)
 ├── STORE_LISTING.md        ← store listing (unpublished: the file is the listing; added 2026-10-24)
 ├── tests/
 │   └── weather.test.cjs    ← node test for the JS weather parsing (2026-12-02)
+├── docs/
+│   └── info-line-overflow-plan.md  ← measured widths, TallBoy slack tables, overflow/ellipsis plan, forms, picker plan (2026-11)
 ├── tools/qa/
 │   └── tallboy_qa.py       ← emulator screenshot harness with fake data (2026-12-03)
 └── wscript                 ← Waf build script (standard pbl_program/pbl_bundle form since 9e95b76; edit only to fix builds)
@@ -501,7 +503,7 @@ Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick 
 
 ### Immediate
 - **Fix rect wide + Quick View overlap** (Active bugs table): decide what to drop when the peek leaves too little room
-- **Decide the truncation policy** for 144 px rect and chalk: shorter formats per platform (e.g. "Wed, Sep 30" on rect wide, "Wed 30" on chalk), or accept the ellipsis
+- **Decide the truncation policy** for 144 px rect and chalk: shorter formats per platform (e.g. "Wed, Sep 30" on rect wide, "Wed 30" on chalk), or accept the ellipsis. **A plan exists** (Sterling and Claude, 2026-11-07/08): pick the first shorter form that fits the measured width, replace the three `TrailingEllipsis` calls (a plain Fill swap is not enough because Fill ignores right/center alignment when text overflows), cull `Mon, May 10` on 144 px rect stacked. See [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md). Not implemented
 - Aplite heap is tight: 2,928 bytes free on SDK 4.47.3 and 1,534 on SDK 4.3 (TallBoy is the tightest face in the portfolio); stress-test before adding anything aplite-visible
 - **Compile v3.70 (carries v3.65–v3.69) in CloudPebble and device-test it on chalk and gabbro**: full-view heights (chalk 108/150, gabbro 158/224 at 1.5U spacing; stacked rows on gabbro 74/108), wide (1 line per side on chalk, 2 on gabbro), stacked L and R, the minute blink in each layout, and the split/merge animations. Check for bezel clipping and for Gothic text against the chord clamps
 - Test Quick Look on round: full mode should keep the tops fixed and shorten only the bottoms; wide and stacked should not move at all
@@ -575,6 +577,8 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ---
 
 ## Last Updated
+
+2026-12-03 (export pass, Claude) — added `docs/info-line-overflow-plan.md` (info-line measurements, TallBoy slack tables, forms, ellipsis-replacement plan, redundant options, approved picker grouping). Docs only; no code change. The v3.64-v3.70 design reasoning, the unrecovered helper scripts (`tbsim.py`, `gapscan.py`, `verify370.py`) and the mockup/sizing screenshots were **not** part of this chat's material and remain gaps.
 
 2026-12-03 — build repair and emulator QA (Claude, cloud thread, at Sterling's request of 2026-12-02)
 Changes in this pass: commit 9e95b76 (build fixes from Lumen's branch; see "2026-12-02/03 build repair and emulator QA"); off-by-default QA hooks in `main.c`, `tools/qa/tallboy_qa.py`, `.gitignore`; README build section; local SDK/emulator workflow; new traps (wscript forms, `manifestVersion: 1`, Waf and `__has_include`, emulator BT-off, `emu-steps`); QA findings in Active bugs and TODO. Verified: 7/7 platforms on SDK 4.47.3, 5/5 on SDK 4.3, `node tests/weather.test.cjs` passes. No geometry change; nothing tried on hardware.
