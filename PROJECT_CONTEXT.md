@@ -209,7 +209,7 @@ The repo contains only the files above (plus `resources/`). The old dead/scratch
 - CloudPebble import fails if duplicate source files exist at different paths — delete before re-importing
 
 ### Local SDK and emulator (cloud threads, 2026-12-03)
-- A cloud thread can build and run TallBoy without CloudPebble: SDK 4.47.3 built from PebbleOS source plus the PebbleOS toolchain/QEMU bundle 0.1.18. Setup notes and cached archives live in the Claude Duet project files (`pebble/sdk-cache/SDK-SETUP.md`, ~5 min to reinstall); the Codex playbook (`domains/technology/pebble-development-playbook.md` §8) has the method.
+- A cloud thread can build and run TallBoy without CloudPebble: SDK 4.47.3 built from PebbleOS source plus the PebbleOS toolchain/QEMU bundle 0.1.18. Setup notes and cached archives live in the Claude Duet project files (`pebble/SDK-SETUP.md` and `pebble/sdk-cache/`, ~5 min to reinstall); the Codex playbook (`domains/technology/pebble-development-playbook.md` §8) has the method.
 - `pebble build` → `build/tallboy.pbw`; `pebble install --emulator <platform>`; `pebble screenshot --emulator <platform> file.png`. Useful emulator controls: `emu-set-time`, `emu-time-format`, `emu-battery`, `emu-set-timeline-quick-view` (Quick View / peek), `emu-tap`, `emu-app-config`.
 - Fake data: `python3 tools/qa/tallboy_qa.py OUT_DIR [--platforms a,b] [--scenarios x,y] [--reuse]`. Scenarios are defined at the top of the script.
 - Cloud threads can `git push` to `main` directly; the MCP `create_or_update_file` rules below apply only to sessions that edit through the GitHub MCP.
