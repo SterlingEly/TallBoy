@@ -133,6 +133,17 @@ function sendSettings(s) {
 // Sends: WeatherTempF, WeatherTempC, WeatherCode, UvIndex,
 //        SunriseTime, SunsetTime, SunriseTomorrow
 // ============================================================
+function isNumber(value) {
+  return typeof value === 'number' && isFinite(value);
+}
+
+function localTimestamp(values, index) {
+  var value = values && values[index];
+  if (typeof value !== 'string' || !value) return 0;
+  var time = Date.parse(value);
+  return isFinite(time) ? Math.round(time / 1000) : 0;
+}
+
 function fetchWeather() {
   navigator.geolocation.getCurrentPosition(function(pos) {
     var lat = pos.coords.latitude, lon = pos.coords.longitude;
@@ -144,24 +155,28 @@ function fetchWeather() {
     var xhr = new XMLHttpRequest();
     xhr.onload = function() {
       try {
+        if (this.status < 200 || this.status >= 300) return;
         var d = JSON.parse(this.responseText);
-        var tempC = Math.round(d.current.temperature_2m);
-        var tempF = Math.round(tempC * 9 / 5 + 32);
-        var code  = d.current.weather_code;
-        var rise = 0, set = 0;
-        if (d.daily && d.daily.sunrise) {
-          rise = Math.round(new Date(d.daily.sunrise[0]).getTime() / 1000);
-          set  = Math.round(new Date(d.daily.sunset[0]).getTime()  / 1000);
+        var current = d.current || {}, daily = d.daily || {};
+        var msg = {};
+        if (isNumber(current.temperature_2m) && isNumber(current.weather_code)) {
+          msg.WeatherTempC = Math.round(current.temperature_2m);
+          msg.WeatherTempF = Math.round(current.temperature_2m * 9 / 5 + 32);
+          msg.WeatherCode = current.weather_code;
         }
-        var uv = d.current.uv_index !== undefined ? Math.round(d.current.uv_index) : 0;
-        var riseTom = 0;
-        if (d.daily && d.daily.sunrise && d.daily.sunrise[1])
-          riseTom = Math.round(new Date(d.daily.sunrise[1]).getTime() / 1000);
-        var msg = { WeatherTempF: tempF, WeatherTempC: tempC, WeatherCode: code, UvIndex: uv };
-        if (rise > 0) { msg.SunriseTime = rise; msg.SunsetTime = set; }
+        if (isNumber(current.uv_index) && current.uv_index >= 0)
+          msg.UvIndex = Math.round(current.uv_index);
+        var rise = localTimestamp(daily.sunrise, 0);
+        var set = localTimestamp(daily.sunset, 0);
+        var riseTom = localTimestamp(daily.sunrise, 1);
+        if (rise > 0 && set > 0) {
+          msg.SunriseTime = rise;
+          msg.SunsetTime = set;
+        }
         if (riseTom > 0) msg.SunriseTomorrow = riseTom;
+        if (!Object.keys(msg).length) return;
         Pebble.sendAppMessage(msg,
-          function() { console.log('Weather sent: ' + tempF + 'F'); },
+          function() { console.log('Weather data sent'); },
           function(e) { console.log('Weather error: ' + e.error.message); });
       } catch(e) { console.log('Parse error: ' + e); }
     };
@@ -174,7 +189,7 @@ function fetchWeather() {
 // ============================================================
 // AIR QUALITY (AQI)
 // Uses Open-Meteo Air Quality API — same no-key approach.
-// US AQI is derived from PM2.5. We fetch us_aqi directly.
+// We fetch the US composite AQI supplied by Open-Meteo.
 // Fetched on connect and every 30 minutes alongside weather.
 // ============================================================
 function fetchAqi() {
@@ -187,8 +202,9 @@ function fetchAqi() {
     var xhr = new XMLHttpRequest();
     xhr.onload = function() {
       try {
+        if (this.status < 200 || this.status >= 300) return;
         var d = JSON.parse(this.responseText);
-        if (d.current && d.current.us_aqi !== undefined && d.current.us_aqi !== null) {
+        if (d.current && isNumber(d.current.us_aqi) && d.current.us_aqi >= 0) {
           var aqi = Math.round(d.current.us_aqi);
           Pebble.sendAppMessage({ AqiIndex: aqi },
             function() { console.log('AQI sent: ' + aqi); },
