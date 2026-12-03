@@ -37,10 +37,10 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ### Current state and next steps (2026-12-03)
 
-- **Code:** `main.c` is v3.70 plus the 2026-12-03 build repair and the off-by-default QA hooks. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
-- **Open bugs, not yet fixed (deliberately left for Sterling's call):** rect wide layout with Quick View up draws digits over the info lines; long lines truncate on 144 px rect and on chalk; gabbro wide ignores Quick View by v3.70 design, so the peek covers the digit bottoms and the first line below; see Known active bugs below.
+- **Code:** `main.c` is v3.70 plus the 2026-12-03 build repair, the off-by-default QA hooks and the 2026-12-03 Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
+- **Open bugs, not yet fixed:** long lines truncate on 144 px rect and on chalk (see Known active bugs below). The wide + Quick View overlap on rect and the gabbro wide peek were fixed on 2026-12-03 (see "2026-12-03 Quick View fit").
 - **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. A fix plan for truncation exists in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md).
-- **Next:** (1) decide and fix the wide + Quick View overlap; (2) implement the info-line overflow plan; (3) device-test v3.65–v3.70 on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (4) choose the default pace palette (code default: medium); (5) finish the store listing.
+- **Next:** (1) implement the info-line overflow plan; (2) device-test v3.65–v3.70 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
 - **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
 
 **Internal version: v3.70** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
@@ -72,6 +72,22 @@ Sterling (2026-12-02): "Please go ahead and make whatever fixes/updates are need
 Lumen's doc changes (rebuild guide, audit section, README/STORE_LISTING wording) remain on the branch only.
 
 **Emulator QA harness (this pass):** `tools/qa/tallboy_qa.py` builds one `.pbw` per scenario with fake health, weather and settings, installs each on every platform's emulator and screenshots it, then writes per-scenario contact sheets. The fixtures go in through `build/qa_scenario.h`, picked up by a `__has_include` hook in `main.c` (`QA_SETUP()` after `prv_load_config()`, `QA_HEALTH()` at the end of `prv_update_health()`, and `inbox_received` ignores phone messages). Normal, CloudPebble and release builds never have that file, so the hooks compile to nothing. The script deletes the header and rebuilds plain when it finishes. Findings are under Known Bugs and TODO.
+
+### 2026-12-03 Quick View fit (no version bump)
+
+Sterling (2026-12-03), after seeing prototypes in the emulator: when wide mode has info lines above and below, "maybe quick view can cover any bottom lines and just squish the digits when it hits them? (So max 2 lines by keeping the top)"; the same rule for round wide ("creating a single good approach for Rect and round wide views with info Lines"); round stacked can simply be covered; round full "looks good" as it is; "the day on tallboy stacked view should be short form ("wed")". He then chose to land it. Work by Claude in a cloud thread (SDK 4.47.3 and the QEMU emulator).
+
+Quick View (the timeline peek) only. **Nothing here changes the full-screen layout**; every new branch is behind `QUICK_LOOK_ACTIVE(ub_h)` on rect or `obs_bot < SCREEN_H - UNIT` on round.
+
+1. **Rect wide: "cover, then squish"** (`prv_wide_fit`, `prv_wide_zone_bot`, `prv_wide_visible_below`, `prv_wide_floor`, and the `LAYOUT_INFO` draw branch). The bottom block now stays at its full-screen place (anchored to `SCREEN_H`, not the view bottom) and the peek slides over it; a line the peek has started to cover is not drawn. The digits keep their size until the peek reaches them, then their bottom follows the peek. They squish down to the stacked-row height for the same view (`prv_compute_stacked_h`, a little under `H_MIN`), then up to one UNIT of the digit tops and bottoms is cropped by repainting the background, and only then do top lines drop, innermost first, so the first line (usually the date) goes last. The digits are now drawn before the info lines so the crop and the lines sit on top. Replaces the old behavior where the digits clamped to `H_MIN` and drew over the second and third lines.
+2. **Round wide** follows the same rule: under Quick View the bottom lines are hidden and the digit bottoms stop `HALF_UNIT` above the peek (`draw_digits_full_round`'s limit argument, as in round full mode). The tops stay put; `prv_view_bounds` still returns the full screen on round.
+3. **Rect stacked info column:** under Quick View it keeps at least the wide-mode line pitch and drops lines from the end of the list, instead of packing all 8 until they overlap. Round stacked is unchanged (the peek covers it).
+4. **Short day name:** `SLOT_DAY` shows "Wed" wherever the line is not full-width (`wide == false`): the stacked columns, and also round wide, which uses short lines.
+5. **Wide minute blink:** when the wide digits already sit at or below `H_MIN`, the blink squishes to `H_ABSOLUTE_MIN` so the minute change still shows.
+
+Rejected along the way (emulator prototypes): cropping at `H_MIN` (3+3 becomes a strip, 2+2 a barcode); squishing deeper and then cropping without covering (fine at 2+2, unreadable at 3+3); dropping lines bottom-first (works, but the digits end up smaller than with cover). Limiting wide mode to 2+2 lines was considered and not needed.
+
+Verified: builds on all 7 platforms (SDK 4.47.3); emulator screenshots on basalt, emery and gabbro for wide 1+1, 2+1, 2+2, 3+3 and stacked with 4, 6 and 8 lines, peek off and on; full-screen shots unchanged. Not tried on a watch.
 
 ### v3.70 changes (2026-10-16) — compiled 2026-12-03 (SDK 4.47.3), emulator only, not device-tested
 
@@ -137,7 +153,7 @@ Requested by Sterling: "what I would like to see is the wide & left/right stacke
 
 Chalk: `ROUND_OUTER_H 108`, `ROUND_INNER_H 150` (UNIT×25). Gabbro (v3.67 values at 1U spacing; later superseded: v3.68 136 / 216 at 2U, v3.70 158 / 224 at 1.5U): `ROUND_OUTER_H 176` (UNIT×22), `ROUND_INNER_H 224` (UNIT×28). Sterling chose the "slightly taller" gabbro option (inner 224, not 216). Rule of thumb used: ≥1U clearance at the glyph corners.
 
-**2. Wide on round.** Short-format lines only (`build_lines(..., wide=false)`), like Radium. Capped at `ROUND_WIDE_LINES` per side (**gabbro 2, chalk 1** — Sterling: "def 2 lines max, maybe even 1 for chalk"). Lines are inset `ROUND_INFO_INSET` (chalk 11, gabbro 13) from the unobstructed top/bottom and each is centred and clamped to the bezel chord (`prv_round_chord_half(y, y+INFO_GLYPH_H) - UNIT`). Digit height comes from `prv_round_wide_h(ub_h, an, bn)` (capped at `ROUND_INNER_H`, floor `H_MIN`); columns still cap themselves (`draw_digits_full_round`). Slots that return false when `!wide` simply disappear on round (EXP_PACE, BAT_BT, UV_LIGHT, WEATHER_UV, TEMP_UV_AQI, STEPS_EXP).
+**2. Wide on round.** Short-format lines only (`build_lines(..., wide=false)`), like Radium. Capped at `ROUND_WIDE_LINES` per side (**gabbro 2, chalk 1** — Sterling: "def 2 lines max, maybe even 1 for chalk"). Lines are inset `ROUND_INFO_INSET` (chalk 11, gabbro 13) from the view top/bottom and each is centred and clamped to the bezel chord (`prv_round_chord_half(y, y+INFO_GLYPH_H) - UNIT`). Digit height comes from `prv_round_wide_h(ub_h, an, bn)` (capped at `ROUND_INNER_H`, floor `H_MIN`); columns still cap themselves (`draw_digits_full_round`). Slots that return false when `!wide` simply disappear on round (EXP_PACE, BAT_BT, UV_LIGHT, WEATHER_UV, TEMP_UV_AQI, STEPS_EXP).
 
 **3. Stacked L/R on round.** Per-column rows, drawn by `prv_round_stacked_draw`. Sterling's spec: "tops of top digits and bottoms of bottom digits stretch to unstacked bounds while the other ends meet in the middle as usual." So each column's top row top / bottom row bottom sits at that column's full-view bound; the inner ends sit `HALF_UNIT` either side of the vertical centre (UNIT gap). Row height = `(bound/2 - HALF_UNIT) & ~1` (forced even because `draw_digit_vec` uses `h/2` on both sides, so a column whose bound leaves an odd row height starts 1px inside its bound). The info column uses `ROUND_STACK_LINES` (chalk 5, gabbro 6) spread over the outer-column extent, each line clamped to the chord with a 1U margin; it draws at `lx + (col_x - col_x_final)` so it still slides in during the split. STACK_R blink keeps the fold (drift applied per row). Chalk stacked rows: outer 50 / inner 72.
 
@@ -163,7 +179,6 @@ Fix: gabbro slots moved to `H_TENS 42 | H_ONES 82 | colon 110 | M_TENS 138 | M_O
 
 ### Known active bugs
 Found in emulator screenshots with fake data, 2026-12-03 (see Known Bugs below for detail):
-- **Rect wide + Quick View overlaps:** with 5–6 wide info lines and the Timeline peek up, digits clamp to `H_MIN` and draw over the info lines (basalt, diorite, flint, emery; confirmed still overlapping 20 s after the peek)
 - **Truncated lines on 144 px rect and on chalk** (long date, "steps · typ", "active · resting", stacked weekday; chalk truncates even the short date)
 (v3.65 through v3.70 geometry is still unverified on hardware; the emulator only shows it renders.)
 
@@ -174,7 +189,7 @@ Found in emulator screenshots with fake data, 2026-12-03 (see Known Bugs below f
 - Chalk wide clearance is 0.98U (just under the 1U rule of thumb); gabbro wide "1+1" is 0.95U at 1.5U spacing — confirm both on device
 - Chalk digit spacing: stay at 1U, or widen to 1.5U (outer digits ≈94px instead of 108) to match gabbro? 2U is not feasible (outer 72). Sterling to decide (earlier, 2026-10-14: "prolly best left alone for now")
 - Gabbro 1.5U (v3.70): do the 158 / 224 full-view digits and the 74 / 108 stacked rows look right on device?
-- Round Quick Look (v3.70): is "tops pinned, bottoms shortened" in full mode the right behavior on hardware, and is the small jump when a split/merge starts during a peek acceptable? Extend the same pinning to rect wide/stacked if wanted
+- Round Quick Look (v3.70, wide since 2026-12-03): is "tops pinned, bottoms shortened" in full and wide mode the right behavior on hardware, and is the small jump when a split/merge starts during a peek acceptable?
 - Whether the HR slot should hide (rather than show "--") on platforms with no HR sensor (basalt, chalk, gabbro, flint, aplite) — currently shows "--"
 - Pebble Plugins preview (announced 2026-10-23) — **decided 2026-10-24: future-only.** Existing Open-Meteo/location fetching in `index.js` stays (replicating current capabilities in plugins is not useful, and backward compatibility must be maintained). Low-priority open question: how plugin permissions would show to users who already have the face installed
 
@@ -221,19 +236,19 @@ The repo contains only the files above (plus `resources/`). The old dead/scratch
 
 ## Code map
 
-`src/main.c` is a single file, in this order (line numbers as of v3.70 + build repair, approximate):
+`src/main.c` is a single file, in this order (line numbers as of the 2026-12-03 Quick View fit, approximate):
 
 | Lines | Section | Key functions |
 |---|---|---|
-| 1–52 | Header: version notes, QA hook | — |
-| 53–640 | Platform constants, geometry, slot IDs, state, config load/save, pace colors, health refresh | `prv_load_config`, `prv_save_config`, `prv_pace_color`, `prv_pace_mode_needs_dark_fg`, `prv_update_health` |
-| 643–887 | Icons drawn with primitives (16 px, 12 px low-res) | `icon_steps`, `icon_sun`, `icon_weather`, `icon_haze`, … |
-| 888–1008 | Vector digits and colon; full, round and stacked digit passes | `fill_arc`, `draw_digit_vec`, `draw_colon_vec`, `draw_digits_full`, `draw_digits_full_round`, `prv_round_fit` |
-| 1009–1088 | Info-line drawing and number formatting | `draw_info_line`, `prv_fmt_steps` |
-| 1089–1684 | Slot text and icons, line building, layout geometry, round chord math, stacked info column | `prv_slot_text`, `build_lines`, `prv_compute_target_h`, `prv_stacked_geom`, `prv_round_chord_half`, `prv_draw_stacked_info` |
-| 1685–1926 | The draw callback | `draw_layer` |
-| 1927–2170 | Animation phases and timers (blink, split/merge, info slide, return to full) | `timer_cb`, `prv_start_split_v`, `prv_start_merge_h`, `prv_return_to_full` |
-| 2171–2378 | Events (Quick View, shake, tick, battery, Bluetooth, AppMessage inbox), window, init/deinit | `unobstructed_change`, `accel_tap_handler`, `tick_handler`, `inbox_received`, `init` |
+| 1–57 | Header: version notes, QA hook | — |
+| 58–645 | Platform constants, geometry, slot IDs, state, config load/save, pace colors, health refresh | `prv_load_config`, `prv_save_config`, `prv_pace_color`, `prv_pace_mode_needs_dark_fg`, `prv_update_health` |
+| 648–892 | Icons drawn with primitives (16 px, 12 px low-res) | `icon_steps`, `icon_sun`, `icon_weather`, `icon_haze`, … |
+| 893–1013 | Vector digits and colon; full, round and stacked digit passes | `fill_arc`, `draw_digit_vec`, `draw_colon_vec`, `draw_digits_full`, `draw_digits_full_round`, `prv_round_fit` |
+| 1014–1093 | Info-line drawing and number formatting | `draw_info_line`, `prv_fmt_steps` |
+| 1094–1777 | Slot text and icons, line building, layout geometry, round chord math, stacked info column | `prv_slot_text`, `build_lines`, `prv_wide_fit`, `prv_compute_target_h`, `prv_stacked_geom`, `prv_round_chord_half`, `prv_draw_stacked_info` |
+| 1778–2040 | The draw callback | `draw_layer` |
+| 2041–2287 | Animation phases and timers (blink, split/merge, info slide, return to full) | `timer_cb`, `prv_start_split_v`, `prv_start_merge_h`, `prv_return_to_full` |
+| 2288–2495 | Events (Quick View, shake, tick, battery, Bluetooth, AppMessage inbox), window, init/deinit | `unobstructed_change`, `accel_tap_handler`, `tick_handler`, `inbox_received`, `init` |
 
 `src/pkjs/index.js` fetches weather, UV, sunrise/sunset (Open-Meteo forecast) and AQI (Open-Meteo air quality) and serves the inline config page; message keys are in `appinfo.json` and listed under Critical Constants below. `tests/weather.test.cjs` tests the JS parsing (`node tests/weather.test.cjs`). `tools/qa/tallboy_qa.py` drives the emulator with fake data. `resources/images/` holds the retired raster digit PNGs (not in the build since v3.55; kept as history).
 
@@ -364,7 +379,7 @@ ROUND_STACK_OUTER_H = ROUND_OUTER_H (158), ROUND_STACK_INNER_H = ROUND_INNER_H (
 ROUND_INFO_INSET = 13, ROUND_WIDE_LINES = 2, ROUND_STACK_LINES = 6
 Stacked rows (same bounds as full view): outer column 74px, inner column 108px; info column x = ones_x + 48
 Heights are measured against the bezel (tb/gapscan.py, not in this repo; ≥1U corner clearance), not scaled.
-Quick Look (v3.70): full mode pins the tops and shortens the bottoms via prv_round_fit; wide, stacked and transitions use the full-screen bounds (prv_view_bounds)
+Quick Look (v3.70): full mode pins the tops and shortens the bottoms via prv_round_fit; wide (2026-12-03) hides the bottom lines and stops the digit bottoms above the peek; stacked and transitions use the full-screen bounds (prv_view_bounds) and are simply covered
 Superseded: v3.68–v3.69 slots 26 / 74 / colon 106 / 146 / 194 (2U gaps, SLOT_W 48, heights 136 / 216); v3.65–v3.67 slots 42 / 82 / colon 110 / 138 / 178 (1U gaps, SLOT_W 40, SIDE_MARGIN 42); v3.64 slots 30 / 70 / colon 110 / 150 / 190 (too airy)
 ```
 
@@ -386,7 +401,7 @@ QUICK_LOOK_ACTIVE(ub_h) = (ub_h < SCREEN_H - UNIT)
 BOTTOM_MARGIN(ub_h)     = QUICK_LOOK_ACTIVE ? MARGIN_DIGIT : MARGIN_OUTER
 ```
 
-On round (v3.70) `prv_view_bounds` returns the full screen, so only full-time mode reacts to Quick Look, by shortening column bottoms (`prv_round_fit`). Rect still fits the whole face to the unobstructed area.
+On round (v3.70) `prv_view_bounds` returns the full screen, so the layout never moves for Quick Look; full and wide mode shorten the digit bottoms to stay above the peek (wide also hides its bottom lines, 2026-12-03). Rect fits full and stacked layouts to the unobstructed area; rect wide keeps its bottom block where it is and lets the peek cover it (see "2026-12-03 Quick View fit").
 
 ### Layout system
 
@@ -506,16 +521,14 @@ Since v3.62: a uniform digit-to-colon pitch on round (v3.65/v3.66: the colon gap
 ## Known Bugs / Known Traps
 
 ### Active bugs
-From the 2026-12-03 emulator QA (`tools/qa/tallboy_qa.py`, 11 scenarios × 7 platforms; screenshots and contact sheets kept in Sterling's private development notes; rerun the harness to regenerate them):
+From the 2026-12-03 emulator QA (`tools/qa/tallboy_qa.py`, 11 scenarios × 7 platforms; the wide + Quick View rows were fixed the same day, see "2026-12-03 Quick View fit"; screenshots and contact sheets kept in Sterling's private development notes; rerun the harness to regenerate them):
 
 | Platform | Field / layout | What's wrong |
 |---|---|---|
-| basalt, diorite, flint, emery | Wide, 3 above + 3 below, Quick View on | `actual_h = ub_h - reserved` falls below `H_MIN` (11 UNIT); the clamp keeps the digits 66 px tall (88 on emery) and they draw over the second/third info lines. Needs a rule for the peek: drop lines (bottom first) until the digits fit, or let `actual_h` go to `H_ABSOLUTE_MIN` |
 | basalt, diorite, flint, aplite | Wide long date | "Wednesday, Septe…" / "Wednesday, Decem…" truncated (144 px). Emery fits |
 | basalt, diorite, flint | Wide steps + typical, calories active + resting | "12,345 steps · typ 1…", "412 active · 1380 r…" truncated. Emery fits |
 | basalt, diorite, flint, aplite | Stacked date | Long weekday "Wednesd…", short date "Wed, Se…" truncated in the info column |
 | chalk | Wide and stacked date | Even the short date truncates: "Wed, Se…", "Wed, De…", "Wednes…" |
-| gabbro | Wide + Quick View | By design (v3.70) wide ignores the peek on round, so the peek hides the digit bottoms and the first below line. Worth a look on hardware before keeping it |
 
 Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick View (tops pinned, bottoms shortened), the light-palette no-data fallback (white digits on black), "no bt" and charging lines, 24-hour clock, big values (98,765 steps, AQI 312, UV 11, −12 F), and the pace colors. Aplite has no health or Quick View, so its health lines and peek scenarios are not exercised.
 
@@ -531,7 +544,9 @@ Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick 
 | **Uniform slot pitch makes the colon gap too wide** | Spacing slots at a full `SLOT_W` on both sides of the colon puts the dot 2.5 UNIT from each glyph instead of 1 (gabbro v3.64, chalk until v3.66). Use 3.5 UNIT between the inner digit slots and the colon slot (gabbro now deliberately uses 1.5U gaps). Positions must be checked on device, not just derived from "centered and evenly spaced" |
 | **Scaling round heights from another screen** | Chalk's proportions were scaled to gabbro in v3.64 and left it short. Round heights should be measured against the bezel with the real glyph geometry (worst lit pixel over digits 0–9), not eyeballed or scaled |
 | **Wider digit spacing costs round height** | On a round screen the outer columns move toward the bezel as spacing grows: gabbro outer height 176 (1U) → 158 (1.5U) → 136 (2U); chalk 1.5U would cost ≈14px and 2U about 36px. Re-measure heights against the bezel whenever slot positions change (`tb/gapscan.py` did this but is not in this repo, so a new script is needed); the stacked layouts on gabbro inherit the same bounds (`ROUND_STACK_*_H` = full-view values), so one measurement covers both; `ROUND_STACK_INFO_H` stays separate |
-| **Round Quick Look must not move wide/stacked** | On round, `prv_view_bounds` deliberately returns the full screen; only full-time mode shortens column bottoms (`prv_round_fit`). Do not route wide, stacked or split/merge through the unobstructed bounds |
+| **Round Quick Look must not move wide/stacked** | On round, `prv_view_bounds` deliberately returns the full screen, so nothing moves; full and wide mode only shorten digit bottoms above the peek (`obs_bot`). Do not route wide, stacked or split/merge through the unobstructed bounds |
+| **Quick View changes must leave full screen alone** | Gate every peek rule on `QUICK_LOOK_ACTIVE(ub_h)` (rect) or `obs_bot` (round). An early prototype that dropped wide lines without the gate also dropped them at full screen |
+| **Wide bottom block is anchored to the screen, not the view** | `below_end = ub_top + SCREEN_H - HALF_UNIT`. Anchoring it to `ub_bot` moves it up with the peek and is what crowded the digits before 2026-12-03 |
 | **Odd digit heights** | `draw_digit_vec` uses `h/2` on both sides; an odd `h` is 1px asymmetric. Stacked round row heights are forced even with `& ~1` |
 | **No `sqrt` in the Pebble SDK** | Use `prv_isqrt` (integer Newton) for chord math |
 | Round `cy` must be `ub_top + ub_h/2` | `MARGIN_OUTER + s_target_h/2` is off-center on round screens |
@@ -552,11 +567,10 @@ Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick 
 ## Current TODO
 
 ### Immediate
-- **Fix rect wide + Quick View overlap** (Active bugs table): decide what to drop when the peek leaves too little room
 - **Decide the truncation policy** for 144 px rect and chalk: shorter formats per platform (e.g. "Wed, Sep 30" on rect wide, "Wed 30" on chalk), or accept the ellipsis. **A plan exists** (Sterling and Claude, 2026-11-07/08): pick the first shorter form that fits the measured width, replace the three `TrailingEllipsis` calls (a plain Fill swap is not enough because Fill ignores right/center alignment when text overflows), cull `Mon, May 10` on 144 px rect stacked. See [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md). Not implemented
 - Aplite heap is tight: 2,928 bytes free on SDK 4.47.3 and 1,534 on SDK 4.3 (TallBoy is the tightest face in the portfolio); stress-test before adding anything aplite-visible
 - **Device-test v3.70 (carries v3.65–v3.69; built on SDK 4.47.3 on 2026-12-03) on chalk and gabbro**: full-view heights (chalk 108/150, gabbro 158/224 at 1.5U spacing; stacked rows on gabbro 74/108), wide (1 line per side on chalk, 2 on gabbro), stacked L and R, the minute blink in each layout, and the split/merge animations. Check for bezel clipping and for Gothic text against the chord clamps
-- Test Quick Look on round: full mode should keep the tops fixed and shorten only the bottoms; wide and stacked should not move at all
+- Test Quick View on a watch: rect wide (bottom lines covered, digits squish only once the peek reaches them), rect stacked (lines past the pitch dropped), round full and wide (tops fixed, bottoms shortened; wide bottom lines hidden), round stacked (covered, nothing moves)
 - The same build also carries v3.65 (gabbro) and v3.66 (chalk) colon spacing: check the gabbro gaps (12px each) and that the stacked layouts sit on the full-view digit positions
 - Confirm heart rate shows a real BPM on emery (v3.64 fix)
 - Device-test the v3.62 changes still unconfirmed: pace palettes, colon color, sun icon, Temp+UV+AQI combo (AQI itself is confirmed working)
@@ -574,7 +588,6 @@ Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick 
 
 ### Backlog
 - Wider digit spacing on chalk (1.5U) — see v3.68 trade-off table; gabbro is at 1.5U since v3.70
-- Possibly extend round-style Quick Look pinning to rect wide/stacked if wanted
 - Icon redesign pass — Sterling sketches at 4× in Photoshop; AI translates to C vector drawing calls
 - Step browser companion app — discussed, not started
 - Revisit a Monogram-style fit-to-circle only if digit bounds can be pushed dynamically to fit the circle better; per the 2026-10-24 decision, branch Monogram off TallBoy rather than reworking TallBoy
@@ -589,7 +602,7 @@ Before committing any version:
 2. No geometry regressions — digit height, colon position, info line spacing
 3. Wide mode slot collapse works correctly when data is absent vs. present
 4. Stacked mode minute-change blink animation fires correctly
-5. For round: outer digits (H_TENS, M_ONES) are visibly shorter than inner (H_ONES, M_TENS); no bezel clipping — check on **both** chalk and gabbro, they have separate geometry; check full, wide and both stacked layouts plus the split/merge transitions; with Quick Look active, full mode shortens only the bottoms and wide/stacked stay put
+5. For round: outer digits (H_TENS, M_ONES) are visibly shorter than inner (H_ONES, M_TENS); no bezel clipping — check on **both** chalk and gabbro, they have separate geometry; check full, wide and both stacked layouts plus the split/merge transitions; with Quick Look active, full and wide mode shorten only the bottoms (wide hides its bottom lines) and stacked stays put
 6. Heart rate shows a live BPM (not `--`) on emery
 7. Digit-to-colon gap on any new or changed platform matches emery's (dot 1 UNIT from each glyph) — except gabbro full-view, which is 1.5 UNIT (12px) on every gap since v3.70
 8. SHA fetched fresh immediately before `create_or_update_file`; large pushes verified by blob hash
@@ -628,6 +641,8 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ---
 
 ## Last Updated
+
+2026-12-03 — Quick View fit (Claude, cloud thread, at Sterling's request): rect wide "cover, then squish", round wide bottoms stop above the peek, rect stacked column keeps its line pitch under the peek, short day name in narrow columns, wide blink floor. Full-screen layout unchanged. Built 7/7 on SDK 4.47.3; emulator-checked on basalt, emery and gabbro; not tried on a watch. See "2026-12-03 Quick View fit".
 
 2026-12-03 (export pass from the original TallBoy design notes, Claude) — added `docs/history.md` (founding brief, raster era, vector rewrite, v0.1–v3.61, rejected approaches, recovered from the full commit history and the retired context documents), the Design intent, Current state and next steps and Code map sections here, and the 2026-04-28 vector workshop screenshots in `docs/images/`. Removed references to private notes locations. Docs only; no code change and no build (no SDK in that workspace).
 

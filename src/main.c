@@ -50,6 +50,11 @@
 //        because 2U crunched the stacked rows. Heights re-measured: 158 / 224 (full, wide, stacked bounds).
 //        Round quick look (Timeline peek): full mode pins the digit tops and lifts only the bottoms to
 //        clear the peek; wide and stacked info modes ignore it (laid out on the full screen, nothing moves).
+// 2026-12-03 (no version bump): Quick View fit. Rect wide lets the peek cover the bottom info lines and
+//        squishes the digits only once the peek reaches them (then crops up to 1 UNIT, then drops top
+//        lines innermost first); round wide does the same (bottom lines hidden, digit bottoms above the
+//        peek); rect stacked keeps its line pitch under the peek; day slot short ("Wed") off full-width
+//        lines; wide blink can squish to H_ABSOLUTE_MIN. Full-screen layouts are unchanged.
 // ============================================================
 
 #include <pebble.h>
@@ -1096,7 +1101,9 @@ static bool prv_slot_text(char *buf, int len, SlotType slot, struct tm *t, bool 
     case SLOT_EMPTY: return false;
 
     case SLOT_DAY:
-      snprintf(buf,len,"%s", t ? s_day_names[t->tm_wday] : "");
+      // Full day name ("Wednesday") only on the full-width rect lines; the narrower stacked and
+      // round columns use the short form ("Wed") so the line never has to be clipped.
+      snprintf(buf,len,"%s", t ? (wide ? s_day_names[t->tm_wday] : s_day_short[t->tm_wday]) : "");
       return t != NULL;
 
     case SLOT_DATE:
@@ -1442,6 +1449,86 @@ static int build_lines(InfoLine *lines, int max, int *slots, int n_slots, struct
 
 static int prv_info_block_h(int n, int step) { return n <= 0 ? 0 : INFO_GLYPH_H + (n-1) * step; }
 
+// ------------------------------------------------------------
+// Rect wide mode: fitting the digits between the info blocks
+// ------------------------------------------------------------
+// Wide mode stacks up to three info lines above the digits and three below. At full screen the
+// digits simply take whatever height is left between the two blocks (never less than H_MIN).
+//
+// Quick View (the timeline peek) takes away the bottom of the screen, and with several lines the
+// old rule squeezed the digits to H_MIN and then drew them over the info lines. The Quick View
+// rule here is "cover, then squish":
+//   1. The bottom block stays exactly where it sits at full screen. The peek slides over it, and
+//      any line the peek has started to cover is not drawn, so nothing is left half-hidden.
+//   2. The digits keep their full-screen size until the peek reaches them. From then on their
+//      bottom edge follows the peek and they squish, down to the height stacked digits take under
+//      Quick View (a little below H_MIN on most screens).
+//   3. Past that floor, up to one UNIT of the digit tops and bottoms is cropped away; the rounded
+//      ends and the shadow absorb that much without a numeral losing its shape.
+//   4. Only then does the top block give way, one line at a time, innermost first, so the first
+//      line (usually the date) is the last to go.
+// The top block never moves. Nothing here runs at full screen: the full-screen layout is unchanged.
+// Round wide mode follows the same "cover, then squish the digit bottoms" idea in its own branch.
+
+static int prv_compute_stacked_h(int ub_h);
+
+// Space the top block takes, from the top of the view to the top of the digit zone.
+static int prv_wide_top_res(int an) {
+  return HALF_UNIT + prv_info_block_h(an, INFO_LINE_STEP_WIDE) + HALF_UNIT;
+}
+// Space the bottom block takes, from the bottom of the digit zone to the bottom of the view.
+static int prv_wide_bot_res(int bn) {
+  return HALF_UNIT + WIDE_BELOW_EXTRA + prv_info_block_h(bn, INFO_LINE_STEP_WIDE) + HALF_UNIT;
+}
+
+// How many bottom-block lines (counted from the top of the block) are still fully above the peek.
+// The block is placed where it sits at full screen, so ub_h (the top of the peek) is all we need.
+static int prv_wide_visible_below(int ub_h, int bn) {
+  if (!QUICK_LOOK_ACTIVE(ub_h)) return bn;
+  int top = SCREEN_H - HALF_UNIT - prv_info_block_h(bn, INFO_LINE_STEP_WIDE);
+  int k = 0;
+  while (k < bn && top + k * INFO_LINE_STEP_WIDE + INFO_GLYPH_H <= ub_h) k++;
+  return k;
+}
+
+// y (relative to the view top) of the digit zone's bottom edge.
+// Full screen: just above the bottom block. Quick View: just above the bottom block while any of
+// it is still showing, otherwise just above the peek; whichever is higher.
+static int prv_wide_zone_bot(int ub_h, int bn) {
+  if (!QUICK_LOOK_ACTIVE(ub_h)) return ub_h - prv_wide_bot_res(bn);
+  int peek_edge = ub_h - BOTTOM_MARGIN(ub_h);
+  if (prv_wide_visible_below(ub_h, bn) == 0) return peek_edge;   // whole block is behind the peek
+  int lines_edge = SCREEN_H - prv_wide_bot_res(bn);
+  return lines_edge < peek_edge ? lines_edge : peek_edge;
+}
+
+// The smallest height wide-mode digits settle at: H_MIN at full screen; under Quick View, the
+// stacked-row height for the same view if that is smaller (kept even, like every digit height).
+static int prv_wide_floor(int ub_h) {
+  if (!QUICK_LOOK_ACTIVE(ub_h)) return H_MIN;
+  int st = prv_compute_stacked_h(ub_h) & ~1;
+  return st < H_MIN ? st : H_MIN;
+}
+
+// Result of fitting wide mode into the view: lines to draw above (an) and below (bn, before the
+// peek hides any), and the digit height h. The zone between the blocks can be up to one UNIT
+// shorter than h under Quick View; the draw code crops the digits to the zone.
+typedef struct { int an, bn, h; } WideFit;
+
+// an/bn come in as the number of lines that have something to show.
+static WideFit prv_wide_fit(int ub_h, int an, int bn) {
+  WideFit f = { an, bn, 0 };
+  int floor_h = prv_wide_floor(ub_h);
+  int zone_h  = prv_wide_zone_bot(ub_h, f.bn) - prv_wide_top_res(f.an);
+  // Step 4 above: drop top lines (innermost first) while the crop would exceed one UNIT.
+  while (QUICK_LOOK_ACTIVE(ub_h) && zone_h < floor_h - UNIT && f.an > 0) {
+    f.an--;
+    zone_h = prv_wide_zone_bot(ub_h, f.bn) - prv_wide_top_res(f.an);
+  }
+  f.h = (zone_h < floor_h ? floor_h : zone_h) & ~1;
+  return f;
+}
+
 #if defined(PBL_ROUND)
 // ------------------------------------------------------------
 // Round geometry helpers (v3.67)
@@ -1527,11 +1614,7 @@ static int prv_compute_target_h(int ub_h, int layout) {
   int n_above = 0, n_below = 0;
   for (int i = 0; i < 3; i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_above++;
   for (int i = 3; i < 6; i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_below++;
-  int reserved = HALF_UNIT + prv_info_block_h(n_above, INFO_LINE_STEP_WIDE) + HALF_UNIT
-               + HALF_UNIT + WIDE_BELOW_EXTRA
-               + prv_info_block_h(n_below, INFO_LINE_STEP_WIDE) + HALF_UNIT;
-  int h = ub_h - reserved;
-  return h < H_MIN ? H_MIN : h;
+  return prv_wide_fit(ub_h, n_above, n_below).h;
 }
 
 static int prv_compute_stacked_h(int ub_h) {
@@ -1676,6 +1759,13 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
   int draw_top = ub_top + STACK_INFO_TOP_MARGIN;
   int draw_bot = ub_bot - BOTTOM_MARGIN(ub_h);
   int avail_h  = draw_bot - draw_top - INFO_GLYPH_H;
+  // Under Quick View the column is shorter, and spreading every line over it would pack them closer
+  // than the wide-mode pitch until they overlap. Keep at least that pitch and drop lines from the
+  // end of the list instead. (At full screen every configured line already fits.)
+  if (QUICK_LOOK_ACTIVE(ub_h)) {
+    int max_n = (avail_h > 0 ? avail_h / INFO_LINE_STEP_WIDE : 0) + 1;
+    if (cn > max_n) cn = max_n;
+  }
   for (int i = 0; i < cn; i++) {
     int y = draw_top + (cn > 1 && avail_h > 0 ? (i * avail_h) / (cn - 1) : 0);
     draw_info_line(ctx, &s_col_lines[i], y, col_x, col_w, align);
@@ -1838,13 +1928,19 @@ static void draw_layer(Layer *layer, GContext *ctx) {
       int half = prv_round_chord_half(y, y + INFO_GLYPH_H) - UNIT;
       if (half > 10) draw_info_line(ctx, &s_above_lines[i], y - slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter);
     }
+    // Quick View: the layout stays where it is (prv_view_bounds keeps the full circle), the peek
+    // covers the bottom lines, and the digit bottoms are cut off just above the peek, the same
+    // rule as round full mode. obs_bot is the top of the peek; at full screen it is the screen edge.
+    bool quick_view = obs_bot < SCREEN_H - UNIT;
+    int  digit_lim  = quick_view ? obs_bot - HALF_UNIT : ub_bot;
+    if (quick_view) bn = 0;
     for (int i = 0; i < bn; i++) {
       int y = below_top + i*INFO_LINE_STEP_WIDE;
       int half = prv_round_chord_half(y, y + INFO_GLYPH_H) - UNIT;
       if (half > 10) draw_info_line(ctx, &s_below_lines[i], y + slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter);
     }
-    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, ub_bot, s_shadow_col, s_shadow_col, s_shadow_col);
-    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, ub_bot, s_fg_hr, s_fg_mn, s_fg_colon);
+    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, s_shadow_col, s_shadow_col, s_shadow_col);
+    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
     int an = build_lines(s_above_lines, 3, above_s, 3, tm_now, true);
     int bn = build_lines(s_below_lines, 3, below_s, 3, tm_now, true);
@@ -1852,11 +1948,10 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     // Compute digit height from actual rendered counts, not configured counts.
     // Slots that hide (no data available) collapse to nothing -- digits expand to fill.
     // s_target_h uses configured counts as a conservative init; we refine it here live.
-    int reserved = HALF_UNIT + prv_info_block_h(an, INFO_LINE_STEP_WIDE) + HALF_UNIT
-                 + HALF_UNIT + WIDE_BELOW_EXTRA
-                 + prv_info_block_h(bn, INFO_LINE_STEP_WIDE) + HALF_UNIT;
-    int actual_h = ub_h - reserved;
-    if (actual_h < H_MIN) actual_h = H_MIN;
+    // prv_wide_fit also applies the Quick View rule (cover, squish, crop, then drop top lines).
+    WideFit fit = prv_wide_fit(ub_h, an, bn);
+    an = fit.an; bn = fit.bn;
+    int actual_h = fit.h;
     // Sync s_h and s_target_h when at rest so blink animation targets the right height
     if (s_phase == PHASE_DONE && actual_h != s_target_h) {
       s_target_h = actual_h; s_h = actual_h;
@@ -1865,19 +1960,38 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 
     int above_start = ub_top + HALF_UNIT;
     int above_end   = above_start + prv_info_block_h(an, INFO_LINE_STEP_WIDE);
-    int below_end   = ub_bot - HALF_UNIT;
+    // The bottom block is anchored to the screen bottom, not the view bottom, so under Quick View
+    // it stays put and the peek covers it. (At full screen the two are the same.)
+    int below_end   = ub_top + SCREEN_H - HALF_UNIT;
     int below_top   = below_end - prv_info_block_h(bn, INFO_LINE_STEP_WIDE);
-    int time_cy = (above_end + HALF_UNIT + below_top - HALF_UNIT - WIDE_BELOW_EXTRA) / 2;
+    // Digit zone: between the blocks, or between the top block and the peek once the peek covers
+    // the bottom block. The digits are centred in it.
+    int zone_top    = above_end + HALF_UNIT;
+    int zone_bot    = ub_top + prv_wide_zone_bot(ub_h, bn);
+    int time_cy = (zone_top + zone_bot) / 2;
     int col_x = 1, col_w = SCREEN_W - 2;
     int slide = s_info_slide;
+    // Digits first, so the crop and the info lines can be painted on top of them.
+    draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, s_shadow_col, s_shadow_col, s_shadow_col);
+    draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, s_fg_hr, s_fg_mn, s_fg_colon);
+    if (QUICK_LOOK_ACTIVE(ub_h) && draw_h > zone_bot - zone_top) {
+      // Crop (Quick View only, at most one UNIT, see prv_wide_fit): repaint the background over
+      // any digit or shadow that pokes out of the zone, so it never touches an info line.
+      int x0 = SLOT_H_TENS, x1 = SLOT_M_ONES + SLOT_W + SHADOW_DX;
+      int d_top = time_cy - draw_h / 2 - 1, d_bot = time_cy + draw_h / 2 + SHADOW_DY + 1;
+      graphics_context_set_fill_color(ctx, bg);
+      if (d_top < zone_top) graphics_fill_rect(ctx, GRect(x0, d_top, x1 - x0, zone_top - d_top), 0, GCornerNone);
+      if (d_bot > zone_bot) graphics_fill_rect(ctx, GRect(x0, zone_bot, x1 - x0, d_bot - zone_bot), 0, GCornerNone);
+    }
     for (int i = 0; i < an; i++)
       draw_info_line(ctx, &s_above_lines[i], above_start + i*INFO_LINE_STEP_WIDE - slide, col_x, col_w, GTextAlignmentCenter);
-    for (int i = 0; i < bn; i++) {
+    // Bottom lines the peek has started to cover are skipped (they are drawn top-down, so the
+    // visible ones are the first few).
+    int bn_visible = prv_wide_visible_below(ub_h, bn);
+    for (int i = 0; i < bn_visible; i++) {
       int gy = below_top + i * INFO_LINE_STEP_WIDE;
       draw_info_line(ctx, &s_below_lines[i], gy + slide, col_x, col_w, GTextAlignmentCenter);
     }
-    draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, s_shadow_col, s_shadow_col, s_shadow_col);
-    draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, s_fg_hr, s_fg_mn, s_fg_colon);
 
 #endif
 
@@ -2219,6 +2333,9 @@ static void tick_handler(struct tm *t, TimeUnits units) {
     s_pending_hour=t->tm_hour; s_pending_minute=t->tm_min; s_digit_pending=true;
     s_h_min=H_MIN;
     if (s_layout == LAYOUT_INFO) {
+      // When the wide digits already sit at (or under Quick View, below) H_MIN, a blink down to
+      // H_MIN would barely move. Let it squish to H_ABSOLUTE_MIN so the minute change still shows.
+      if (s_target_h <= H_MIN) s_h_min = H_ABSOLUTE_MIN;
       prv_start_fast_blink();
     } else if (s_layout == LAYOUT_STACK_L || s_layout == LAYOUT_STACK_R) {
       // Stacked blink: set s_h and s_target_h to per-pair height dh so the blink

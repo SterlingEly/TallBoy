@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Quick View fit (2026-12-03)
+- Rect wide mode no longer draws the digits over the info lines when Quick View is up: the peek covers the bottom lines, and the digits squish only once it reaches them (then a crop of at most one UNIT, then the innermost top lines drop). Round wide follows the same rule. The rect stacked column keeps its line pitch under the peek. The day slot reads "Wed" in stacked and round columns. The wide minute blink can squish further when the digits are already small. Full-screen layouts are unchanged. Details in `PROJECT_CONTEXT.md` ("2026-12-03 Quick View fit").
+
 ### License (2026-12-03)
 - Added `LICENSE`: the code is GPL-3.0-or-later. Images and written material are CC BY-SA 4.0. Details in the README's "License" section.
 
