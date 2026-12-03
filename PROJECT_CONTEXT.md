@@ -47,7 +47,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
-- Builds clean on all 7 target platforms as of v3.63; v3.64 ran on a real gabbro (Sterling, 2026-10-14: "looks pretty good" apart from the colon spacing fixed in v3.65); v3.65 through v3.70 are not yet compiled against the real SDK or device-tested (v3.67 and v3.68 were syntax-checked against a stub header, and the v3.68 and v3.70 geometry was checked with the glyph simulator in `tb/`)
+- Builds clean on all 7 target platforms as of v3.63; v3.64 ran on a real gabbro (Sterling, 2026-10-14: "looks pretty good" apart from the colon spacing fixed in v3.65); v3.65 through v3.70 were first compiled on 2026-12-03 (SDK 4.47.3, all 7 platforms) and checked on the emulator, but are not device-tested (the v3.68 and v3.70 geometry was checked earlier with glyph-simulator scripts in a `tb/` folder that was never committed to this repo)
 - Full-mode animated digits: anticipate → squish → expand on every minute tick
 - Wide info mode: up to 3 info slots above + 3 below; digits fill remaining space; empty slots collapse instantly (round: short-format lines only, 2 per side on gabbro, 1 per side on chalk — see v3.67)
 - Stacked info mode (STACK_L / STACK_R): stacked hour/minute digits on one side, up to 8 info lines in a column on the other (round: up to 6 on gabbro, 5 on chalk); minute-change fast-blink animation
@@ -73,7 +73,7 @@ Lumen's doc changes (rebuild guide, audit section, README/STORE_LISTING wording)
 
 **Emulator QA harness (this pass):** `tools/qa/tallboy_qa.py` builds one `.pbw` per scenario with fake health, weather and settings, installs each on every platform's emulator and screenshots it, then writes per-scenario contact sheets. The fixtures go in through `build/qa_scenario.h`, picked up by a `__has_include` hook in `main.c` (`QA_SETUP()` after `prv_load_config()`, `QA_HEALTH()` at the end of `prv_update_health()`, and `inbox_received` ignores phone messages). Normal, CloudPebble and release builds never have that file, so the hooks compile to nothing. The script deletes the header and rebuilds plain when it finishes. Findings are under Known Bugs and TODO.
 
-### v3.70 changes (2026-10-16) — NOT YET COMPILED AGAINST THE REAL SDK OR DEVICE-TESTED
+### v3.70 changes (2026-10-16) — compiled 2026-12-03 (SDK 4.47.3), emulator only, not device-tested
 
 Sterling (2026-10-16 21:23 ET): "reduce the gabbro digit spacing from 2 units to 1.5 units. the spread looked good, but it crunched the digits too much when stacked" and "pin the top and just shift up the bottoms of the digits when in full time mode, but just have nothing move for quick look in both wide and stacked info modes". Pushed as commit 1aeecd8, `main.c` blob 835a0f5ee53b50284b1f2ade0b6c50c01a0a6e48 (114,694 bytes, hash-verified).
 
@@ -89,9 +89,9 @@ Sterling (2026-10-16 21:23 ET): "reduce the gabbro digit spacing from 2 units to
 - Wide "1+1 lines" clearance on gabbro is 0.95U, slightly under the 1U rule of thumb.
 - Starting a split/merge while a peek is active in full mode causes a small jump in the bottoms (transitions use the full-screen layout).
 - Stacked rows are taller than at 2U but shorter than the v3.67 84-px outer rows.
-- Not verified: real SDK build, on-device rendering, quick-look behavior on hardware.
+- Not verified: on-device rendering and quick-look behavior on hardware. (The real SDK build was done 2026-12-03.)
 
-**Verified (geometry only):** `tb/verify370.py` — corner clearance for digits 0–9 at gabbro heights 158 / 224 and the stacked rows; `tb/tbsim.py` for the quick-look fit.
+**Verified (geometry only; the `tb/` scripts were never committed and are not in this repo):** `tb/verify370.py` — corner clearance for digits 0–9 at gabbro heights 158 / 224 and the stacked rows; `tb/tbsim.py` for the quick-look fit.
 
 ### v3.69 changes (2026-10-16) — superseded in part by v3.70 (spacing and heights); stacked scheme still in force
 
@@ -107,7 +107,7 @@ Requested by Sterling: widen the digit and colon spacing on gabbro to 2 UNIT to 
 
 **1. Gabbro spacing 1U → 2U.** Every gap in the time row was 16px (`SLOT_W` 48; slots 26 / 74 / 106 / 146 / 194). **Relaxed to 1.5U in v3.70 after the stacked digits looked crunched.**
 
-**2. The cost: round height.** Wider spacing pushes the outer glyphs toward the bezel, so the full-view and wide heights drop to keep ≥1U corner clearance, measured with `tb/gapscan.py` against the real glyph shapes: gabbro at 2U was `ROUND_OUTER_H` 136 / `ROUND_INNER_H` 216 (from 176 / 224 at 1U). At 1.5U they are 158 / 224.
+**2. The cost: round height.** Wider spacing pushes the outer glyphs toward the bezel, so the full-view and wide heights drop to keep ≥1U corner clearance, measured with `tb/gapscan.py` (not in this repo) against the real glyph shapes: gabbro at 2U was `ROUND_OUTER_H` 136 / `ROUND_INNER_H` 216 (from 176 / 224 at 1U). At 1.5U they are 158 / 224.
 
 **3. Stacked constants.** `ROUND_STACK_OUTER_H` / `ROUND_STACK_INNER_H` / `STACK_SLOT_W` introduced here (gabbro 176 / 224 on a 1U pitch at the time); `prv_round_stack_bound(slot_x)` chooses the bound. v3.69 pointed them at the full-view values.
 
@@ -123,7 +123,7 @@ Requested by Sterling: widen the digit and colon spacing on gabbro to 2 UNIT to 
 
 **5. Reference facts gathered during this pass** (apply to TallBoy's Gothic info lines): the next Gothic Bold above 24 is `GOTHIC_28_BOLD`, then 36 (it would need ≈20px icons); the system bold Lecos are 20, 26_AM_PM, 32, 36, 38 and 60_BOLD_NUMBERS_AM_PM. TallBoy's icon set and icon-to-text spacing are the reference that Radium v2.4 was aligned to on 2026-10-14.
 
-### v3.67 changes (2026-10-14) — NOT YET COMPILED AGAINST THE REAL SDK OR DEVICE-TESTED
+### v3.67 changes (2026-10-14) — compiled 2026-12-03 (SDK 4.47.3), emulator only, not device-tested
 Requested by Sterling: "what I would like to see is the wide & left/right stacked views on round", plus taller round digits.
 
 **1. Round heights raised (measured, not scaled).** Sterling asked to measure instead of guess. Method: for every digit 0–9, take the worst lit pixel of the actual glyph geometry against the bezel circle, and report clearance in UNITs (U) both at the column centre-x and at the worst glyph corner.
@@ -149,11 +149,11 @@ Chalk: `ROUND_OUTER_H 108`, `ROUND_INNER_H 150` (UNIT×25). Gabbro (v3.67 values
 
 **Verified (geometry only, in a glyph-port simulation):** worst clearance over digits 0–9 incl. split/merge frames — chalk full 1.15U, wide 0.98U, stacked L 1.26U / R 1.31U. Chalk wide is 0.02U under the 1U rule of thumb. **Not verified:** the real SDK build, any on-device rendering, and how Gothic text sits against the chord clamps.
 
-### v3.66 changes (2026-10-14) — NOT YET COMPILED OR DEVICE-TESTED
+### v3.66 changes (2026-10-14) — compiled 2026-12-03 (SDK 4.47.3), emulator only, not device-tested
 **Chalk colon spacing**, the same fix as gabbro's v3.65. Sterling asked for chalk to follow the same rule after the gabbro fix. Chalk's slots were a uniform 30px pitch (5 UNIT at UNIT 6), which put the colon dot 15px (2.5 UNIT) from each neighboring glyph instead of 6px (1 UNIT).
 Fix: chalk slots moved to `H_TENS 24 | H_ONES 54 | colon 75 | M_TENS 96 | M_ONES 126`, `SIDE_MARGIN 24`. Digit-slot → colon-slot pitch is 21px (3.5 UNIT). Glyphs: H_TENS 27..51, H_ONES 57..81, dot 87..93, M_TENS 99..123, M_ONES 129..153. Colon center is still x=90, and the glyph span 27..153 is centered too.
 
-### v3.65 changes (2026-10-14) — NOT YET COMPILED OR DEVICE-TESTED
+### v3.65 changes (2026-10-14) — compiled 2026-12-03 (SDK 4.47.3), emulator only, not device-tested
 **Gabbro colon spacing.** Sterling saw v3.64 on a gabbro and reported the digit-to-colon space looked about twice the usual design. Cause: v3.64 laid gabbro's five slots out at a uniform `SLOT_W` (40px) pitch, so the colon slot was a full slot wide on each side. Emery's design uses a 28px (3.5 UNIT) pitch from the inner digit slot to the colon slot, which puts the dot 8px (1 UNIT) from each neighboring glyph. v3.64 put it 20px away (2.5 UNIT), and the glyph-to-glyph gap across the colon was 6 UNIT instead of 3.
 Fix: gabbro slots moved to `H_TENS 42 | H_ONES 82 | colon 110 | M_TENS 138 | M_ONES 178`, `SIDE_MARGIN 42`. Colon center is still x=130. (Superseded by v3.68's 2U layout, then v3.70's 1.5U layout.)
 
@@ -274,7 +274,7 @@ The repo contains only the files above (plus `resources/`). The old dead/scratch
 - After pushing a large file, verify it: compute the git blob hash locally (`git hash-object file`, or `printf 'blob %s\0' <bytes> | cat - file | sha1sum`) and compare with the SHA the API returns — they match only if the upload is byte-identical (v3.67's 109,988-byte and v3.70's 114,694-byte `main.c` matched exactly, though one dropped blank line has happened once; if hashes differ, fetch the remote and diff)
 - File "deletion" via MCP produces a stub file, not a true delete — actual deletion requires the GitHub web UI trash icon
 - Syntax-check without the SDK: compile with `gcc -fsyntax-only` against a stub `pebble.h` per platform define (gabbro, chalk, emery, basalt). Errors about `MESSAGE_KEY_*`, `UnobstructedAreaHandlers` and "invalid initializer" are artifacts of the stub, not real bugs
-- Commit messages from Claude start with the provenance prefix `[claude]` and end with the Co-Authored-By and Claude-Session lines
+- Commit messages from Claude start with the provenance prefix `[claude]` and end with the Co-Authored-By line. Add no session links or other private references: this repo is public (from 2026-12-03; older commits keep theirs)
 
 ---
 
@@ -363,7 +363,7 @@ ROUND_INNER_H = UNIT*28 = 224px  — H_ONES and M_TENS columns, full view and wi
 ROUND_STACK_OUTER_H = ROUND_OUTER_H (158), ROUND_STACK_INNER_H = ROUND_INNER_H (224); ROUND_STACK_INFO_H = UNIT*22 = 176 for the info column
 ROUND_INFO_INSET = 13, ROUND_WIDE_LINES = 2, ROUND_STACK_LINES = 6
 Stacked rows (same bounds as full view): outer column 74px, inner column 108px; info column x = ones_x + 48
-Heights are measured against the bezel (tb/gapscan.py, ≥1U corner clearance), not scaled.
+Heights are measured against the bezel (tb/gapscan.py, not in this repo; ≥1U corner clearance), not scaled.
 Quick Look (v3.70): full mode pins the tops and shortens the bottoms via prv_round_fit; wide, stacked and transitions use the full-screen bounds (prv_view_bounds)
 Superseded: v3.68–v3.69 slots 26 / 74 / colon 106 / 146 / 194 (2U gaps, SLOT_W 48, heights 136 / 216); v3.65–v3.67 slots 42 / 82 / colon 110 / 138 / 178 (1U gaps, SLOT_W 40, SIDE_MARGIN 42); v3.64 slots 30 / 70 / colon 110 / 150 / 190 (too airy)
 ```
@@ -530,7 +530,7 @@ Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick 
 | **Gabbro is 260×260, not 180×180** | gabbro = Pebble Round 2 (large round, no HR). It was once wrongly grouped with chalk (180×180) and labeled "Pebble 2 HR". Never share chalk's geometry block with gabbro; never group gabbro with rect platforms |
 | **Uniform slot pitch makes the colon gap too wide** | Spacing slots at a full `SLOT_W` on both sides of the colon puts the dot 2.5 UNIT from each glyph instead of 1 (gabbro v3.64, chalk until v3.66). Use 3.5 UNIT between the inner digit slots and the colon slot (gabbro now deliberately uses 1.5U gaps). Positions must be checked on device, not just derived from "centered and evenly spaced" |
 | **Scaling round heights from another screen** | Chalk's proportions were scaled to gabbro in v3.64 and left it short. Round heights should be measured against the bezel with the real glyph geometry (worst lit pixel over digits 0–9), not eyeballed or scaled |
-| **Wider digit spacing costs round height** | On a round screen the outer columns move toward the bezel as spacing grows: gabbro outer height 176 (1U) → 158 (1.5U) → 136 (2U); chalk 1.5U would cost ≈14px and 2U about 36px. Re-measure heights with `tb/gapscan.py` whenever slot positions change; the stacked layouts on gabbro inherit the same bounds (`ROUND_STACK_*_H` = full-view values), so one measurement covers both; `ROUND_STACK_INFO_H` stays separate |
+| **Wider digit spacing costs round height** | On a round screen the outer columns move toward the bezel as spacing grows: gabbro outer height 176 (1U) → 158 (1.5U) → 136 (2U); chalk 1.5U would cost ≈14px and 2U about 36px. Re-measure heights against the bezel whenever slot positions change (`tb/gapscan.py` did this but is not in this repo, so a new script is needed); the stacked layouts on gabbro inherit the same bounds (`ROUND_STACK_*_H` = full-view values), so one measurement covers both; `ROUND_STACK_INFO_H` stays separate |
 | **Round Quick Look must not move wide/stacked** | On round, `prv_view_bounds` deliberately returns the full screen; only full-time mode shortens column bottoms (`prv_round_fit`). Do not route wide, stacked or split/merge through the unobstructed bounds |
 | **Odd digit heights** | `draw_digit_vec` uses `h/2` on both sides; an odd `h` is 1px asymmetric. Stacked round row heights are forced even with `& ~1` |
 | **No `sqrt` in the Pebble SDK** | Use `prv_isqrt` (integer Newton) for chord math |
@@ -555,12 +555,13 @@ Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick 
 - **Fix rect wide + Quick View overlap** (Active bugs table): decide what to drop when the peek leaves too little room
 - **Decide the truncation policy** for 144 px rect and chalk: shorter formats per platform (e.g. "Wed, Sep 30" on rect wide, "Wed 30" on chalk), or accept the ellipsis. **A plan exists** (Sterling and Claude, 2026-11-07/08): pick the first shorter form that fits the measured width, replace the three `TrailingEllipsis` calls (a plain Fill swap is not enough because Fill ignores right/center alignment when text overflows), cull `Mon, May 10` on 144 px rect stacked. See [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md). Not implemented
 - Aplite heap is tight: 2,928 bytes free on SDK 4.47.3 and 1,534 on SDK 4.3 (TallBoy is the tightest face in the portfolio); stress-test before adding anything aplite-visible
-- **Compile v3.70 (carries v3.65–v3.69) in CloudPebble and device-test it on chalk and gabbro**: full-view heights (chalk 108/150, gabbro 158/224 at 1.5U spacing; stacked rows on gabbro 74/108), wide (1 line per side on chalk, 2 on gabbro), stacked L and R, the minute blink in each layout, and the split/merge animations. Check for bezel clipping and for Gothic text against the chord clamps
+- **Device-test v3.70 (carries v3.65–v3.69; built on SDK 4.47.3 on 2026-12-03) on chalk and gabbro**: full-view heights (chalk 108/150, gabbro 158/224 at 1.5U spacing; stacked rows on gabbro 74/108), wide (1 line per side on chalk, 2 on gabbro), stacked L and R, the minute blink in each layout, and the split/merge animations. Check for bezel clipping and for Gothic text against the chord clamps
 - Test Quick Look on round: full mode should keep the tops fixed and shorten only the bottoms; wide and stacked should not move at all
 - The same build also carries v3.65 (gabbro) and v3.66 (chalk) colon spacing: check the gabbro gaps (12px each) and that the stacked layouts sit on the full-view digit positions
 - Confirm heart rate shows a real BPM on emery (v3.64 fix)
 - Device-test the v3.62 changes still unconfirmed: pace palettes, colon color, sun icon, Temp+UV+AQI combo (AQI itself is confirmed working)
 - Decide the default pace palette (code default: medium)
+- **Ship defaults (Sterling, 2026-12-03):** the release default "will be the 1 min setting, loading the time on left layout on shake". In the code that reads as info mode Shake — 1 min (`INFO_MODE_SHAKE1`: shake shows the info layout, which returns to full after a minute) with the Stacked Left layout (`INFO_LAYOUT_STACK_L`, already the code default); confirm with Sterling when setting it. The Debug mode (shake cycles every layout) can stay as an option, but not as the default; hiding it is still open. The code default is Debug until Sterling sets the ship defaults
 - Decide STACK_L vs STACK_R animation preference after device comparison
 
 ### Near-term
