@@ -116,3 +116,12 @@ See [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) for the build details, CloudPebbl
 | [BarGraph2](https://github.com/SterlingEly/BarGraph2) | Time as vertical bar graphs — rebuild of the original 2013 concept |
 | [Monogram](https://github.com/SterlingEly/Monogram) | Custom monogram-style digit watchface — **deferred** (2026-10-24); TallBoy on round covers about 90% of its intent, and any revival would branch off TallBoy |
 | [PixelSampler](https://github.com/SterlingEly/PixelSampler) | Developer reference tool for Pebble fonts, colors, and hardware |
+
+## License
+
+Copyright © 2026 Sterling Ely.
+
+- **Code** (the C and JavaScript source and the build files) is licensed under the GNU General Public License, version 3 or (at your option) any later version. The full text is in [`LICENSE`](LICENSE).
+- **Images and written material** (the digit images in `resources/images/`, icons, screenshots and the Markdown documents) are licensed under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/) (CC BY-SA 4.0).
+
+Both licenses let anyone share and adapt the work, as long as they credit the author and release their version under the same terms.
