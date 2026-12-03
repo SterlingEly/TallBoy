@@ -185,6 +185,7 @@ SterlingEly/TallBoy  (branch: main)
 ├── tests/
 │   └── weather.test.cjs    ← node test for the JS weather parsing (2026-12-02)
 ├── docs/
+│   ├── images/                     ← 2026-10-14 round sizing mockups (gabbro, chalk)
 │   └── info-line-overflow-plan.md  ← measured widths, TallBoy slack tables, overflow/ellipsis plan, forms, picker plan (2026-11)
 ├── tools/qa/
 │   └── tallboy_qa.py       ← emulator screenshot harness with fake data (2026-12-03)
@@ -578,7 +579,7 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 
 ## Last Updated
 
-2026-12-03 (export pass, Claude) — added `docs/info-line-overflow-plan.md` (info-line measurements, TallBoy slack tables, forms, ellipsis-replacement plan, redundant options, approved picker grouping). Docs only; no code change. The v3.64-v3.70 design reasoning, the unrecovered helper scripts (`tbsim.py`, `gapscan.py`, `verify370.py`) and the mockup/sizing screenshots were **not** part of this chat's material and remain gaps.
+2026-12-03 (export pass, Claude) — added `docs/info-line-overflow-plan.md` (info-line measurements, TallBoy slack tables, forms, ellipsis-replacement plan, redundant options, approved picker grouping). Docs only; no code change. Correction (second pass, same day): the 2026-10-14 round sizing mockups for gabbro and chalk **were** in this chat and are now in `docs/images/`. The v3.64-v3.70 reasoning beyond what this file already records and the helper scripts (`tbsim.py`, `gapscan.py`, `verify370.py`) were not recoverable here and remain gaps.
 
 2026-12-03 — build repair and emulator QA (Claude, cloud thread, at Sterling's request of 2026-12-02)
 Changes in this pass: commit 9e95b76 (build fixes from Lumen's branch; see "2026-12-02/03 build repair and emulator QA"); off-by-default QA hooks in `main.c`, `tools/qa/tallboy_qa.py`, `.gitignore`; README build section; local SDK/emulator workflow; new traps (wscript forms, `manifestVersion: 1`, Waf and `__has_include`, emulator BT-off, `emu-steps`); QA findings in Active bugs and TODO. Verified: 7/7 platforms on SDK 4.47.3, 5/5 on SDK 4.3, `node tests/weather.test.cjs` passes. No geometry change; nothing tried on hardware.
