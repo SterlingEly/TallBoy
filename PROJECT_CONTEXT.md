@@ -23,6 +23,7 @@ The watchface supports all seven Pebble hardware platforms, three display layout
 **Internal version: v3.70** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
 
 ### What is working
+- **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
 - Builds clean on all 7 target platforms as of v3.63; v3.64 ran on a real gabbro (Sterling, 2026-10-14: "looks pretty good" apart from the colon spacing fixed in v3.65); v3.65 through v3.70 are not yet compiled against the real SDK or device-tested (v3.67 and v3.68 were syntax-checked against a stub header, and the v3.68 and v3.70 geometry was checked with the glyph simulator in `tb/`)
 - Full-mode animated digits: anticipate → squish → expand on every minute tick
 - Wide info mode: up to 3 info slots above + 3 below; digits fill remaining space; empty slots collapse instantly (round: short-format lines only, 2 per side on gabbro, 1 per side on chalk — see v3.67)
@@ -35,6 +36,19 @@ The watchface supports all seven Pebble hardware platforms, three display layout
 - Sun icon redrawn (v3.62: filled disc + thin rays; v3.63: longer rays with correct diagonal directions)
 - Round platform support: per-column digit heights follow circular bezel geometry; center point aligned at unobstructed midpoint. **chalk (180×180) and gabbro (260×260) have separate geometry blocks (v3.64).** Wide and stacked L/R layouts work on round since v3.67.
 - Background: black base → colored rounded-rect (radius UNIT×2 = 16px on emery); plain fill on round (OS clips to circle automatically)
+
+### 2026-12-02/03 build repair and emulator QA (no version bump; geometry unchanged)
+
+Sterling (2026-12-02): "Please go ahead and make whatever fixes/updates are needed and log what you did in the project context files/readme and codex… then try more mockups with fake data". Work by Claude in a cloud thread with a local SDK and the QEMU emulator (Lumen first found the build bug in an audit branch).
+
+**Commit 9e95b76 (build repair, taken from Lumen's `lumen/tallboy-build-maintenance-2026-12-02`, commit e31edd8):**
+1. `wscript` rewritten in the standard `pbl_program` / `pbl_bundle` form. The old one used `os` without importing it, so every build failed on current SDKs.
+2. `appinfo.json`: `usesPermissions` added — `Health`, `Location`, and `Internet` limited to `api.open-meteo.com` and `air-quality-api.open-meteo.com`. SDK 4.47 builds manifest v2 by default and refuses health apps without the Health permission; the new phone app also blocks undeclared JS network/location use. Lumen's `manifestVersion: 1` pin was **not** taken (the current SDK rejects it for health apps). UUID and appKeys unchanged.
+3. `src/main.c`: the light pace palette keeps white digits on the black no-data background (`dark = prv_pace_mode_needs_dark_fg(...) && !gcolor_equal(bg, GColorBlack)`); UV gets its own timestamp `s_uv_ts` so a weather update doesn't keep stale UV alive.
+4. `src/pkjs/index.js`: missing API fields are omitted instead of sent as 0 (`isNumber` / `localTimestamp` helpers); HTTP error responses are ignored. `tests/weather.test.cjs` (4 tests, `node tests/weather.test.cjs`) covers this.
+Lumen's doc changes (rebuild guide, audit section, README/STORE_LISTING wording) remain on the branch only.
+
+**Emulator QA harness (this pass):** `tools/qa/tallboy_qa.py` builds one `.pbw` per scenario with fake health, weather and settings, installs each on every platform's emulator and screenshots it, then writes per-scenario contact sheets. The fixtures go in through `build/qa_scenario.h`, picked up by a `__has_include` hook in `main.c` (`QA_SETUP()` after `prv_load_config()`, `QA_HEALTH()` at the end of `prv_update_health()`, and `inbox_received` ignores phone messages). Normal, CloudPebble and release builds never have that file, so the hooks compile to nothing. The script deletes the header and rebuilds plain when it finishes. Findings are under Known Bugs and TODO.
 
 ### v3.70 changes (2026-10-16) — NOT YET COMPILED AGAINST THE REAL SDK OR DEVICE-TESTED
 
@@ -125,7 +139,10 @@ Fix: gabbro slots moved to `H_TENS 42 | H_ONES 82 | colon 110 | M_TENS 138 | M_O
 2. **Heart rate fixed.** `prv_update_health()` used `health_service_metric_accessible()` for `HealthMetricHeartRateBPM`, which always reports HR unavailable. It now uses `health_service_metric_aggregate_averaged_accessible(metric, now, now, HealthAggregationAvg, HealthServiceTimeScopeOnce)` — the same fix that made HR work in Radium 2.
 
 ### Known active bugs
-None logged. (v3.65 through v3.70 changes above are unverified on device.)
+Found in emulator screenshots with fake data, 2026-12-03 (see Known Bugs below for detail):
+- **Rect wide + Quick View overlaps:** with 5–6 wide info lines and the Timeline peek up, digits clamp to `H_MIN` and draw over the info lines (basalt, diorite, flint, emery; confirmed still overlapping 20 s after the peek)
+- **Truncated lines on 144 px rect and on chalk** (long date, "steps · typ", "active · resting", stacked weekday; chalk truncates even the short date)
+(v3.65 through v3.70 geometry is still unverified on hardware; the emulator only shows it renders.)
 
 ### Unresolved questions
 - STACK_L animation (symmetric squish) vs STACK_R animation (fold toward center) — preference pending device comparison
@@ -165,7 +182,11 @@ SterlingEly/TallBoy  (branch: main)
 ├── PROJECT_CONTEXT.md      ← this file
 ├── README.md               ← human-facing overview
 ├── STORE_LISTING.md        ← store listing (unpublished: the file is the listing; added 2026-10-24)
-└── wscript                 ← Waf build script (do not edit)
+├── tests/
+│   └── weather.test.cjs    ← node test for the JS weather parsing (2026-12-02)
+├── tools/qa/
+│   └── tallboy_qa.py       ← emulator screenshot harness with fake data (2026-12-03)
+└── wscript                 ← Waf build script (standard pbl_program/pbl_bundle form since 9e95b76; edit only to fix builds)
 ```
 
 The repo contains only the files above (plus `resources/`). The old dead/scratch files were deleted on 2026-09-28.
@@ -187,8 +208,14 @@ The repo contains only the files above (plus `resources/`). The old dead/scratch
 - Tilde (`~`) in resource filenames breaks CloudPebble GitHub import
 - CloudPebble import fails if duplicate source files exist at different paths — delete before re-importing
 
+### Local SDK and emulator (cloud threads, 2026-12-03)
+- A cloud thread can build and run TallBoy without CloudPebble: SDK 4.47.3 built from PebbleOS source plus the PebbleOS toolchain/QEMU bundle 0.1.18. Setup notes and cached archives live in the Claude Duet project files (`pebble/sdk-cache/SDK-SETUP.md`, ~5 min to reinstall); the Codex playbook (`domains/technology/pebble-development-playbook.md` §8) has the method.
+- `pebble build` → `build/tallboy.pbw`; `pebble install --emulator <platform>`; `pebble screenshot --emulator <platform> file.png`. Useful emulator controls: `emu-set-time`, `emu-time-format`, `emu-battery`, `emu-set-timeline-quick-view` (Quick View / peek), `emu-tap`, `emu-app-config`.
+- Fake data: `python3 tools/qa/tallboy_qa.py OUT_DIR [--platforms a,b] [--scenarios x,y] [--reuse]`. Scenarios are defined at the top of the script.
+- Cloud threads can `git push` to `main` directly; the MCP `create_or_update_file` rules below apply only to sessions that edit through the GitHub MCP.
+
 ### SDK
-- SDK version 3, targeting Pebble OS 3.x
+- SDK version 3, targeting Pebble OS 3.x (the manifest is built as v2 by SDK 4.4x; `usesPermissions` must list Health, Location and the Internet domains)
 - Primary documentation: [developer.repebble.com](https://developer.repebble.com) (Pebble is officially back — prefer over Rebble docs)
 - The Pebble SDK has **no `sqrt`** (use an integer Newton routine like `prv_isqrt`)
 
@@ -427,7 +454,18 @@ On round, wide mode uses the short format (`wide=false`), so the wide-only slots
 ## Known Bugs / Known Traps
 
 ### Active bugs
-None logged.
+From the 2026-12-03 emulator QA (`tools/qa/tallboy_qa.py`, 11 scenarios × 7 platforms; screenshots and contact sheets in the Claude Duet project files under `pebble/tallboy-qa-2026-12-02/`):
+
+| Platform | Field / layout | What's wrong |
+|---|---|---|
+| basalt, diorite, flint, emery | Wide, 3 above + 3 below, Quick View on | `actual_h = ub_h - reserved` falls below `H_MIN` (11 UNIT); the clamp keeps the digits 66 px tall (88 on emery) and they draw over the second/third info lines. Needs a rule for the peek: drop lines (bottom first) until the digits fit, or let `actual_h` go to `H_ABSOLUTE_MIN` |
+| basalt, diorite, flint, aplite | Wide long date | "Wednesday, Septe…" / "Wednesday, Decem…" truncated (144 px). Emery fits |
+| basalt, diorite, flint | Wide steps + typical, calories active + resting | "12,345 steps · typ 1…", "412 active · 1380 r…" truncated. Emery fits |
+| basalt, diorite, flint, aplite | Stacked date | Long weekday "Wednesd…", short date "Wed, Se…" truncated in the info column |
+| chalk | Wide and stacked date | Even the short date truncates: "Wed, Se…", "Wed, De…", "Wednes…" |
+| gabbro | Wide + Quick View | By design (v3.70) wide ignores the peek on round, so the peek hides the digit bottoms and the first below line. Worth a look on hardware before keeping it |
+
+Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick View (tops pinned, bottoms shortened), the light-palette no-data fallback (white digits on black), "no bt" and charging lines, 24-hour clock, big values (98,765 steps, AQI 312, UV 11, −12 F), and the pace colors. Aplite has no health or Quick View, so its health lines and peek scenarios are not exercised.
 
 ### Known traps — do not repeat
 
@@ -451,12 +489,20 @@ None logged.
 | CloudPebble import with duplicate sources | Delete conflicting files before re-importing |
 | Tilde in resource filenames | Breaks CloudPebble GitHub import |
 | MCP file deletion produces stub | Actual deletion requires GitHub web UI trash icon |
+| **Old wscript forms** | The template wscript with bare `os`, or `pebble_app`/`pebble_bundle`/autoconfig forms, fail on SDK 4.4x. Use the standard `pbl_program` per platform + `pbl_bundle(js='pebble-js-app.js')` form (since 9e95b76) |
+| **`manifestVersion: 1` with health** | SDK 4.47 refuses it; keep the default v2 manifest and declare `usesPermissions` (Health, Location, Internet with domains) |
+| **Waf ignores `qa_scenario.h`** | Waf doesn't track headers found by `__has_include` and ignores mtimes; the QA harness deletes `build/**/main.c.*.o` before each scenario build. A stale fake-data build can otherwise look like a real one |
+| **Emulator with BT disconnected** | `pebble install` and `pebble screenshot` both fail ("the watch didn't answer") while `emu-bt-connection --connected no` is set. The harness fakes "no bt" in `QA_HEALTH` instead |
+| **`emu-steps` doesn't feed health** | On basalt it left the step count unchanged; the harness writes health values directly |
 
 ---
 
 ## Current TODO
 
 ### Immediate
+- **Fix rect wide + Quick View overlap** (Active bugs table): decide what to drop when the peek leaves too little room
+- **Decide the truncation policy** for 144 px rect and chalk: shorter formats per platform (e.g. "Wed, Sep 30" on rect wide, "Wed 30" on chalk), or accept the ellipsis
+- Aplite heap is tight: 2,928 bytes free on SDK 4.47.3 and 1,534 on SDK 4.3 (TallBoy is the tightest face in the portfolio); stress-test before adding anything aplite-visible
 - **Compile v3.70 (carries v3.65–v3.69) in CloudPebble and device-test it on chalk and gabbro**: full-view heights (chalk 108/150, gabbro 158/224 at 1.5U spacing; stacked rows on gabbro 74/108), wide (1 line per side on chalk, 2 on gabbro), stacked L and R, the minute blink in each layout, and the split/merge animations. Check for bezel clipping and for Gothic text against the chord clamps
 - Test Quick Look on round: full mode should keep the tops fixed and shorten only the bottoms; wide and stacked should not move at all
 - The same build also carries v3.65 (gabbro) and v3.66 (chalk) colon spacing: check the gabbro gaps (12px each) and that the stacked layouts sit on the full-view digit positions
@@ -529,6 +575,11 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ---
 
 ## Last Updated
+
+2026-12-03 — build repair and emulator QA (Claude, cloud thread, at Sterling's request of 2026-12-02)
+Changes in this pass: commit 9e95b76 (build fixes from Lumen's branch; see "2026-12-02/03 build repair and emulator QA"); off-by-default QA hooks in `main.c`, `tools/qa/tallboy_qa.py`, `.gitignore`; README build section; local SDK/emulator workflow; new traps (wscript forms, `manifestVersion: 1`, Waf and `__has_include`, emulator BT-off, `emu-steps`); QA findings in Active bugs and TODO. Verified: 7/7 platforms on SDK 4.47.3, 5/5 on SDK 4.3, `node tests/weather.test.cjs` passes. No geometry change; nothing tried on hardware.
+
+Earlier:
 
 2026-10-24 (later) — doc pass (no code change; `main.c` is still v3.70)
 Updated by: AI collaborator (Claude, Anthropic) with direction from Sterling Ely

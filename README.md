@@ -98,7 +98,13 @@ All 7 Pebble platforms: aplite, basalt, chalk, diorite, emery, flint, gabbro.
 
 ## Build
 
-Import `SterlingEly/TallBoy` (branch: `main`) into [CloudPebble](https://cloudpebble.net) and build. See [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) for CloudPebble-specific rules and known traps.
+**CloudPebble:** import `SterlingEly/TallBoy` (branch: `main`) into [CloudPebble](https://cloudpebble.net) and build.
+
+**Local SDK:** install the Pebble SDK and run `pebble build` from the repository root. `main` builds on all seven platforms with the current SDK (verified 2026-12-03 on SDK 4.47.3 built from PebbleOS source, and on SDK 4.3 for the five older platforms). The face declares the `Health`, `Location` and `Internet` (Open-Meteo only) permissions that current SDKs and the new Pebble phone app require. `node --test tests/weather.test.cjs` checks the phone-side weather mapping without a phone.
+
+**Emulator screenshots with fake data:** `python3 tools/qa/tallboy_qa.py OUT_DIR` builds a set of fake-data scenarios (health, weather, long dates, each layout and palette) and screenshots them in the emulator on every platform, with contact sheets. The fake data only exists in those QA builds; normal and CloudPebble builds are unaffected.
+
+See [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) for the build details, CloudPebble rules and known traps.
 
 ---
 

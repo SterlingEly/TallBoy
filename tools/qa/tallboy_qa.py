@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""TallBoy emulator QA: build fake-data scenarios and screenshot them on every platform.
+
+Each scenario becomes build/qa_scenario.h, which src/main.c picks up through __has_include
+(QA_SETUP runs after the saved settings load; QA_HEALTH runs at the end of every health update).
+Without that file the hooks compile to nothing, so normal and CloudPebble builds are unaffected.
+The script deletes the header when it finishes and rebuilds the plain face.
+
+Usage (from the repo root, Pebble SDK and emulators installed; see PROJECT_CONTEXT.md):
+    python3 tools/qa/tallboy_qa.py OUT_DIR [--platforms chalk,gabbro] [--scenarios wide_long,stack_l]
+
+Writes OUT_DIR/<scenario>/<platform>.png, an upscaled OUT_DIR/<scenario>/<platform>@2x.png,
+and OUT_DIR/contact-<scenario>.png (all platforms side by side, if Pillow is installed).
+"""
+import argparse
+import datetime
+import os
+import shutil
+import subprocess
+import tempfile
+import sys
+import time
+from zoneinfo import ZoneInfo
+
+PLATFORMS = ["aplite", "basalt", "chalk", "diorite", "emery", "flint", "gabbro"]
+TZ = ZoneInfo("America/New_York")
+
+# Slot IDs (src/main.c SlotType)
+EMPTY, DAY, DATE, DAY_DATE, TEMP, WEATHER, STEPS, DISTANCE, EXP_STEPS, PACE, CALORIES, HEART = range(12)
+SUNRISE, SUNSET, DAYLIGHT, BATTERY, BLUETOOTH, SUN_TIMES, STEPS_EXP, EXP_PACE, BAT_BT = range(12, 21)
+UV, LIGHT_REM, UV_LIGHT, WEATHER_UV, TYPICAL_DAY, CALORIES_TOT, SLEEP, AQI, TEMP_UV_AQI = range(22, 31)
+
+# Settings enums
+INFO_ALWAYS = 2
+WIDE, STACK_L, STACK_R = 0, 1, 2
+DYNAMIC, STATIC, PACE_DARK, PACE_MED, PACE_LIGHT = range(5)
+
+# A typical mid-morning: on pace, mild weather, moderate UV/AQI.
+BASE = dict(
+    when=datetime.datetime(2026, 9, 30, 10, 8, tzinfo=TZ),  # Wednesday, September 30
+    clock="12h",
+    info=None,               # None = full-time view; else WIDE / STACK_L / STACK_R (always on)
+    wide=[DAY_DATE, WEATHER, EMPTY, STEPS, SUN_TIMES, BATTERY],
+    stack=[DAY, DATE, TEMP, STEPS, HEART, PACE, BATTERY, SLEEP],
+    color=PACE_MED,
+    temp_f=True, dist_mi=True,
+    steps=6234, expected=5400, typical_day=10850, distance_m=4870,
+    cal_active=412, cal_resting=1380, hr=72, sleep_s=7 * 3600 + 12 * 60,
+    temp_f_val=72, temp_c_val=22, wcode=2, uv=6, aqi=42,
+    sunrise=(6, 52), sunset=(18, 41), sunrise_tom=(6, 53),
+    battery=60, charging=False, bt=True, peek=False,
+)
+
+SCENARIOS = {
+    # Full-time view, on pace (green on medium palette).
+    "full": dict(),
+    # Full-time view with the Quick View panel up (round: tops pinned, bottoms shortened).
+    "full_peek": dict(peek=True),
+    # Wide layout, worst-case long strings in every slot.
+    "wide_long": dict(info=WIDE, wide=[DAY_DATE, WEATHER, TEMP_UV_AQI, STEPS_EXP, UV_LIGHT, CALORIES_TOT],
+                      wcode=2, steps=12345, expected=10500, distance_m=9870),
+    # Wide layout, the other combos.
+    "wide_mix": dict(info=WIDE, wide=[DATE, WEATHER_UV, EXP_PACE, STEPS, CALORIES, BAT_BT],
+                     bt=False, charging=True, battery=85, hr=118),
+    # Wide layout with the Quick View panel up (round ignores it).
+    "wide_peek": dict(info=WIDE, peek=True),
+    # Stacked left, eight slots.
+    "stack_l": dict(info=STACK_L),
+    # Stacked right, other slots incl. 12h solar times and long-ish values.
+    "stack_r": dict(info=STACK_R, stack=[DAY_DATE, WEATHER, EXP_STEPS, CALORIES, SUNRISE, SUNSET, DAYLIGHT, AQI],
+                    when=datetime.datetime(2026, 9, 30, 12, 59, tzinfo=TZ)),
+    # Stacked left, remaining slots and big numbers.
+    "stack_big": dict(info=STACK_L, stack=[UV, LIGHT_REM, TYPICAL_DAY, CALORIES_TOT, DISTANCE, BLUETOOTH, SUN_TIMES, AQI],
+                      steps=23456, expected=9000, typical_day=12345, distance_m=160930,
+                      cal_active=1234, cal_resting=1890, uv=11, aqi=312, bt=False,
+                      sunrise=(5, 25), sunset=(20, 31)),
+    # Extremes: very far ahead of pace (violet), freezing, 24h clock.
+    "extreme": dict(info=WIDE, wide=[DAY_DATE, WEATHER, PACE, STEPS, HEART, SLEEP],
+                    clock="24h", steps=98765, expected=4000, temp_f_val=-12, temp_c_val=-24, wcode=75,
+                    hr=188, sleep_s=11 * 3600 + 59 * 60, when=datetime.datetime(2026, 12, 23, 23, 58, tzinfo=TZ)),
+    # No step data on the Light pace palette: background falls back to black, digits must stay white.
+    "nodata_light": dict(color=PACE_LIGHT, steps=0, expected=-1, typical_day=-1, distance_m=0,
+                         cal_active=0, cal_resting=0, hr=0, sleep_s=-1),
+    # Light pace palette with data (light background, black digits), stacked.
+    "light_stack": dict(info=STACK_R, color=PACE_LIGHT),
+}
+
+
+def header(s):
+    def mins(hm):
+        return hm[0] * 60 + hm[1] if hm else -1
+    setup = [
+        "s_cfg_color_mode = %d;" % s["color"],
+        "s_cfg_temp_f = %s;" % ("true" if s["temp_f"] else "false"),
+        "s_cfg_dist_mi = %s;" % ("true" if s["dist_mi"] else "false"),
+        "s_weather_temp_f = %d; s_weather_temp_c = %d; s_weather_code = %d;" % (s["temp_f_val"], s["temp_c_val"], s["wcode"]),
+        "s_uv_index = %d; s_aqi = %d;" % (s["uv"], s["aqi"]),
+        "s_sunrise_min = %d; s_sunset_min = %d; s_sunrise_tom_min = %d;" % (mins(s["sunrise"]), mins(s["sunset"]), mins(s["sunrise_tom"])),
+    ]
+    for i, v in enumerate(s["wide"]):
+        setup.append("s_cfg_wide[%d] = %d;" % (i, v))
+    for i, v in enumerate(s["stack"]):
+        setup.append("s_cfg_stack[%d] = %d;" % (i, v))
+    if s["info"] is not None:
+        setup.append("s_cfg_info_mode = (InfoMode)%d; s_cfg_info_layout = (InfoLayout)%d;" % (INFO_ALWAYS, s["info"]))
+    else:
+        setup.append("s_cfg_info_mode = (InfoMode)3;")  # shake: starts in the full-time view
+    health = [
+        "s_steps = %d; s_steps_expected = %d; s_steps_typical_day = %d;" % (s["steps"], s["expected"], s["typical_day"]),
+        "s_distance_m = %d; s_calories = %d; s_calories_resting = %d;" % (s["distance_m"], s["cal_active"], s["cal_resting"]),
+        "s_heart_rate = %d; s_heart_rate_valid = %s; s_sleep_seconds = %d;" % (s["hr"], "true" if s["hr"] > 0 else "false", s["sleep_s"]),
+        # The emulator can't take a screenshot with BT off, so "no bt" is faked here (health platforms only).
+        "s_bt_connected = %s;" % ("true" if s["bt"] else "false"),
+    ]
+    return ("// Generated by tools/qa/tallboy_qa.py -- QA fixture, never commit.\n#pragma once\n"
+            "#define QA_SETUP() do { %s } while (0)\n#define QA_HEALTH() do { %s } while (0)\n"
+            % (" ".join(setup), " ".join(health)))
+
+
+def _drop_objects():
+    for root, _, files in os.walk("build"):
+        for f in files:
+            if f.startswith("main.c.") and f.endswith(".o"):
+                os.remove(os.path.join(root, f))
+
+
+def run(cmd, log, check=True):
+    with open(log, "a") as f:
+        f.write("$ %s\n" % " ".join(cmd))
+        f.flush()
+        r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+    if check and r.returncode:
+        sys.exit("failed (%d): %s -- see %s" % (r.returncode, " ".join(cmd), log))
+    return r.returncode
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--platforms", default=",".join(PLATFORMS))
+    ap.add_argument("--scenarios", default=",".join(SCENARIOS))
+    ap.add_argument("--reuse", action="store_true", help="reuse OUT_DIR/<scenario>.pbw files from an earlier run")
+    a = ap.parse_args()
+    platforms = a.platforms.split(",")
+    names = a.scenarios.split(",")
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    # Log locally (appending to a network-mounted file can fail with EIO); copied to OUT at the end.
+    log = os.path.join(tempfile.gettempdir(), "tallboy-qa.log")
+    open(log, "w").close()
+    hdr = os.path.join("build", "qa_scenario.h")
+    pbws = {}
+    try:
+        for name in names:
+            s = dict(BASE, **SCENARIOS[name])
+            pbws[name] = os.path.join(out, name + ".pbw")
+            if a.reuse and os.path.exists(pbws[name]):
+                continue
+            os.makedirs("build", exist_ok=True)
+            with open(hdr, "w") as f:
+                f.write(header(s))
+            _drop_objects()  # Waf doesn't track __has_include headers or mtimes; force a recompile
+            run(["pebble", "build"], log)
+            shutil.copy("build/tallboy.pbw", pbws[name])
+    finally:
+        if os.path.exists(hdr):
+            os.remove(hdr)
+        _drop_objects()
+        run(["pebble", "build"], log, check=False)
+    for p in platforms:
+        e = ["--emulator", p]
+        for name in names:
+            s = dict(BASE, **SCENARIOS[name])
+            run(["pebble", "emu-bt-connection", "--connected", "yes"] + e, log, check=False)  # install needs BT
+            run(["pebble", "emu-set-timeline-quick-view", "off"] + e, log, check=False)
+            run(["pebble", "emu-time-format", "--format", s["clock"]] + e, log, check=False)
+            run(["pebble", "emu-set-time", str(int(s["when"].timestamp()))] + e, log, check=False)
+            run(["pebble", "install", pbws[name]] + e, log)
+            run(["pebble", "emu-battery", "--percent", str(s["battery"])] + (["--charging"] if s["charging"] else []) + e, log, check=False)
+            if s["peek"]:
+                run(["pebble", "emu-set-timeline-quick-view", "on"] + e, log, check=False)
+            time.sleep(4)  # let the launch / peek animation settle
+            d = os.path.join(out, name)
+            os.makedirs(d, exist_ok=True)
+            png = os.path.join(d, p + ".png")
+            run(["pebble", "screenshot", "--no-open", png] + e, log)
+            try:
+                from PIL import Image
+                im = Image.open(png)
+                im.resize((im.width * 2, im.height * 2), Image.NEAREST).save(os.path.join(d, p + "@2x.png"))
+            except ImportError:
+                pass
+        run(["pebble", "emu-set-timeline-quick-view", "off"] + e, log, check=False)
+        run(["pebble", "kill"], log, check=False)
+    contact_sheets(out, names, platforms)
+    shutil.copy(log, os.path.join(out, "qa.log"))
+
+
+def contact_sheets(out, names, platforms):
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return
+    for name in names:
+        ims = [(p, Image.open(os.path.join(out, name, p + ".png")).convert("RGB")) for p in platforms
+               if os.path.exists(os.path.join(out, name, p + ".png"))]
+        if not ims:
+            continue
+        pad, label = 12, 16
+        w = sum(im.width * 2 for _, im in ims) + pad * (len(ims) + 1)
+        h = max(im.height * 2 for _, im in ims) + pad * 2 + label
+        sheet = Image.new("RGB", (w, h), (128, 128, 128))
+        draw = ImageDraw.Draw(sheet)
+        x = pad
+        for p, im in ims:
+            sheet.paste(im.resize((im.width * 2, im.height * 2), Image.NEAREST), (x, pad + label))
+            draw.text((x, pad), "%s  %s" % (name, p), fill=(255, 255, 255))
+            x += im.width * 2 + pad
+        sheet.save(os.path.join(out, "contact-%s.png" % name))
+
+
+if __name__ == "__main__":
+    main()

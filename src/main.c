@@ -54,6 +54,15 @@
 
 #include <pebble.h>
 
+// Emulator QA fixtures (off by default). tools/qa/tallboy_qa.py writes build/qa_scenario.h with
+// fake health, weather and settings for screenshots; normal, CloudPebble and release builds don't
+// have that file, so QA_SETUP / QA_HEALTH stay undefined and the hooks below compile to nothing.
+#if defined(__has_include)
+#if __has_include("qa_scenario.h")
+#include "qa_scenario.h"
+#endif
+#endif
+
 typedef enum {
   SLOT_EMPTY      =  0,
   SLOT_DAY        =  1,
@@ -625,6 +634,9 @@ static void prv_update_health(void) {
   s_sleep_seconds = (mask & HealthServiceAccessibilityMaskAvailable)
     ? (int)health_service_sum(HealthMetricSleepSeconds, sleep_start, now_t)
     : -1;
+#ifdef QA_HEALTH
+  QA_HEALTH();
+#endif
 }
 #endif
 
@@ -2253,6 +2265,9 @@ static void bt_handler(bool connected) {
   s_bt_connected=connected; layer_mark_dirty(s_canvas_layer);
 }
 static void inbox_received(DictionaryIterator *iter, void *context) {
+#ifdef QA_SETUP
+  return;  // QA fixture build: ignore phone settings and weather so the scenario stays fixed
+#endif
   Tuple *t;
   t = dict_find(iter, MESSAGE_KEY_WeatherTempF); if(t) { s_weather_temp_f=(int)t->value->int32; s_weather_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_WeatherTempC); if(t) s_weather_temp_c=(int)t->value->int32;
@@ -2325,6 +2340,9 @@ static void init(void) {
   s_fg = GColorWhite; s_fg_hr = GColorWhite; s_fg_mn = GColorWhite; s_fg_colon = GColorWhite;
   s_bg = GColorBlack; s_shadow_col = GColorBlack;
   prv_load_config();
+#ifdef QA_SETUP
+  QA_SETUP();
+#endif
   if (s_cfg_info_mode == INFO_MODE_ALWAYS) {
     switch (s_cfg_info_layout) {
       case INFO_LAYOUT_WIDE:    s_layout = LAYOUT_INFO; break;
