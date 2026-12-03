@@ -14,6 +14,7 @@ and OUT_DIR/contact-<scenario>.png (all platforms side by side, if Pillow is ins
 """
 import argparse
 import datetime
+import glob
 import os
 import shutil
 import subprocess
@@ -161,7 +162,12 @@ def main():
                 f.write(header(s))
             _drop_objects()  # Waf doesn't track __has_include headers or mtimes; force a recompile
             run(["pebble", "build"], log)
-            shutil.copy("build/tallboy.pbw", pbws[name])
+            # The SDK names the .pbw after the project folder (TallBoy.pbw in a default clone,
+            # tallboy.pbw elsewhere), so take whichever single .pbw the build produced.
+            built = glob.glob(os.path.join("build", "*.pbw"))
+            if len(built) != 1:
+                sys.exit("expected one .pbw in build/, found %d: %s" % (len(built), built))
+            shutil.copy(built[0], pbws[name])
     finally:
         if os.path.exists(hdr):
             os.remove(hdr)
