@@ -38,7 +38,8 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 ### Current state and next steps (2026-12-03)
 
 - **Code:** `main.c` is v3.70 plus the 2026-12-03 build repair and the off-by-default QA hooks. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
-- **Open bugs, not yet fixed (deliberately left for Sterling's call):** rect wide layout with Quick View up draws digits over the info lines; long lines truncate on 144 px rect and on chalk; see Known active bugs below. A fix plan for truncation exists in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md).
+- **Open bugs, not yet fixed (deliberately left for Sterling's call):** rect wide layout with Quick View up draws digits over the info lines; long lines truncate on 144 px rect and on chalk; gabbro wide ignores Quick View by v3.70 design, so the peek covers the digit bottoms and the first line below; see Known active bugs below.
+- **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. A fix plan for truncation exists in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md).
 - **Next:** (1) decide and fix the wide + Quick View overlap; (2) implement the info-line overflow plan; (3) device-test v3.65–v3.70 on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (4) choose the default pace palette (code default: medium); (5) finish the store listing.
 - **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
 
@@ -204,6 +205,7 @@ SterlingEly/TallBoy  (branch: main)
 ├── PROJECT_CONTEXT.md      ← this file
 ├── README.md               ← human-facing overview
 ├── STORE_LISTING.md        ← store listing (unpublished: the file is the listing; added 2026-10-24)
+├── CHANGELOG.md            ← fixes and cleanup from handoff passes (Unreleased)
 ├── tests/
 │   └── weather.test.cjs    ← node test for the JS weather parsing (2026-12-02)
 ├── docs/
@@ -492,6 +494,12 @@ CFG_VERSION=6  ← bump this if the persist layout changes (bumped to 6 in v3.62
 ```
 
 On round, wide mode uses the short format (`wide=false`), so the wide-only slots (18, 19, 20, 24, 25, 30) render nothing there.
+
+## Rejected approaches
+
+The full table for v0.1–v3.61 is in [`docs/history.md`](docs/history.md) §6 (with reasons), in brief: hybrid raster + vector drawing, digit 2 variant 2A, `#` in resource filenames, size-0 squish bitmaps (128-resource limit), a crossbar in the 8, raster digits, integer size steps, overshoot on layout changes, cycling every layout on shake, a drawn border, corner-radius evaluation on buttons/touch, touch input (until re-checked), a clock-format setting, the health event handler, placeholder health values, the countdown boot animation (disabled, code kept) and the Clay config framework.
+
+Since v3.62: a uniform digit-to-colon pitch on round (v3.65/v3.66: the colon gap follows emery's 3.5U pitch instead); round column heights scaled from chalk instead of measured (v3.64 → measured in v3.67/v3.68); 2U digit spacing on gabbro (v3.68/v3.69 → 1.5U in v3.70, stacked digits looked crunched); moving digits on round wide/stacked for Quick View (v3.70 ignores the peek there; under review, see Known active bugs). Details are in the version sections above and in Known traps below.
 
 ---
 
