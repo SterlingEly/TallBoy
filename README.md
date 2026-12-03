@@ -19,7 +19,7 @@ Internal version **v3.70** targets all 7 Pebble platforms. Animated digits, thre
 
 TallBoy is not on any store yet. [`STORE_LISTING.md`](STORE_LISTING.md) holds its store listing (while unpublished the file is the listing; once published, edits become update drafts).
 
-See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the full status, known bugs, and next work.
+See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the full status, known bugs, and next work, and [docs/history.md](docs/history.md) for how the design got here (from Photoshop-drawn raster digits in April 2026 to the vector digits used now). Design and test images are in [docs/images/](docs/images/).
 
 ---
 

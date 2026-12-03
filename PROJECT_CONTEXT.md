@@ -16,9 +16,31 @@ The watchface supports all seven Pebble hardware platforms, three display layout
 
 **Provenance:** TallBoy is an original Sterling Ely design (unlike Radium 2 and Bar Graph 2, which are rebuilds of older faces). On round watches it delivers about 90% of what the Monogram concept was meant to be, which is why Monogram was deferred on 2026-10-24 (see Related Projects).
 
+## Design intent
+
+TallBoy sits at the **easy-to-read** end of Sterling's watchfaces: the time is as large and plain as the screen allows, and the extra information is either ambient (the background color tracks today's step pace) or optional (info lines that the digits make room for). Sterling (2026-09-28): "tallboy makes the time super easy to read, while embedding steps into the background color... and then having optional info-dense display."
+
+What has to stay true in any rebuild:
+
+- **Digits are drawn from a unit grid, not a font.** Curves are fixed (outer radius 2U, inner 1U, stroke 1U); only the straight vertical spans stretch. Founding brief (Sterling, 2026-04): "curves top and bottom stay the same, vertical spans grow and shrink".
+- **The time takes whatever height is left.** The reason for the design: "once we get that working, we should be able to add multiple info lines or other complications above/below the time and have the time resize to use the remaining space" (Sterling, 2026-04).
+- **Squish is the animation.** Digits squish and spring back on each minute change and stretch or split between layouts. Animation should feel quick (Sterling found about 10 fps right for the early raster version).
+- **Glyph rules from Sterling's drawings,** e.g. the 8 is two overlapping 4-unit circles with no crossbar (Sterling, 2026-04-25).
+- **Data is atmosphere, and missing data is hidden rather than faked** ("hide > mislead", v3.59j).
+- **Measure, don't scale** for per-platform geometry (round heights since v3.67).
+
+Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) and the table of **rejected approaches** are in [`docs/history.md`](docs/history.md). Later rejected approaches are in the version sections below and under Known traps.
+
 ---
 
 ## Current Status
+
+### Current state and next steps (2026-12-03)
+
+- **Code:** `main.c` is v3.70 plus the 2026-12-03 build repair and the off-by-default QA hooks. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
+- **Open bugs, not yet fixed (deliberately left for Sterling's call):** rect wide layout with Quick View up draws digits over the info lines; long lines truncate on 144 px rect and on chalk; see Known active bugs below. A fix plan for truncation exists in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md).
+- **Next:** (1) decide and fix the wide + Quick View overlap; (2) implement the info-line overflow plan; (3) device-test v3.65–v3.70 on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (4) choose the default pace palette (code default: medium); (5) finish the store listing.
+- **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
 
 **Internal version: v3.70** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
 
@@ -39,7 +61,7 @@ The watchface supports all seven Pebble hardware platforms, three display layout
 
 ### 2026-12-02/03 build repair and emulator QA (no version bump; geometry unchanged)
 
-Sterling (2026-12-02): "Please go ahead and make whatever fixes/updates are needed and log what you did in the project context files/readme and codex… then try more mockups with fake data". Work by Claude in a cloud thread with a local SDK and the QEMU emulator (Lumen first found the build bug in an audit branch).
+Sterling (2026-12-02): "Please go ahead and make whatever fixes/updates are needed and log what you did in the project context files/readme… then try more mockups with fake data" (quote shortened; the omitted words name a private notes location). Work by Claude in a cloud thread with a local SDK and the QEMU emulator (Lumen first found the build bug in an audit branch).
 
 **Commit 9e95b76 (build repair, taken from Lumen's `lumen/tallboy-build-maintenance-2026-12-02`, commit e31edd8):**
 1. `wscript` rewritten in the standard `pbl_program` / `pbl_bundle` form. The old one used `os` without importing it, so every build failed on current SDKs.
@@ -153,7 +175,7 @@ Found in emulator screenshots with fake data, 2026-12-03 (see Known Bugs below f
 - Gabbro 1.5U (v3.70): do the 158 / 224 full-view digits and the 74 / 108 stacked rows look right on device?
 - Round Quick Look (v3.70): is "tops pinned, bottoms shortened" in full mode the right behavior on hardware, and is the small jump when a split/merge starts during a peek acceptable? Extend the same pinning to rect wide/stacked if wanted
 - Whether the HR slot should hide (rather than show "--") on platforms with no HR sensor (basalt, chalk, gabbro, flint, aplite) — currently shows "--"
-- Pebble Plugins preview (announced 2026-10-23) — **decided 2026-10-24: future-only.** Existing Open-Meteo/location fetching in `index.js` stays (replicating current capabilities in plugins is not useful, and backward compatibility must be maintained). Low-priority open question: how plugin permissions would show to users who already have the face installed. See the Codex plugins note
+- Pebble Plugins preview (announced 2026-10-23) — **decided 2026-10-24: future-only.** Existing Open-Meteo/location fetching in `index.js` stays (replicating current capabilities in plugins is not useful, and backward compatibility must be maintained). Low-priority open question: how plugin permissions would show to users who already have the face installed
 
 ---
 
@@ -185,7 +207,8 @@ SterlingEly/TallBoy  (branch: main)
 ├── tests/
 │   └── weather.test.cjs    ← node test for the JS weather parsing (2026-12-02)
 ├── docs/
-│   ├── images/                     ← 2026-10-14 round sizing mockups (gabbro, chalk)
+│   ├── history.md                  ← founding brief, v0.1–v3.61 history, rejected approaches
+│   ├── images/                     ← design and test images with an index (2026-04 vector workshop, 2026-10-14 round sizing mockups)
 │   └── info-line-overflow-plan.md  ← measured widths, TallBoy slack tables, overflow/ellipsis plan, forms, picker plan (2026-11)
 ├── tools/qa/
 │   └── tallboy_qa.py       ← emulator screenshot harness with fake data (2026-12-03)
@@ -193,6 +216,24 @@ SterlingEly/TallBoy  (branch: main)
 ```
 
 The repo contains only the files above (plus `resources/`). The old dead/scratch files were deleted on 2026-09-28.
+
+## Code map
+
+`src/main.c` is a single file, in this order (line numbers as of v3.70 + build repair, approximate):
+
+| Lines | Section | Key functions |
+|---|---|---|
+| 1–52 | Header: version notes, QA hook | — |
+| 53–640 | Platform constants, geometry, slot IDs, state, config load/save, pace colors, health refresh | `prv_load_config`, `prv_save_config`, `prv_pace_color`, `prv_pace_mode_needs_dark_fg`, `prv_update_health` |
+| 643–887 | Icons drawn with primitives (16 px, 12 px low-res) | `icon_steps`, `icon_sun`, `icon_weather`, `icon_haze`, … |
+| 888–1008 | Vector digits and colon; full, round and stacked digit passes | `fill_arc`, `draw_digit_vec`, `draw_colon_vec`, `draw_digits_full`, `draw_digits_full_round`, `prv_round_fit` |
+| 1009–1088 | Info-line drawing and number formatting | `draw_info_line`, `prv_fmt_steps` |
+| 1089–1684 | Slot text and icons, line building, layout geometry, round chord math, stacked info column | `prv_slot_text`, `build_lines`, `prv_compute_target_h`, `prv_stacked_geom`, `prv_round_chord_half`, `prv_draw_stacked_info` |
+| 1685–1926 | The draw callback | `draw_layer` |
+| 1927–2170 | Animation phases and timers (blink, split/merge, info slide, return to full) | `timer_cb`, `prv_start_split_v`, `prv_start_merge_h`, `prv_return_to_full` |
+| 2171–2378 | Events (Quick View, shake, tick, battery, Bluetooth, AppMessage inbox), window, init/deinit | `unobstructed_change`, `accel_tap_handler`, `tick_handler`, `inbox_received`, `init` |
+
+`src/pkjs/index.js` fetches weather, UV, sunrise/sunset (Open-Meteo forecast) and AQI (Open-Meteo air quality) and serves the inline config page; message keys are in `appinfo.json` and listed under Critical Constants below. `tests/weather.test.cjs` tests the JS parsing (`node tests/weather.test.cjs`). `tools/qa/tallboy_qa.py` drives the emulator with fake data. `resources/images/` holds the retired raster digit PNGs (not in the build since v3.55; kept as history).
 
 ---
 
@@ -212,7 +253,7 @@ The repo contains only the files above (plus `resources/`). The old dead/scratch
 - CloudPebble import fails if duplicate source files exist at different paths — delete before re-importing
 
 ### Local SDK and emulator (cloud threads, 2026-12-03)
-- A cloud thread can build and run TallBoy without CloudPebble: SDK 4.47.3 built from PebbleOS source plus the PebbleOS toolchain/QEMU bundle 0.1.18. Setup notes and cached archives live in the Claude Duet project files (`pebble/SDK-SETUP.md` and `pebble/sdk-cache/`, ~5 min to reinstall); the Codex playbook (`domains/technology/pebble-development-playbook.md` §8) has the method.
+- A cloud thread can build and run TallBoy without CloudPebble: SDK 4.47.3 built from PebbleOS source plus the PebbleOS toolchain/QEMU bundle 0.1.18. The setup notes and cached archives are kept in Sterling's private development notes (about 5 minutes to reinstall from the cache); for a fresh setup follow the official guide at https://developer.repebble.com/guides/ai-agents/.
 - `pebble build` → `build/tallboy.pbw`; `pebble install --emulator <platform>`; `pebble screenshot --emulator <platform> file.png`. Useful emulator controls: `emu-set-time`, `emu-time-format`, `emu-battery`, `emu-set-timeline-quick-view` (Quick View / peek), `emu-tap`, `emu-app-config`.
 - Fake data: `python3 tools/qa/tallboy_qa.py OUT_DIR [--platforms a,b] [--scenarios x,y] [--reuse]`. Scenarios are defined at the top of the script.
 - Cloud threads can `git push` to `main` directly; the MCP `create_or_update_file` rules below apply only to sessions that edit through the GitHub MCP.
@@ -231,7 +272,7 @@ The repo contains only the files above (plus `resources/`). The old dead/scratch
 - After pushing a large file, verify it: compute the git blob hash locally (`git hash-object file`, or `printf 'blob %s\0' <bytes> | cat - file | sha1sum`) and compare with the SHA the API returns — they match only if the upload is byte-identical (v3.67's 109,988-byte and v3.70's 114,694-byte `main.c` matched exactly, though one dropped blank line has happened once; if hashes differ, fetch the remote and diff)
 - File "deletion" via MCP produces a stub file, not a true delete — actual deletion requires the GitHub web UI trash icon
 - Syntax-check without the SDK: compile with `gcc -fsyntax-only` against a stub `pebble.h` per platform define (gabbro, chalk, emery, basalt). Errors about `MESSAGE_KEY_*`, `UnobstructedAreaHandlers` and "invalid initializer" are artifacts of the stub, not real bugs
-- Commit messages from Claude start with the Codex provenance prefix `[claude]` and end with the Co-Authored-By and Claude-Session lines
+- Commit messages from Claude start with the provenance prefix `[claude]` and end with the Co-Authored-By and Claude-Session lines
 
 ---
 
@@ -457,7 +498,7 @@ On round, wide mode uses the short format (`wide=false`), so the wide-only slots
 ## Known Bugs / Known Traps
 
 ### Active bugs
-From the 2026-12-03 emulator QA (`tools/qa/tallboy_qa.py`, 11 scenarios × 7 platforms; screenshots and contact sheets in the Claude Duet project files under `pebble/tallboy-qa-2026-12-02/`):
+From the 2026-12-03 emulator QA (`tools/qa/tallboy_qa.py`, 11 scenarios × 7 platforms; screenshots and contact sheets kept in Sterling's private development notes; rerun the harness to regenerate them):
 
 | Platform | Field / layout | What's wrong |
 |---|---|---|
@@ -579,7 +620,9 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 
 ## Last Updated
 
-2026-12-03 (export pass, Claude) — added `docs/info-line-overflow-plan.md` (info-line measurements, TallBoy slack tables, forms, ellipsis-replacement plan, redundant options, approved picker grouping). Docs only; no code change. Correction (second pass, same day): the 2026-10-14 round sizing mockups for gabbro and chalk **were** in this chat and are now in `docs/images/`. The v3.64-v3.70 reasoning beyond what this file already records and the helper scripts (`tbsim.py`, `gapscan.py`, `verify370.py`) were not recoverable here and remain gaps.
+2026-12-03 (export pass from the original TallBoy design notes, Claude) — added `docs/history.md` (founding brief, raster era, vector rewrite, v0.1–v3.61, rejected approaches, recovered from the full commit history and the retired context documents), the Design intent, Current state and next steps and Code map sections here, and the 2026-04-28 vector workshop screenshots in `docs/images/`. Removed references to private notes locations. Docs only; no code change and no build (no SDK in that workspace).
+
+2026-12-03 (export pass, Claude) — added `docs/info-line-overflow-plan.md` (info-line measurements, TallBoy slack tables, forms, ellipsis-replacement plan, redundant options, approved picker grouping). Docs only; no code change. Correction (second pass, same day): the 2026-10-14 round sizing mockups for gabbro and chalk were recovered from the design notes and are now in `docs/images/`. The v3.64-v3.70 reasoning beyond what this file already records and the helper scripts (`tbsim.py`, `gapscan.py`, `verify370.py`) were not recoverable here and remain gaps.
 
 2026-12-03 — build repair and emulator QA (Claude, cloud thread, at Sterling's request of 2026-12-02)
 Changes in this pass: commit 9e95b76 (build fixes from Lumen's branch; see "2026-12-02/03 build repair and emulator QA"); off-by-default QA hooks in `main.c`, `tools/qa/tallboy_qa.py`, `.gitignore`; README build section; local SDK/emulator workflow; new traps (wscript forms, `manifestVersion: 1`, Waf and `__has_include`, emulator BT-off, `emu-steps`); QA findings in Active bugs and TODO. Verified: 7/7 platforms on SDK 4.47.3, 5/5 on SDK 4.3, `node tests/weather.test.cjs` passes. No geometry change; nothing tried on hardware.

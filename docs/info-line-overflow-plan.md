@@ -1,4 +1,4 @@
-# TallBoy info-line overflow plan (from the Radium/TallBoy info-line chat, 2026-11-06 to 2026-11-08; exported 2026-12-03)
+# TallBoy info-line overflow plan (from the Radium/TallBoy info-line design notes, 2026-11-06 to 2026-11-08; exported 2026-12-03)
 
 Status: plan and measurements; **nothing here is implemented in TallBoy.** The Radium half of the work (fit-or-shrink forms, debug measurement tooling) is in the Radium2 repo: `docs/info-line-audit.md`, `docs/info-line-curation-plan.md` and `PROJECT_CONTEXT.md` there. This file keeps what TallBoy needs without requiring that repo. It answers the Dec 3 QA question "decide the truncation policy for 144 px rect and chalk" (see `PROJECT_CONTEXT.md`, TODO Immediate).
 
