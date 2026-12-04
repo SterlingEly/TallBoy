@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### v3.73: wide digits clear three lines above and below (2026-12-04)
+- On 144×168 rect watches, the wide layout with three info lines above and three below drew the digits over the third line above. The digits now shrink to fit between the two blocks at full screen, as they already did under Quick View (no H_MIN floor there). Other layouts are unchanged.
+- Checked in the emulator: worst-case wide scenarios on aplite, basalt, diorite and emery; nothing overlaps. Built on all 7 platforms (SDK 4.47.3). Not yet tried on a watch.
+
 ### v3.72: sibling settings page and "1 min" default (2026-12-04)
 - The settings page moved out of `index.js` into `src/pkjs/config.js`, built on `src/pkjs/settings_kit.js`, the same kit Radium 2 uses (Bar Graph 2 and Monogram to follow). Same section order as Radium: Info Display, Info Lines, Colors (or Display on black & white watches). Custom colors show only when Custom is picked.
 - The Show setting reads On / Off / Shake / 1 min, as on Radium, with Debug offered again as the last choice.

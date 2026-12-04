@@ -37,13 +37,13 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ### Current state and next steps (2026-12-04)
 
-- **Code:** `main.c` is v3.72 ("1 min" default info mode and the shared settings kit, 2026-12-04) on v3.71 (info lines fit to their space) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
+- **Code:** `main.c` is v3.73 (wide digits fit between three lines above and below on 144×168, 2026-12-04) on v3.72 ("1 min" default info mode and the shared settings kit, 2026-12-04) on v3.71 (info lines fit to their space) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
 - **Open bugs:** none known from the emulator. The 144 px rect and chalk truncation was fixed in v3.71 (see "v3.71 changes"); the wide + Quick View overlap on rect and the gabbro wide peek were fixed on 2026-12-03.
 - **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. The truncation fix is described in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) ("As built").
 - **Next:** (1) unify the color schemes across faces, Radium 2 first, and refine the pace palettes (Sterling, 2026-12-04); Radium 2 now shares the info-line catalog and the settings kit; (2) device-test v3.65–v3.71 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
 - **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
 
-**Internal version: v3.72** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
+**Internal version: v3.73** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
@@ -59,6 +59,10 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 - Sun icon redrawn (v3.62: filled disc + thin rays; v3.63: longer rays with correct diagonal directions)
 - Round platform support: per-column digit heights follow circular bezel geometry; center point aligned at unobstructed midpoint. **chalk (180×180) and gabbro (260×260) have separate geometry blocks (v3.64).** Wide and stacked L/R layouts work on round since v3.67.
 - Background: black base → colored rounded-rect (radius UNIT×2 = 16px on emery); plain fill on round (OS clips to circle automatically)
+
+### v3.73 changes (2026-12-04) — wide digits fit between 3+3 lines on 144×168; built 7/7 (SDK 4.47.3), emulator only
+- Rect wide mode at full screen has no H_MIN floor any more: `prv_wide_floor()` returns H_ABSOLUTE_MIN outside Quick View, so the digits take the zone between the info blocks however short it is. With three lines above and three below on a 168 px screen the zone is 57 px and the digits settle at 56; before, they stayed at H_MIN (66) and drew over the third line above. Under Quick View the floor is unchanged (H_MIN, or the stacked height if smaller).
+- Checked with `tools/qa/tallboy_qa.py` scenarios `wide_worst` and `wide_worst2` on aplite, basalt, diorite and emery: digits clear every line. Not tried on a watch.
 
 ### v3.72 changes (2026-12-04) — sibling settings page, "1 min" default; built 7/7 (SDK 4.47.3), emulator only
 Sterling (2026-12-04): the faces' settings pages should share layout and options "like the siblings they are", themed per face; the default for all faces is "the '1 min' setting that defaults to the art/full time at rest and then pulls up the detailed info line views for 1 min upon a shake", with shake-to-cycle kept for debugging.
@@ -652,6 +656,7 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 
 ## Last Updated
 
+2026-12-04 — v3.73 (Claude, cloud thread): rect wide digits shrink below H_MIN to clear three lines above and below on 144×168. Emulator-checked; not tried on a watch. See "v3.73 changes".
 2026-12-04 — v3.72 (Claude, cloud thread, at Sterling's request): settings page moved to `config.js` on the shared settings kit (sibling of Radium 2's), Show labels unified, "1 min" default info mode. Built 7/7 on SDK 4.47.3; page regression-checked; not tried on a watch. See "v3.72 changes".
 
 2026-12-04 — v3.71 info lines fit to their space (Claude, cloud thread, at Sterling's request): fit cascade, shared forms for wide and stacked, combos 31-33 with migration, byte-array slot storage, grouped pickers with hiding rules, worst-case QA scenarios. Built 7/7 on SDK 4.47.3; emulator screenshots on all 7; not tried on a watch. See "v3.71 changes".

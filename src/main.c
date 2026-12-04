@@ -1,5 +1,5 @@
 // ============================================================
-// TallBoy — main.c  v3.72
+// TallBoy — main.c  v3.73
 // Design: Sterling Ely. Code: Sterling Ely + Claude. 2026.
 //
 // v3.59j: data caching philosophy — hide > mislead; UV sentinel -1; 3h weather timeout
@@ -65,6 +65,8 @@
 // v3.72: the default info mode is "1 min" (time alone at rest, info lines for a minute after a shake;
 //        Debug was the default before). The settings page moved to src/pkjs/config.js, built on the
 //        settings kit Radium 2 shares; Debug is offered there again, last.
+// v3.73: rect wide mode at full screen lets the digits shrink below H_MIN to fit between the info
+//        blocks, so three lines above and three below on a 168 px screen no longer touch the digits.
 // ============================================================
 
 #include <pebble.h>
@@ -1545,7 +1547,10 @@ static int prv_info_block_h(int n, int step) { return n <= 0 ? 0 : INFO_GLYPH_H 
 // Rect wide mode: fitting the digits between the info blocks
 // ------------------------------------------------------------
 // Wide mode stacks up to three info lines above the digits and three below. At full screen the
-// digits simply take whatever height is left between the two blocks (never less than H_MIN).
+// digits simply take whatever height is left between the two blocks. That is normally more than
+// H_MIN, but three lines above and three below on a 168 px screen leave only about 9 UNITs, and
+// the digits then shrink to fit rather than reach into the info lines (v3.73; before that they
+// stayed at H_MIN and touched the third line above).
 //
 // Quick View (the timeline peek) takes away the bottom of the screen, and with several lines the
 // old rule squeezed the digits to H_MIN and then drew them over the info lines. The Quick View
@@ -1594,10 +1599,12 @@ static int prv_wide_zone_bot(int ub_h, int bn) {
   return lines_edge < peek_edge ? lines_edge : peek_edge;
 }
 
-// The smallest height wide-mode digits settle at: H_MIN at full screen; under Quick View, the
-// stacked-row height for the same view if that is smaller (kept even, like every digit height).
+// The smallest height wide-mode digits settle at. At full screen there is no floor beyond
+// H_ABSOLUTE_MIN: the digits take the zone between the blocks, however short (see above). Under
+// Quick View it is H_MIN, or the stacked-row height for the same view if that is smaller (kept
+// even, like every digit height); below it the Quick View rule crops, then drops top lines.
 static int prv_wide_floor(int ub_h) {
-  if (!QUICK_LOOK_ACTIVE(ub_h)) return H_MIN;
+  if (!QUICK_LOOK_ACTIVE(ub_h)) return H_ABSOLUTE_MIN;
   int st = prv_compute_stacked_h(ub_h) & ~1;
   return st < H_MIN ? st : H_MIN;
 }

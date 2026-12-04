@@ -161,7 +161,7 @@ Layout changes ease without overshoot. Overshoot is kept for the minute blink on
 - **TallBoy is the readable face.** Early TallBoy docs carried the shared design tenet "Artfully vague > precisely readable". For TallBoy that applies to the background color only; the digits are meant to be as large and plain as possible. Don't make the digits more stylized in the name of the tenet.
 - **The digits are Sterling's drawings on a unit grid:** 8 px per unit on emery and 6 px on 144 px watches, with fixed curves and stretching straights. The 8 has no crossbar; it is two overlapping 4-unit circles. Check any glyph change against that rule.
 - **Gabbro is a round color watch.** The June config page and some early docs got this wrong.
-- **HR sensors** are on emery, diorite and gabbro only. Store copy says "on supported models".
+- **HR sensors** are on emery and diorite only; the Pebble Round 2 (gabbro) has none. Store copy says "on supported models".
 - **"Expected" and "Typical" mean the same thing** (typical steps by this time of day). The config page says Typical.
 - **Black above 1000 % pace is intentional,** not a bug.
 - **Spacing questions:** the answer is almost always "units": 2 for large gaps, 1 normally, half a unit only when space is tight. Sterling expects math first and then checks by eye on a device.
