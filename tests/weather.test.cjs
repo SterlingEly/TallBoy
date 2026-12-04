@@ -14,7 +14,7 @@ function test(source, payload, status=200, fn='fetchWeather') {
   function XHR() { this.status=status; this.responseText=JSON.stringify(payload); }
   XHR.prototype.open=function(){};
   XHR.prototype.send=function(){ this.onload(); };
-  const context={Pebble:{addEventListener(){},sendAppMessage(msg){messages.push(JSON.parse(JSON.stringify(msg)));}}, console, navigator:{geolocation:{getCurrentPosition(ok){ok({coords:{latitude:0,longitude:0}});}}}, XMLHttpRequest:XHR};
+  const context={Pebble:{addEventListener(){},sendAppMessage(msg){messages.push(JSON.parse(JSON.stringify(msg)));}}, console, navigator:{geolocation:{getCurrentPosition(ok){ok({coords:{latitude:0,longitude:0}});}}}, XMLHttpRequest:XHR, require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
   vm.createContext(context); vm.runInContext(source,context); vm.runInContext(fn+'()',context);
   return messages;
 }

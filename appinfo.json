@@ -7,7 +7,7 @@
   "versionCode": 1,
   "sdkVersion": "3",
   "projectType": "native",
-  "enableMultiJS": false,
+  "enableMultiJS": true,
   "watchapp": {
     "watchface": true
   },

@@ -12,7 +12,7 @@ Huge vector-drawn digits that fill your screen, squish on every minute, and sit 
 
 TallBoy is a watchface that makes the time as big as the screen allows.
 
-The digits are drawn as vectors, not fonts, so they stretch to use all the height there is. Every minute they anticipate, squish and expand into the new time. Choose a full-screen time, a wide layout with info lines above and below, or a stacked layout with the time on one side and a column of info on the other. All three layouts work on round watches too.
+The digits are drawn as vectors, not fonts, so they stretch to use all the height there is. Every minute they anticipate, squish and expand into the new time. Choose a full-screen time, a wide layout with info lines above and below, or a stacked layout with the time on one side and a column of info on the other. All three layouts work on round watches too. By default the time has the screen to itself, and a shake of the wrist brings up your info lines for a minute; you can also keep them always on, or toggle them with each shake.
 
 Behind the digits, the background color is a pace indicator: it compares your steps so far today with what you typically have done by this time of day, and shifts from red through the spectrum to violet as you fall behind or pull ahead. Color is mood, not a number. The watch is the barometer; the phone is the app.
 
@@ -24,6 +24,7 @@ TallBoy is an original design by Sterling Ely.
 FEATURES:
 - Oversized vector-drawn digits that fill the available height and animate on every minute change
 - Three layouts: full-screen time, wide (info lines above and below), and stacked left/right (time on one side, info column on the other), on every platform including round
+- Shake to see your info lines for a minute, or keep them always on
 - Pace-based background color: today's steps compared with your typical steps at this time of day, shown as a color spectrum
 - Three pace palettes (dark, medium, light), or a static background color
 - Separately colorable colon, and independent color choices for digits, info text and background
@@ -59,12 +60,12 @@ Feedback is appreciated: please hit me up at @sterlingely on Twitter/X with any 
 
 - **Template:** new listings and future update drafts start from the live Radium 2 listing on repebble (https://apps.repebble.com/radium-2_69a6531826cc4f0009c65926): tagline, description, features, platforms, credits, feedback line. It is the best listing so far, not a perfect one. The repo copy at `SterlingEly/Radium2` STORE_LISTING.md mirrors it.
 - **Status of this file:** unpublished, so no "DRAFT" label (Sterling, 2026-10-24). After publication this file holds update drafts only.
-- **Pre-release status:** internal version v3.71. v3.65–v3.71 were first compiled on 2026-12-03 (SDK 4.47.3, all 7 platforms, emulator only) and have not been tested on a device; feature claims come from `README.md` and `PROJECT_CONTEXT.md`, so re-check them against the build before submitting. Public version number, screenshots and banner are still to do.
+- **Pre-release status:** internal version v3.72. v3.65–v3.72 were first compiled on 2026-12-03 (SDK 4.47.3, all 7 platforms, emulator only) and have not been tested on a device; feature claims come from `README.md` and `PROJECT_CONTEXT.md`, so re-check them against the build before submitting. Public version number, screenshots and banner are still to do.
 - **Framing (decided 2026-10-24):** TallBoy is more original work than Radium 2 or Bar Graph 2. It is not a rebuild of an older face, so there is no "rebuilt from" timeline. Credits read: design by Sterling, implementation by Sterling & Claude.
 - **Monogram relationship:** Monogram is **deferred** (superseded by TallBoy on round, which covers about 90% of what Monogram was meant to be). Revival only if bounds can someday be pushed dynamically to fit the circle; then branch Monogram off TallBoy. The public listing need not mention Monogram.
 - **Version label:** `appinfo.json` has `versionLabel` 1.0; internal builds are v3.xx. Collapse the internal history into one first-release note.
 - **UUID:** `b5c2d3e4-f6a7-4890-bcde-f12345678901` in `appinfo.json`. Confirm it is a real, unique UUID before submitting.
 - **Hardware claims:** heart rate is only on emery and diorite (HR model); say "on supported models", never list platforms in store copy.
 - **Attribution:** the CAMS/Open-Meteo acknowledgement is already in the credits above; keep it in the shipped store copy and README (see PROJECT_CONTEXT, Source of Truth).
-- **Not yet verified on device:** v3.65–v3.71 (round spacing, stacked/wide on round, Quick Look, fitted info lines). The "all three layouts on round" claim depends on that device test.
+- **Not yet verified on device:** v3.65–v3.72 (round spacing, stacked/wide on round, Quick Look, fitted info lines). The "all three layouts on round" claim depends on that device test.
 - **Plugins (preview, announced 2026-10-23):** future-only. TallBoy fetches weather in PebbleKit JS today and keeps doing so; replicating existing capabilities in plugins is not useful because backward compatibility must be maintained. Consider plugins only for future faces or upgrades that truly gain new opportunities, and never publish a plugin-using build until the API stabilizes.

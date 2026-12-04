@@ -4,6 +4,13 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### v3.72: sibling settings page and "1 min" default (2026-12-04)
+- The settings page moved out of `index.js` into `src/pkjs/config.js`, built on `src/pkjs/settings_kit.js`, the same kit Radium 2 uses (Bar Graph 2 and Monogram to follow). Same section order as Radium: Info Display, Info Lines, Colors (or Display on black & white watches). Custom colors show only when Custom is picked.
+- The Show setting reads On / Off / Shake / 1 min, as on Radium, with Debug offered again as the last choice.
+- "1 min" is the default info mode, on the watch and on the phone: the time alone at rest, the info lines for a minute after a shake. Debug was the default before. Saved settings are unchanged.
+- The phone code is split into modules (`enableMultiJS`; `wscript` bundles `src/pkjs/**/*.js`).
+- Checked: the new page returns the same settings as the old one for 16 saved-settings cases, apart from the intended changes (a `v:2` marker; values the page doesn't show, such as invert on color watches, are sent back as saved). Built on all 7 platforms (SDK 4.47.3); `node tests/weather.test.cjs` passes 4/4. Emulator only.
+
 ### v3.71: info lines fit to their space (2026-12-04)
 - Each info option has up to four lengths of text, and a line draws the longest that fits (then without its icon, then the shortest, slightly overflowing). No more "…" on 144 px rect or chalk, and right / centered lines keep their alignment. Layouts that fitted before look the same.
 - Wide and stacked lines use the same text. The four options that showed extra on wide lines are combos now: Steps · distance (31), Calories · heart (32), Active · resting cal (33) and Typical · pace (19). Saved settings move to them on both the watch and the phone, so existing layouts are unchanged.

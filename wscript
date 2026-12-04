@@ -17,6 +17,7 @@ def build(ctx):
         ctx.pbl_program(source=ctx.path.ant_glob('src/**/*.c'), target=app_elf)
         binaries.append({'platform': platform, 'app_elf': app_elf})
     ctx.set_group('bundle')
-    # Legacy single-file PebbleKit loader requires this exact name inside the PBW.
-    ctx(rule='cp ${SRC} ${TGT}', source='src/pkjs/index.js', target='pebble-js-app.js')
-    ctx.pbl_bundle(binaries=binaries, js='pebble-js-app.js')
+    # PebbleKit JS is several modules (index.js, config.js, settings_kit.js), bundled from index.js.
+    ctx.pbl_bundle(binaries=binaries,
+                   js=ctx.path.ant_glob('src/pkjs/**/*.js'),
+                   js_entry_file='src/pkjs/index.js')

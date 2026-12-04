@@ -1,5 +1,5 @@
 // ============================================================
-// TallBoy — main.c  v3.71
+// TallBoy — main.c  v3.72
 // Design: Sterling Ely. Code: Sterling Ely + Claude. 2026.
 //
 // v3.59j: data caching philosophy — hide > mislead; UV sentinel -1; 3h weather timeout
@@ -62,6 +62,9 @@
 //        steps · distance (31), calories · heart (32), active · resting cal (33), and pace now maps
 //        to typical · pace (19). Settings persist as bytes (key 7, CFG_VERSION 7; v6 is converted).
 //        Moon icon for sleep and night-time light left. See docs/info-line-overflow-plan.md.
+// v3.72: the default info mode is "1 min" (time alone at rest, info lines for a minute after a shake;
+//        Debug was the default before). The settings page moved to src/pkjs/config.js, built on the
+//        settings kit Radium 2 shares; Debug is offered there again, last.
 // ============================================================
 
 #include <pebble.h>
@@ -448,7 +451,7 @@ static int  s_cfg_stack[STACK_SLOTS] = { 1, 3, 6, 9, 11, 5, 15, 16 };
 static bool s_cfg_temp_f    = true;
 static bool s_cfg_dist_mi   = true;
 static bool s_cfg_invert    = false;
-static InfoMode   s_cfg_info_mode   = INFO_MODE_DEBUG;
+static InfoMode   s_cfg_info_mode   = INFO_MODE_SHAKE1;   // "1 min" until the phone sends settings (v3.72; was debug)
 static InfoLayout s_cfg_info_layout = INFO_LAYOUT_STACK_L;
 
 static int s_debug_next = 0;
