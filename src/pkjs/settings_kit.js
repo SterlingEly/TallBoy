@@ -5,7 +5,7 @@
 // are siblings: the same card layout, controls, color picker and info line picker, in the same section order.
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
-//   Kit version: 1 (2026-12-04)
+//   Kit version: 2 (2026-12-04: THEMES, the shared color schemes)
 //
 // Shared section order, where a face has the section:
 //   Info Display -> Info Lines (+ Units) -> Presets -> Colors (color watches) / Display (black & white watches)
@@ -253,6 +253,203 @@ function presetGrid(rows) {
 }
 
 // ------------------------------------------------------------
+// THEMES: the shared color schemes, 32 in four rows of eight (Dark, Light, Color, Special). Every face's presets
+// come from this one list, so a scheme looks like itself on every face; each face maps the fields onto its own
+// color slots (see each face's config.js) and may swap in its own "Classic" (its original look) at index 3.
+// Chosen 2026-12-04 from 40 Radium presets (Sterling's direction; the full story is in Radium 2's
+// docs/design-history.md).
+//
+// Fields (named for Radium, where every one has a slot):
+//   bg   = background        obg  = overlay background (behind the time and info lines)
+//   tt   = time text: white on dark themes, black on light ones
+//   lH/lM/lB/lS = lit hour / minute / battery / steps
+//   dH/dM/dB/dS = dim (unlit) hour / minute / battery / steps
+//   tH/tM       = tip: the current hour and minute
+//   l1/l2/l3/l4 = info line colors (outer-top / inner-top / inner-bottom / outer-bottom)
+//
+// The rules the set follows:
+//   - Each row runs in spectrum order: red, orange, yellow, green, blue, purple, then a neutral.
+//   - The time is white on dark faces and black on light ones; everything else is quieter than it.
+//   - Unlit is a shade of the lit color, at least 3:1 contrast from lit wherever the 64-color palette allows,
+//     because lit against unlit is what makes the time readable on e-paper. (Scarlet's minutes and Lavender fall
+//     short; their tips mark the edge.)
+//   - Tips take the time color: the most contrast, and they balance the time. Classic keeps its mint tips.
+//   - Info lines are a tint of the theme color, at most two colors (inner pair, outer pair), never the time color.
+//   - Hours and minutes may sit one step apart in hue where it fits, like Radium's green to cyan.
+// ------------------------------------------------------------
+var THEME_ROWS = ['Dark', 'Light', 'Color', 'Special'];   // eight themes each, in THEMES order
+var THEMES = [
+  // ---- DARK (8) -- light on black ----
+  { label:'Scarlet',       bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#ff0000',lM:'#aa0000',lB:'#aaaaaa',lS:'#aaaaaa',
+    dH:'#550000',dM:'#550000',dB:'#550000',dS:'#550000',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#ff5555',l2:'#ffaaaa',l3:'#ffaaaa',l4:'#ff5555' },
+  { label:'Ember',         bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#ff5500',lM:'#ffaa00',lB:'#ff5500',lS:'#ffaa00',
+    dH:'#550000',dM:'#555500',dB:'#550000',dS:'#555500',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#ffaa00',l2:'#ffaa55',l3:'#ffaa55',l4:'#ffaa00' },
+  { label:'Volt',          bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#aaff00',lM:'#ffff00',lB:'#aaff00',lS:'#ffff00',
+    dH:'#555500',dM:'#555500',dB:'#555500',dS:'#555500',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaaa55',l2:'#ffffaa',l3:'#ffffaa',l4:'#aaaa55' },
+  // Radium Classic: the original all-green Radium, with its mint tips. Labelled 'Classic' so it fits its button.
+  { label:'Classic',       bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#00ff00',lM:'#00ff00',lB:'#00ff00',lS:'#00ff00',
+    dH:'#005500',dM:'#005500',dB:'#005500',dS:'#005500',
+    tH:'#aaffaa',tM:'#aaffaa',
+    l1:'#00ff00',l2:'#aaffaa',l3:'#aaffaa',l4:'#00ff00' },
+  { label:'Radium',        bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#00ff00',lM:'#00ffff',lB:'#00ff00',lS:'#00ffff',
+    dH:'#005500',dM:'#005555',dB:'#005500',dS:'#005555',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaffff',l2:'#aaffaa',l3:'#aaffaa',l4:'#aaffff' },
+  { label:'Cobalt',        bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#0055ff',lM:'#00aaff',lB:'#0055ff',lS:'#00aaff',
+    dH:'#000055',dM:'#000055',dB:'#000055',dS:'#000055',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#00aaff',l2:'#aaaaff',l3:'#aaaaff',l4:'#00aaff' },
+  { label:'Violet',        bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#aa55ff',lM:'#aa55ff',lB:'#aa55ff',lS:'#aa55ff',
+    dH:'#550055',dM:'#550055',dB:'#550055',dS:'#550055',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aa55aa',l2:'#ffaaff',l3:'#ffaaff',l4:'#aa55aa' },
+  { label:'Slate',         bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#aaaaaa',lM:'#aaaaaa',lB:'#aaaaaa',lS:'#aaaaaa',
+    dH:'#555555',dM:'#555555',dB:'#555555',dS:'#555555',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaaaaa',l2:'#aaaaaa',l3:'#aaaaaa',l4:'#aaaaaa' },
+
+  // ---- LIGHT (8) -- dark on white or cream ----
+  { label:'Ruby',          bg:'#ffffff',obg:'#ffffff',tt:'#000000',
+    lH:'#aa0000',lM:'#aa0000',lB:'#aa0000',lS:'#aa0000',
+    dH:'#ffaaaa',dM:'#ffaaaa',dB:'#ffaaaa',dS:'#ffaaaa',
+    tH:'#000000',tM:'#000000',
+    l1:'#ff5555',l2:'#aa0000',l3:'#aa0000',l4:'#ff5555' },
+  { label:'Amber',         bg:'#ffffff',obg:'#ffffff',tt:'#000000',
+    lH:'#ff5500',lM:'#ff5500',lB:'#ff5500',lS:'#ff5500',
+    dH:'#ffffaa',dM:'#ffffaa',dB:'#ffffaa',dS:'#ffffaa',
+    tH:'#000000',tM:'#000000',
+    l1:'#aa5500',l2:'#aa5500',l3:'#aa5500',l4:'#aa5500' },
+  { label:'Sepia',         bg:'#ffffaa',obg:'#ffffaa',tt:'#000000',
+    lH:'#550000',lM:'#550000',lB:'#550000',lS:'#550000',
+    dH:'#ffaa55',dM:'#ffaa55',dB:'#ffaa55',dS:'#ffaa55',
+    tH:'#000000',tM:'#000000',
+    l1:'#aa5500',l2:'#aa5500',l3:'#aa5500',l4:'#aa5500' },
+  { label:'Jade',          bg:'#ffffff',obg:'#ffffff',tt:'#000000',
+    lH:'#005500',lM:'#005500',lB:'#005500',lS:'#005500',
+    dH:'#aaffaa',dM:'#aaffaa',dB:'#aaffaa',dS:'#aaffaa',
+    tH:'#000000',tM:'#000000',
+    l1:'#00aa55',l2:'#005500',l3:'#005500',l4:'#00aa55' },
+  { label:'Sapphire',      bg:'#ffffff',obg:'#ffffff',tt:'#000000',
+    lH:'#0000aa',lM:'#5555ff',lB:'#555555',lS:'#555555',
+    dH:'#aaaaff',dM:'#aaffff',dB:'#aaaaff',dS:'#aaffff',
+    tH:'#000000',tM:'#000000',
+    l1:'#5555ff',l2:'#0000aa',l3:'#0000aa',l4:'#5555ff' },
+  { label:'Lavender',      bg:'#ffffff',obg:'#ffffff',tt:'#000000',
+    lH:'#aa00ff',lM:'#aa00ff',lB:'#aa00ff',lS:'#aa00ff',
+    dH:'#ffaaff',dM:'#ffaaff',dB:'#ffaaff',dS:'#ffaaff',
+    tH:'#000000',tM:'#000000',
+    l1:'#aa55aa',l2:'#aa00ff',l3:'#aa00ff',l4:'#aa55aa' },
+  { label:'Rose',          bg:'#ffffff',obg:'#ffffff',tt:'#000000',
+    lH:'#aa0055',lM:'#aa0055',lB:'#aa0055',lS:'#aa0055',
+    dH:'#ffaaff',dM:'#ffaaff',dB:'#ffaaff',dS:'#ffaaff',
+    tH:'#000000',tM:'#000000',
+    l1:'#ff0055',l2:'#aa0055',l3:'#aa0055',l4:'#ff0055' },
+  { label:'Paper',         bg:'#ffffff',obg:'#ffffff',tt:'#000000',
+    lH:'#555555',lM:'#555555',lB:'#555555',lS:'#555555',
+    dH:'#aaaaaa',dM:'#aaaaaa',dB:'#aaaaaa',dS:'#aaaaaa',
+    tH:'#000000',tM:'#000000',
+    l1:'#555555',l2:'#555555',l3:'#555555',l4:'#555555' },
+
+  // ---- COLORS (8) -- on a colored background; the unlit track is engraved (darker or lighter than the background) ----
+  { label:'Crimson',       bg:'#aa0000',obg:'#aa0000',tt:'#ffffff',
+    lH:'#ffaaaa',lM:'#ffaaaa',lB:'#ffaaaa',lS:'#ffaaaa',
+    dH:'#550000',dM:'#550000',dB:'#550000',dS:'#550000',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#ffaaaa',l2:'#ffaaaa',l3:'#ffaaaa',l4:'#ffaaaa' },
+  { label:'Flame',         bg:'#ff5500',obg:'#ff5500',tt:'#000000',
+    lH:'#550000',lM:'#550000',lB:'#550000',lS:'#550000',
+    dH:'#ffaa55',dM:'#ffaa55',dB:'#ffaa55',dS:'#ffaa55',
+    tH:'#000000',tM:'#000000',
+    l1:'#550000',l2:'#550000',l3:'#550000',l4:'#550000' },
+  { label:'Solar',         bg:'#ffff55',obg:'#ffff55',tt:'#000000',
+    lH:'#aa5500',lM:'#aa5500',lB:'#aa5500',lS:'#aa5500',
+    dH:'#ffffaa',dM:'#ffffaa',dB:'#ffffaa',dS:'#ffffaa',
+    tH:'#000000',tM:'#000000',
+    l1:'#aa5500',l2:'#550000',l3:'#550000',l4:'#aa5500' },
+  { label:'Forest',        bg:'#005500',obg:'#005500',tt:'#ffffff',
+    lH:'#aaffaa',lM:'#aaffaa',lB:'#aaffaa',lS:'#aaffaa',
+    dH:'#000000',dM:'#000000',dB:'#000000',dS:'#000000',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaffaa',l2:'#aaffaa',l3:'#aaffaa',l4:'#aaffaa' },
+  { label:'Teal',          bg:'#005555',obg:'#005555',tt:'#ffffff',
+    lH:'#aaffff',lM:'#aaffff',lB:'#aaffff',lS:'#aaffff',
+    dH:'#000000',dM:'#000000',dB:'#000000',dS:'#000000',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaffff',l2:'#aaffff',l3:'#aaffff',l4:'#aaffff' },
+  { label:'Sky',           bg:'#55aaff',obg:'#55aaff',tt:'#000000',
+    lH:'#000055',lM:'#000055',lB:'#000055',lS:'#000055',
+    dH:'#aaffff',dM:'#aaffff',dB:'#aaffff',dS:'#aaffff',
+    tH:'#000000',tM:'#000000',
+    l1:'#000055',l2:'#000055',l3:'#000055',l4:'#000055' },
+  { label:'Midnight',      bg:'#0000aa',obg:'#0000aa',tt:'#ffffff',
+    lH:'#00ffff',lM:'#aaaaff',lB:'#00ffff',lS:'#aaaaff',
+    dH:'#000055',dM:'#000055',dB:'#000055',dS:'#000055',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#00ffff',l2:'#aaffff',l3:'#aaffff',l4:'#00ffff' },
+  { label:'Plum',          bg:'#550055',obg:'#550055',tt:'#ffffff',
+    lH:'#ff55ff',lM:'#ff55ff',lB:'#ff55ff',lS:'#ff55ff',
+    dH:'#000000',dM:'#000000',dB:'#000000',dS:'#000000',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#ff55ff',l2:'#ffaaff',l3:'#ffaaff',l4:'#ff55ff' },
+
+  // ---- SPECIAL (8) -- many colors, on purpose ----
+  { label:'Inferno',       bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#ff0000',lM:'#ff5500',lB:'#ffaa00',lS:'#aaff00',
+    dH:'#550000',dM:'#550000',dB:'#550000',dS:'#550000',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaaaaa',l2:'#ffaa00',l3:'#ffaa00',l4:'#aaaaaa' },
+  { label:'Rainbow',       bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#ff0000',lM:'#ffaa00',lB:'#00ff00',lS:'#00ffff',
+    dH:'#550000',dM:'#555500',dB:'#550000',dS:'#555500',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaaaaa',l2:'#ffaa55',l3:'#aaaaaa',l4:'#aaaaaa' },
+  { label:'GoldEye',       bg:'#000000',obg:'#005500',tt:'#ffffff',
+    lH:'#ff5500',lM:'#00aaff',lB:'#aaff00',lS:'#aaff00',
+    dH:'#550000',dM:'#0000aa',dB:'#550000',dS:'#0000aa',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaff00',l2:'#aaff00',l3:'#aaff00',l4:'#aaff00' },
+  { label:'Poison',        bg:'#550055',obg:'#550055',tt:'#ffffff',
+    lH:'#aaff00',lM:'#00ff55',lB:'#aaff00',lS:'#00ff55',
+    dH:'#000000',dM:'#000000',dB:'#000000',dS:'#000000',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#55aa55',l2:'#aaffaa',l3:'#aaffaa',l4:'#55aa55' },
+  { label:'Aurora',        bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#00ff55',lM:'#00ffff',lB:'#00aaff',lS:'#aaffaa',
+    dH:'#005500',dM:'#005555',dB:'#005500',dS:'#005555',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaffff',l2:'#aaffaa',l3:'#aaffaa',l4:'#aaffff' },
+  { label:'Ocean',         bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#00aaff',lM:'#00ffff',lB:'#00aaff',lS:'#00aaff',
+    dH:'#000055',dM:'#005555',dB:'#000055',dS:'#005555',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#00aaff',l2:'#aaffff',l3:'#aaffff',l4:'#00aaff' },
+  { label:'Neon',          bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#00ff00',lM:'#ff00ff',lB:'#00ffff',lS:'#ff55ff',
+    dH:'#005500',dM:'#550055',dB:'#005500',dS:'#550055',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#ffaaff',l2:'#aaffaa',l3:'#aaffaa',l4:'#ffaaff' },
+  { label:'Prism',         bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#ff0000',lM:'#00ffff',lB:'#aaff00',lS:'#aa00ff',
+    dH:'#550000',dM:'#005555',dB:'#550000',dS:'#005555',
+    tH:'#ffffff',tM:'#ffffff',
+    l1:'#aaffff',l2:'#ffaaaa',l3:'#ffaaaa',l4:'#aaffff' },
+];
+
+// ------------------------------------------------------------
 // Page CSS. The theme sets --accent (buttons, switches, the selected segment) and --ink (text drawn on the accent);
 // theme.css adds the face's own touches (Radium's lume glow, for example).
 // ------------------------------------------------------------
@@ -380,7 +577,8 @@ function page(opts) {
 function dataUrl(html) { return 'data:text/html;charset=utf-8,' + encodeURIComponent(html); }
 
 module.exports = {
-  KIT_VERSION: 1,
+  KIT_VERSION: 2,
+  THEMES: THEMES, THEME_ROWS: THEME_ROWS,
   isColor: isColor, hasHealth: hasHealth, hasHR: hasHR,
   PALETTE: PALETTE, PALETTE_NAMES: PALETTE_NAMES,
   hexToInt: hexToInt, intToHex: intToHex, hexToIndex: hexToIndex, indexToHex: indexToHex,

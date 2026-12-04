@@ -32,14 +32,28 @@ Written 2026-12-04 for anyone polishing TallBoy (and its sibling Radium 2) who h
 - **Indigo and violet are identical in dark and medium,** because the palette has no other indigo or violet dark enough for white text.
 - **Open idea, never decided:** the light palette's top two steps (`#5555FF`, `#FF55FF`) read as bright blue and pink rather than indigo and violet. Claude suggested 43 `#AAAAFF` and 59 `#FFAAFF`, and Sterling said he might suggest replacements himself. **Still open.**
 - **Static** is the fourth choice in the same selector: no pace color, the user's own colors instead (§5).
-- **Default:** "this isn't just debug: I want a few options. we'll figure out which should be default later... let's stick with medium for now." (2026-08-10.) The default is still officially undecided.
+- **Default:** "this isn't just debug: I want a few options. we'll figure out which should be default later... let's stick with medium for now." (2026-08-10.) Settled on 2026-12-04 at the pace level: Sterling, "Tallboy should still default to pace based coloring"; the code default palette is medium.
+**Palettes (v3.74, 2026-12-04).** Part of the shared color rules across the faces (Radium 2 first, then TallBoy, Bar Graph 2 and Monogram). The hues follow Radium 2's pace ring, and each tier's digits read on every step: the v3.62 tiers had white on `#AAAA00` (dark, 2.5:1) and `#FFAA00` (medium, 1.9:1), and the light tier's top steps read as blue and pink. Thresholds, tiers and the default (medium) are unchanged. This settles the open idea above with Radium's violet and magenta.
+
+| Pace ≤ | Dark (white text) | Medium (white text) | Light (black text) |
+|---|---|---|---|
+| 30 % | 32 `#AA0000` | 48 `#FF0000` | 53 `#FF5555` |
+| 60 % | 36 `#AA5500` | 52 `#FF5500` | 57 `#FFAA55` |
+| 90 % | 20 `#555500` | 40 `#AAAA00` | 61 `#FFFF55` |
+| 200 % | 4 `#005500` | 8 `#00AA00` | 45 `#AAFF55` |
+| 400 % | 2 `#0000AA` | 7 `#0055FF` | 27 `#55AAFF` |
+| 700 % | 18 `#5500AA` | 35 `#AA00FF` | 39 `#AA55FF` |
+| 1000 % | 34 `#AA00AA` | 51 `#FF00FF` | 55 `#FF55FF` |
+
+White on the dark tier: 6.4:1 to 13:1. White on medium: 3:1 or more except yellow (2.5:1; no palette yellow does better with white). Black on light: 5.4:1 to 19:1.
+
 - **Color names:** the table Claude produced in the session used some wrong Pebble color names (it called index 32 "Melon"; in the SDK, Melon is `#FFAAAA`). **Trust the index and hex, not names from those notes.**
 - **On a real watch:** Sterling said he'd try the v3.62 palettes before deciding; **the notes don't record a device verdict (unsure).** Treat the palettes as emulator- and phone-checked only.
 - **Sterling on customization (about 2026-06-04):** "We may allow customization of that too at some point, but for now think we're good to have our own lil black box + basic customization." He considered a user-editable pace mapping and deferred it.
 
 ## 2. Other color themes and rules
 
-- **Custom (Static) colors (v3.58, 2026-06-05).** Sterling asked for a hierarchical picker "like we used in Radium 2": digits (hours, minutes), shadow, info text, background. In v3.62 the colon got its own color. The default custom scheme is background 32 (`#AA0000`), black shadow, white digits.
+- **Custom (Static) colors (v3.58, 2026-06-05).** Sterling asked for a hierarchical picker "like we used in Radium 2": digits (hours, minutes), shadow, info text, background. In v3.62 the colon got its own color. The default custom scheme is background 32 (`#AA0000`), black shadow, white digits. Since v3.74 (2026-12-04) the custom colors open with the 32 presets every face shares (settings kit `THEMES`), Classic white on black among them.
 - **Digit shadow (v3.48, 2026-05-29).** Sterling: "oh snap, I really like the shadow! works well!" He immediately asked that it be optional in settings, "both it's existence in general as well as color."
 - **Background shape.** Color backgrounds are a rounded rectangle inset from the screen edge, radius 2 units (16 px on emery), to echo the digit curves. A 3-unit radius was tried at Sterling's request (about 2026-06-04): "I feel like it's "double wrong" instead of a good compromise, but I want to see it". It was not kept. Around 2026-06-24 he said: "I still want the curved rectangle background we had... just no need for the radius switch on button press". The radius switch on the button was an evaluation tool only. On round watches the fill is plain, because the screen itself clips to the circle.
 - **Black-and-white watches** (aplite, diorite, flint):

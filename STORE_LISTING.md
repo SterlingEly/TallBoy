@@ -26,7 +26,7 @@ FEATURES:
 - Three layouts: full-screen time, wide (info lines above and below), and stacked left/right (time on one side, info column on the other), on every platform including round
 - Shake to see your info lines for a minute, or keep them always on
 - Pace-based background color: today's steps compared with your typical steps at this time of day, shown as a color spectrum
-- Three pace palettes (dark, medium, light), or a static background color
+- Three pace palettes (dark, medium, light), or your own colors, starting from 32 presets
 - Separately colorable colon, and independent color choices for digits, info text and background
 - Weather, UV index and air quality from Open-Meteo (no account or API key needed)
 - Steps, distance, active and total calories, sleep, and heart rate on supported models

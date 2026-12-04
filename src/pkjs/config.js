@@ -6,7 +6,7 @@
 //   platform: the SDK platform name ('basalt', 'diorite', ...), or '' when unknown.
 // The layout, controls, color picker and info line options come from settings_kit.js, which Radium 2, Bar Graph 2
 // and Monogram share, so the faces' settings pages look and work alike. This file holds what is TallBoy's own:
-// its two info line layouts, its pace-colored background and its theme.
+// its two info line layouts, its pace-colored background, its custom colors and presets, and its theme.
 // On Save the page returns the settings object (the same shape as DEFAULT_SETTINGS in index.js), which index.js
 // stores and sends to the watch as the Cfg* message keys. Info line values must match SlotType in src/main.c,
 // and the mode and layout values must match InfoMode and InfoLayout there.
@@ -26,6 +26,32 @@ var CUSTOM_COLORS = [
   ['colShadow', 'Shadow'],
   ['colInfo',   'Info & icons']
 ];
+
+// ------------------------------------------------------------
+// PRESETS for the Custom colors: the 32 shared themes in settings_kit.js (THEMES), mapped onto TallBoy's six
+// colors. The digits are the time, so they take the theme's lit colors (hours and minutes may differ in hue, as on
+// Radium); a lit color too close to the background (under 3:1) falls back to the time color, white or black.
+// The colon takes the time color, the info lines the theme's inner info-line tint (or the outer one, or the time
+// color, if that is under 3:1 on the background), and the shadow the hour's unlit shade, for a little depth.
+// TallBoy's own Classic (white on black) takes the theme list's Classic slot.
+// ------------------------------------------------------------
+function lum(hex) {   // relative luminance of '#rrggbb' (WCAG)
+  var n = parseInt(hex.slice(1), 16), c = [n >> 16 & 255, n >> 8 & 255, n & 255].map(function(v) {
+    v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function readable(bg) {   // the first color that reads on bg at 3:1 or more; the last is the fallback
+  for (var i = 1; i < arguments.length - 1; i++) if (contrast(arguments[i], bg) >= 3) return arguments[i];
+  return arguments[arguments.length - 1];
+}
+var PRESETS = K.THEMES.map(function(t, i) {
+  if (i === 3) return { label: 'Classic', colBg: '#000000', colDigH: '#ffffff', colDigM: '#ffffff', colColon: '#ffffff',
+                        colShadow: '#000000', colInfo: '#ffffff' };
+  return { label: t.label, colBg: t.bg, colDigH: readable(t.bg, t.lH, t.tt), colDigM: readable(t.bg, t.lM, t.tt),
+           colColon: t.tt, colShadow: t.dH, colInfo: readable(t.bg, t.l2, t.l1, t.tt) };
+});
 
 module.exports = {
   buildUrl: function(s, platform) {
@@ -82,7 +108,15 @@ module.exports = {
                             { label: 'Pace Light', value: 4 }, { label: 'Custom', value: 1 }], s.colorMode)
           + K.note('Pace colors the background by how your steps so far compare with a typical day. '
                  + 'Dark and Medium use white digits, Light uses black.')
-          + '<div id="custom-colors">' + CUSTOM_COLORS.map(function(d) { return K.colorRow(d[1], d[0]); }).join('') + '</div>')
+          + '<div id="custom-colors">'
+          + K.caption('Presets') + K.presetGrid(K.THEME_ROWS.map(function(label, r) {
+              return { label: label, presets: PRESETS.slice(r * 8, r * 8 + 8).map(function(p) {
+                return { label: p.label, bg: p.colBg, edge: p.colDigM, text: p.colInfo,
+                         pip: 'linear-gradient(90deg,' + p.colDigH + ' 50%,' + p.colDigM + ' 50%)' };
+              }) };
+            }))
+          + K.caption('Colors')
+          + CUSTOM_COLORS.map(function(d) { return K.colorRow(d[1], d[0]); }).join('') + '</div>')
       : K.section('Display',
           K.caption('Theme')
           + K.radios('inv', [{ label: 'White on black', value: 0 }, { label: 'Black on white', value: 1 }], s.invert));
@@ -100,6 +134,9 @@ module.exports = {
       // Custom colors show only with Custom picked.
       + 'function showCustom(){var e=document.getElementById("custom-colors");if(e)e.style.display=rad("cm")===1?"":"none";}'
       + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="cm"]\'),function(r){r.onchange=showCustom;});'
+      // A preset sets all six custom colors.
+      + 'var PRESETS=' + JSON.stringify(PRESETS) + ';'
+      + 'function applyPreset(i){for(var k in COLORS)COLORS[k]=PRESETS[i][k];K.paintAll();}'
       // '#rrggbb' to the watch's 6-bit color.
       + 'function idx(h){var n=K.int(h);return (Math.round((n>>16&255)/85)<<4)|(Math.round((n>>8&255)/85)<<2)|Math.round((n&255)/85);}'
       + 'function has(n){return !!document.querySelector(\'input[name="\'+n+\'"]\');}'

@@ -37,13 +37,13 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ### Current state and next steps (2026-12-04)
 
-- **Code:** `main.c` is v3.73 (wide digits fit between three lines above and below on 144×168, 2026-12-04) on v3.72 ("1 min" default info mode and the shared settings kit, 2026-12-04) on v3.71 (info lines fit to their space) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
+- **Code:** `main.c` is v3.74 (the shared color rules: pace hues from Radium's ring, readable digits on every step, 32 presets for custom colors, 2026-12-04) on v3.73 (wide digits fit between three lines above and below on 144×168, 2026-12-04) on v3.72 ("1 min" default info mode and the shared settings kit, 2026-12-04) on v3.71 (info lines fit to their space) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
 - **Open bugs:** none known from the emulator. The 144 px rect and chalk truncation was fixed in v3.71 (see "v3.71 changes"); the wide + Quick View overlap on rect and the gabbro wide peek were fixed on 2026-12-03.
 - **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. The truncation fix is described in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) ("As built").
-- **Next:** (1) unify the color schemes across faces, Radium 2 first, and refine the pace palettes (Sterling, 2026-12-04); Radium 2 now shares the info-line catalog and the settings kit; (2) device-test v3.65–v3.71 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
+- **Next:** (1) the color schemes are unified across the faces and the pace palettes refined (v3.74); check them on a watch, emery first (Sterling's "purest" TallBoy); Radium 2 shares the info-line catalog and the settings kit; (2) device-test v3.65–v3.71 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
 - **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
 
-**Internal version: v3.73** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
+**Internal version: v3.74** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
@@ -51,7 +51,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 - Full-mode animated digits: anticipate → squish → expand on every minute tick
 - Wide info mode: up to 3 info slots above + 3 below; digits fill remaining space; empty slots collapse instantly (round: 2 per side on gabbro, 1 per side on chalk — see v3.67)
 - Stacked info mode (STACK_L / STACK_R): stacked hour/minute digits on one side, up to 8 info lines in a column on the other (round: up to 6 on gabbro, 5 on chalk); minute-change fast-blink animation
-- Pace-based background color spectrum (color + health platforms), with three palettes selectable in the config page — dark (#AA max channel, white fg), medium (default, white fg), light (#55 min channel, black fg) — plus a static-color mode (v3.62)
+- Pace-based background color spectrum (color + health platforms), with three palettes selectable in the config page — dark (white fg), medium (default, white fg), light (black fg), in Radium 2's ring hues since v3.74 — plus a custom-color mode with the 32 shared presets (v3.62; presets v3.74)
 - Separately colorable colon (`CfgColorColon`, v3.62); default custom background dark red #AA0000
 - Weather, UV index, and solar time fetch via PebbleKit JS (Open-Meteo API, no key required)
 - Air quality (v3.63): US AQI from the Open-Meteo air-quality API (`current=us_aqi`), fetched on connect and every 30 min; hidden after 3 h without an update like weather/UV; stacked slot reads "AQI ##"; uses `icon_haze`. **Device-confirmed working by Sterling, 2026-10-13.**
@@ -59,6 +59,13 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 - Sun icon redrawn (v3.62: filled disc + thin rays; v3.63: longer rays with correct diagonal directions)
 - Round platform support: per-column digit heights follow circular bezel geometry; center point aligned at unobstructed midpoint. **chalk (180×180) and gabbro (260×260) have separate geometry blocks (v3.64).** Wide and stacked L/R layouts work on round since v3.67.
 - Background: black base → colored rounded-rect (radius UNIT×2 = 16px on emery); plain fill on round (OS clips to circle automatically)
+
+### v3.74 changes (2026-12-04) — the shared color rules; built 7/7 (SDK 4.47.3), emulator only
+Sterling (2026-12-04): colors start on Radium 2, then roll out to the other faces; TallBoy "should still default to pace based coloring".
+1. **Pace palettes** (`prv_pace_color`). Same seven thresholds, same three tiers, medium still the default (`COLOR_MODE_DYNAMIC`). Hues now follow Radium's pace ring (red, orange, yellow, green, blue, violet, magenta). Digits keep one color per tier (no mid-day flip, as Sterling asked in v3.62) and read on every step: dark white at 6.4–13:1, light black at 5.4–19:1, medium white at 3:1 or more except yellow `#AAAA00` (2.5:1; no palette yellow does better with white). Table in `docs/design-history.md` §1.
+2. **Presets for Custom colors** (`config.js`). The kit's 32 `THEMES` (kit version 2), mapped onto TallBoy's colors: background `bg`, hour and minute digits `lH`/`lM` (or the time color where under 3:1), colon `tt`, shadow `dH`, info `l2` (else `l1`, else `tt`). Index 3 is TallBoy's own Classic, white on black. The grid sits at the top of the custom colors, so it shows only with Custom picked.
+3. **Checks.** Built 7/7; every preset sent to emery in the emulator; the default pace look on all seven; with fake step data (`tools/qa/tallboy_qa.py`), the dark, medium and light palettes behind, on and ahead of pace on all seven.
+4. **Housecleaning.** The build is free of compiler warnings: `draw_pair`, `draw_digits_full` and `draw_stacked_pass` compile only on rect watches, `prv_color_from_idx` only on color watches, and the Quick View handler everywhere but aplite.
 
 ### v3.73 changes (2026-12-04) — wide digits fit between 3+3 lines on 144×168; built 7/7 (SDK 4.47.3), emulator only
 - Rect wide mode at full screen has no H_MIN floor any more: `prv_wide_floor()` returns H_ABSOLUTE_MIN outside Quick View, so the digits take the zone between the info blocks however short it is. With three lines above and three below on a 168 px screen the zone is 57 px and the digits settle at 56; before, they stayed at H_MIN (66) and drew over the third line above. Under Quick View the floor is unchanged (H_MIN, or the stacked height if smaller).
@@ -657,6 +664,7 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ## Last Updated
 
 2026-12-04 — v3.73 (Claude, cloud thread): rect wide digits shrink below H_MIN to clear three lines above and below on 144×168. Emulator-checked; not tried on a watch. See "v3.73 changes".
+2026-12-04 — v3.74 (Claude, cloud thread): the shared color rules: pace palettes in Radium's ring hues with readable digits; the 32 shared presets for custom colors. Emulator-checked; not tried on a watch. See "v3.74 changes".
 2026-12-04 — v3.72 (Claude, cloud thread, at Sterling's request): settings page moved to `config.js` on the shared settings kit (sibling of Radium 2's), Show labels unified, "1 min" default info mode. Built 7/7 on SDK 4.47.3; page regression-checked; not tried on a watch. See "v3.72 changes".
 
 2026-12-04 — v3.71 info lines fit to their space (Claude, cloud thread, at Sterling's request): fit cascade, shared forms for wide and stacked, combos 31-33 with migration, byte-array slot storage, grouped pickers with hiding rules, worst-case QA scenarios. Built 7/7 on SDK 4.47.3; emulator screenshots on all 7; not tried on a watch. See "v3.71 changes".

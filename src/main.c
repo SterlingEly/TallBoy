@@ -1,5 +1,5 @@
 // ============================================================
-// TallBoy — main.c  v3.73
+// TallBoy — main.c  v3.74
 // Design: Sterling Ely. Code: Sterling Ely + Claude. 2026.
 //
 // v3.59j: data caching philosophy — hide > mislead; UV sentinel -1; 3h weather timeout
@@ -67,6 +67,8 @@
 //        settings kit Radium 2 shares; Debug is offered there again, last.
 // v3.73: rect wide mode at full screen lets the digits shrink below H_MIN to fit between the info
 //        blocks, so three lines above and three below on a 168 px screen no longer touch the digits.
+// v3.74: the shared color rules. Pace palettes take Radium's ring hues with digits that read on every step
+//        (see prv_pace_color); Custom colors get the 32 shared presets on the settings page.
 // ============================================================
 
 #include <pebble.h>
@@ -363,9 +365,11 @@ static int  s_info_slide_step = 0;
 #define COLOR_BLACK  0x00
 #define COLOR_WHITE  0x3f
 
+#if defined(PBL_COLOR)  // black & white watches use fixed colors
 static GColor prv_color_from_idx(uint8_t idx) {
   return GColorFromRGB(((idx >> 4) & 3) * 85, ((idx >> 2) & 3) * 85, (idx & 3) * 85);
 }
+#endif
 
 // Color modes
 // DYNAMIC (0)      — pace-based background, medium palette, auto fg (backward compat)
@@ -591,13 +595,16 @@ static int prv_info_layout_for_shake(void) {
 
 #if defined(PBL_COLOR)
 // Step pace background color palettes.
-// Each maps today's steps vs. typical (same-day-of-week avg) to a background color.
-// Palette choice controls brightness tier and fg color:
-//   DARK   — #AA max per channel; always white fg
-//   MEDIUM — saturated, no fg flip (Chrome Yellow and May Green replace Yellow/Green)
-//   LIGHT  — #55 min per channel; always black fg
+// Each maps today's steps vs. typical (same-day-of-week avg) to a background color, in the same order of hues
+// as Radium's pace ring: red, orange, yellow, green, blue, violet, magenta (thresholds 30/60/90/200/400/700%).
+// Palette choice controls the brightness tier; the digits keep one color per tier, never flipping mid-day:
+//   DARK   -- deep shades; white digits at 6:1 contrast or more, the safest for e-paper
+//   MEDIUM -- the default; the brightest colors that keep white digits at 3:1 or more, except yellow, which
+//             can't (#AAAA00 at 2.5:1 is the closest; it was #FFAA00 at 1.9:1 before v3.74)
+//   LIGHT  -- pastels; black digits at 5:1 contrast or more
 // DYNAMIC mode uses MEDIUM for backward compatibility.
-
+// v3.74 (2026-12-04, the shared color rules): the hues now match Radium's ring (violet and magenta were dim
+// purples; medium blue is #0055FF), and dark yellow and green are deeper so white reads on them.
 static GColor prv_pace_color_from_idx(int idx) {
   // Convert 6-bit Pebble palette index to GColor
   return GColorFromRGB(((idx >> 4) & 3) * 85, ((idx >> 2) & 3) * 85, (idx & 3) * 85);
@@ -608,13 +615,13 @@ static GColor prv_pace_color(int steps_today, int steps_expected, int mode) {
   int pct = (steps_today * 100) / steps_expected;
   if (pct <= 0) return GColorBlack;
 
-  // Palette indices for 7 pace steps (thresholds: 30/60/90/200/400/700/1000%)
-  // Dark:   idx 32,36,40, 8, 2,18,34  (#AA0000→#AA5500→#AAAA00→#00AA00→#0000AA→#5500AA→#AA00AA)
-  // Medium: idx 48,52,56,25, 3,18,34  (#FF0000→#FF5500→#FFAA00→#55AA55→#0000FF→#5500AA→#AA00AA)
-  // Light:  idx 53,57,61,45,27,23,55  (#FF5555→#FFAA55→#FFFF55→#AAFF55→#55AAFF→#5555FF→#FF55FF)
-  static const int dark_pal[7]   = { 32, 36, 40,  8,  2, 18, 34 };
-  static const int medium_pal[7] = { 48, 52, 56, 25,  3, 18, 34 };
-  static const int light_pal[7]  = { 53, 57, 61, 45, 27, 23, 55 };
+  // Palette indices for 7 pace steps (index = r*16 + g*4 + b, each channel 0-3 for 00/55/AA/FF)
+  // Dark:   #AA0000 #AA5500 #555500 #005500 #0000AA #5500AA #AA00AA   (white digits 6.4:1 to 13:1)
+  // Medium: #FF0000 #FF5500 #AAAA00 #00AA00 #0055FF #AA00FF #FF00FF   (white digits 2.5:1 to 5.6:1)
+  // Light:  #FF5555 #FFAA55 #FFFF55 #AAFF55 #55AAFF #AA55FF #FF55FF   (black digits 5.4:1 to 19:1)
+  static const int dark_pal[7]   = { 32, 36, 20,  4,  2, 18, 34 };
+  static const int medium_pal[7] = { 48, 52, 40,  8,  7, 35, 51 };
+  static const int light_pal[7]  = { 53, 57, 61, 45, 27, 39, 55 };
 
   const int *pal = (mode == COLOR_MODE_PACE_DARK)  ? dark_pal  :
                    (mode == COLOR_MODE_PACE_LIGHT)  ? light_pal : medium_pal;
@@ -1008,6 +1015,7 @@ static void draw_colon_split(GContext *ctx, int slot_x,
   draw_colon_dot(ctx, slot_x, top_cy, dx, dy, ub_top, ub_bot);
   draw_colon_dot(ctx, slot_x, bot_cy, dx, dy, ub_top, ub_bot);
 }
+#if !defined(PBL_ROUND)  // rect only: stacked pairs and full-mode digits (round has its own below)
 static void draw_pair(GContext *ctx, int tens, int ones, int tens_x, int ones_x,
                        int cy, int h, int dx, int dy, GColor col) {
   graphics_context_set_fill_color(ctx, col);
@@ -1027,6 +1035,7 @@ static void draw_digits_full(GContext *ctx, int h_tens, int h_ones, int m_tens, 
   draw_digit_vec(ctx, m_tens, SLOT_M_TENS, cy, h, dx, dy);
   draw_digit_vec(ctx, m_ones, SLOT_M_ONES, cy, h, dx, dy);
 }
+#endif  // !PBL_ROUND
 #if defined(PBL_ROUND)
 // Round full-mode digits. obs_bot is the lowest y the digits may reach (the top of the Timeline peek, or
 // SCREEN_H when none). The centre stays at the full-screen midpoint so the tops stay pinned; a column
@@ -1062,6 +1071,7 @@ static void draw_digits_full_round(GContext *ctx, int h_tens, int h_ones, int m_
   draw_digit_vec(ctx, m_ones, SLOT_M_ONES, co, ho, dx, dy);
 }
 #endif
+#if !defined(PBL_ROUND)  // rect only: round draws stacked digits in its own pass
 static void draw_stacked_pass(GContext *ctx, int h_tens, int h_ones, int m_tens, int m_ones,
                                int h, int tens_x, int ones_x,
                                int hr_cy, int mn_cy, int dx, int dy,
@@ -1069,6 +1079,7 @@ static void draw_stacked_pass(GContext *ctx, int h_tens, int h_ones, int m_tens,
   draw_pair(ctx, h_tens, h_ones, tens_x, ones_x, hr_cy, h, dx, dy, col_h);
   draw_pair(ctx, m_tens, m_ones, tens_x, ones_x, mn_cy, h, dx, dy, col_m);
 }
+#endif  // !PBL_ROUND
 
 // ============================================================
 // INFO LINE RENDERING
@@ -2385,6 +2396,7 @@ static void timer_cb(void *data) {
 // ============================================================
 // EVENT HANDLERS
 // ============================================================
+#if !defined(PBL_PLATFORM_APLITE)  // Quick View exists everywhere but aplite
 static void unobstructed_change(AnimationProgress progress, void *ctx) {
   prv_update_targets();
   if (s_phase == PHASE_DONE) {
@@ -2399,6 +2411,7 @@ static void unobstructed_change(AnimationProgress progress, void *ctx) {
     layer_mark_dirty(s_canvas_layer);
   }
 }
+#endif
 static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
   if (s_phase != PHASE_DONE) return;
   if (s_cfg_info_mode == INFO_MODE_OFF || s_cfg_info_mode == INFO_MODE_ALWAYS) return;
@@ -2540,8 +2553,9 @@ static void window_load(Window *window) {
   layer_add_child(root, s_canvas_layer);
   GRect ub = prv_view_bounds(root);
   s_target_h = prv_compute_target_h(ub.size.h, s_layout); s_h = s_target_h;
-  { UnobstructedAreaHandlers ua = { .change = unobstructed_change };
-    unobstructed_area_service_subscribe(ua, NULL); }
+#if !defined(PBL_PLATFORM_APLITE)  // aplite has no Quick View (the SDK compiles the call to nothing)
+  unobstructed_area_service_subscribe((UnobstructedAreaHandlers){ .change = unobstructed_change }, NULL);
+#endif
   accel_tap_service_subscribe(accel_tap_handler);
   s_phase = PHASE_DONE; s_overshot = false; s_ease_idx = 0;
   layer_mark_dirty(s_canvas_layer);
