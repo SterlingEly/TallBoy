@@ -35,21 +35,21 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ## Current Status
 
-### Current state and next steps (2026-12-03)
+### Current state and next steps (2026-12-04)
 
-- **Code:** `main.c` is v3.70 plus the 2026-12-03 build repair, the off-by-default QA hooks and the 2026-12-03 Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
-- **Open bugs, not yet fixed:** long lines truncate on 144 px rect and on chalk (see Known active bugs below). The wide + Quick View overlap on rect and the gabbro wide peek were fixed on 2026-12-03 (see "2026-12-03 Quick View fit").
-- **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. A fix plan for truncation exists in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md).
-- **Next:** (1) implement the info-line overflow plan; (2) device-test v3.65–v3.70 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
+- **Code:** `main.c` is v3.71 (info lines fit to their space, 2026-12-04) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
+- **Open bugs:** none known from the emulator. The 144 px rect and chalk truncation was fixed in v3.71 (see "v3.71 changes"); the wide + Quick View overlap on rect and the gabbro wide peek were fixed on 2026-12-03.
+- **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. The truncation fix is described in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) ("As built").
+- **Next:** (1) bring Radium 2 onto the same info-line catalog, then unify the settings pages and the color schemes across faces (Sterling, 2026-12-04); (2) device-test v3.65–v3.71 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
 - **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
 
-**Internal version: v3.70** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
+**Internal version: v3.71** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
 - Builds clean on all 7 target platforms as of v3.63; v3.64 ran on a real gabbro (Sterling, 2026-10-14: "looks pretty good" apart from the colon spacing fixed in v3.65); v3.65 through v3.70 were first compiled on 2026-12-03 (SDK 4.47.3, all 7 platforms) and checked on the emulator, but are not device-tested (the v3.68 and v3.70 geometry was checked earlier with glyph-simulator scripts in a `tb/` folder that was never committed to this repo)
 - Full-mode animated digits: anticipate → squish → expand on every minute tick
-- Wide info mode: up to 3 info slots above + 3 below; digits fill remaining space; empty slots collapse instantly (round: short-format lines only, 2 per side on gabbro, 1 per side on chalk — see v3.67)
+- Wide info mode: up to 3 info slots above + 3 below; digits fill remaining space; empty slots collapse instantly (round: 2 per side on gabbro, 1 per side on chalk — see v3.67)
 - Stacked info mode (STACK_L / STACK_R): stacked hour/minute digits on one side, up to 8 info lines in a column on the other (round: up to 6 on gabbro, 5 on chalk); minute-change fast-blink animation
 - Pace-based background color spectrum (color + health platforms), with three palettes selectable in the config page — dark (#AA max channel, white fg), medium (default, white fg), light (#55 min channel, black fg) — plus a static-color mode (v3.62)
 - Separately colorable colon (`CfgColorColon`, v3.62); default custom background dark red #AA0000
@@ -59,6 +59,15 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 - Sun icon redrawn (v3.62: filled disc + thin rays; v3.63: longer rays with correct diagonal directions)
 - Round platform support: per-column digit heights follow circular bezel geometry; center point aligned at unobstructed midpoint. **chalk (180×180) and gabbro (260×260) have separate geometry blocks (v3.64).** Wide and stacked L/R layouts work on round since v3.67.
 - Background: black base → colored rounded-rect (radius UNIT×2 = 16px on emery); plain fill on round (OS clips to circle automatically)
+
+### v3.71 changes (2026-12-04) — info lines fit to their space; built 7/7 (SDK 4.47.3), emulator only
+At Sterling's request (2026-12-04: "same or similar info line selection across tallboy and radium", "knowing to shorten when needed", "hiding irrelevant options", a naming pass). Full detail: [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md), "As built".
+1. **Fit cascade.** `prv_slot_forms()` writes up to four forms per option, longest first (`INFO_FORMS_MAX`, packed into `InfoLine.text`). `draw_info_line()` draws the first form that fits with the icon (`INFO_FIT_TOL` 2 px), then the first that fits without it, then the shortest, overflowing. The three `TrailingEllipsis` calls are gone; text is drawn with Fill in a box exactly as wide as the text, so right and centered alignment hold. Where the longest form fitted before, the screen is pixel-identical to v3.70.
+2. **No more wide-only text.** `prv_slot_text(..., wide)` and the `wide` parameter of `build_lines()` are gone. Steps, active calories, total calories and pace used to add a second value on wide lines; those are now the combos 31 (steps · distance), 32 (calories · heart), 33 (active · resting cal) and the existing 19 (typical · pace). Old wide settings are mapped by `prv_migrate_wide_slot()` and by `loadSettings()` in `index.js`, so existing layouts look the same. Combos now draw in the stacked column too (first value only when narrow), but the stacked picker doesn't offer them.
+3. **Persistence.** Slots are stored as a byte array (`PERSIST_CFG_SLOTS` 7, `CFG_VERSION` 7), because IDs above 31 do not fit the old 5-bit packing. v6 data is read once and the old keys 2-4 are deleted on save. Incoming slot values are range-checked (`prv_valid_slot`).
+4. **Smaller changes.** Day length reads "13h 59m daylight" when there is room; light left gets a "13h 59m" form between "left" and "13h59m"; sleep and night-time light left use a new moon icon; `prv_light_left()` replaces two copies of the same arithmetic. Wide line buffers shrank from 8 to 3 per side (only 3 are drawn) to pay for the forms on aplite.
+5. **Pickers (`index.js`).** One catalog (`INFO_OPTIONS`) in the approved groups; stacked hides combos; aplite hides health options; heart rate shows only on diorite, emery and gabbro; round watches show only the wide rows they draw; a saved choice the watch can't show stays selected and is marked; Debug is no longer offered. New default wide set: day & date, weather / steps · distance, sunrise · sunset, battery.
+6. **QA.** `tools/qa/tallboy_qa.py` gained four worst-case scenarios (`wide_worst`, `wide_worst2`, `stack_worst`, `stack_worst2`).
 
 ### 2026-12-02/03 build repair and emulator QA (no version bump; geometry unchanged)
 
@@ -179,7 +188,7 @@ Fix: gabbro slots moved to `H_TENS 42 | H_ONES 82 | colon 110 | M_TENS 138 | M_O
 
 ### Known active bugs
 Found in emulator screenshots with fake data, 2026-12-03 (see Known Bugs below for detail):
-- **Truncated lines on 144 px rect and on chalk** (long date, "steps · typ", "active · resting", stacked weekday; chalk truncates even the short date)
+- None known in the emulator (the 144 px rect and chalk truncation was fixed in v3.71)
 (v3.65 through v3.70 geometry is still unverified on hardware; the emulator only shows it renders.)
 
 ### Unresolved questions
@@ -482,9 +491,10 @@ CfgColorColon=33 (v3.62), AqiIndex=34 (v3.63)
 ### Persist keys
 
 ```
-PERSIST_CFG_VERSION=0, PERSIST_CFG_FLAGS=1, PERSIST_CFG_WIDE=2
-PERSIST_CFG_STACK=3, PERSIST_CFG_STACK_HI=4, PERSIST_CFG_COLORS=5 (and 6)
-CFG_VERSION=6  ← bump this if the persist layout changes (bumped to 6 in v3.62 for colon color)
+PERSIST_CFG_VERSION=0, PERSIST_CFG_FLAGS=1, PERSIST_CFG_COLORS=5 (and 6),
+PERSIST_CFG_SLOTS=7 (bytes: 6 wide slots, then 8 stacked slots)
+CFG_VERSION=7  ← bump this if the persist layout changes (7 in v3.71: slots as bytes;
+               6 = v3.62 colon color, packed slots in keys 2-4, still read and converted)
 ```
 
 ### Slot type IDs (complete)
@@ -499,16 +509,18 @@ CFG_VERSION=6  ← bump this if the persist layout changes (bumped to 6 in v3.62
 11 = heart_rate                 12 = sunrise
 13 = sunset                     14 = daylight duration
 15 = battery                    16 = bluetooth (shows only when disconnected)
-17 = sunrise+sunset             18 = steps+exp_steps (wide only)
-19 = exp_steps+pace (wide only) 20 = battery+bluetooth (wide only)
-21 = debug                      22 = UV index
-23 = light_remaining            24 = uv+light (wide only)
-25 = temp+UV (wide only)        26 = typical_day (full-day step total)
+17 = sunrise+sunset             18 = steps+exp_steps
+19 = exp_steps+pace             20 = battery+bluetooth
+21 = debug (not in the pickers) 22 = UV index
+23 = light_remaining            24 = uv+light
+25 = temp+UV                    26 = typical_day (full-day step total)
 27 = calories_total (active+resting)   28 = sleep duration
-29 = AQI (stacked: "AQI ##")        30 = temp+UV+AQI (wide only; degrades gracefully if any value is missing)
+29 = AQI                        30 = temp+UV+AQI
+31 = steps+distance (v3.71)     32 = calories+heart rate (v3.71)
+33 = calories active+resting (v3.71)
 ```
 
-On round, wide mode uses the short format (`wide=false`), so the wide-only slots (18, 19, 20, 24, 25, 30) render nothing there.
+Every option draws on every line: combos fall back to their first value when the line is narrow (see "v3.71 changes"). IDs are persisted; never renumber or reuse one.
 
 ## Rejected approaches
 
@@ -521,16 +533,7 @@ Since v3.62: a uniform digit-to-colon pitch on round (v3.65/v3.66: the colon gap
 ## Known Bugs / Known Traps
 
 ### Active bugs
-From the 2026-12-03 emulator QA (`tools/qa/tallboy_qa.py`, 11 scenarios × 7 platforms; the wide + Quick View rows were fixed the same day, see "2026-12-03 Quick View fit"; screenshots and contact sheets kept in Sterling's private development notes; rerun the harness to regenerate them):
-
-| Platform | Field / layout | What's wrong |
-|---|---|---|
-| basalt, diorite, flint, aplite | Wide long date | "Wednesday, Septe…" / "Wednesday, Decem…" truncated (144 px). Emery fits |
-| basalt, diorite, flint | Wide steps + typical, calories active + resting | "12,345 steps · typ 1…", "412 active · 1380 r…" truncated. Emery fits |
-| basalt, diorite, flint, aplite | Stacked date | Long weekday "Wednesd…", short date "Wed, Se…" truncated in the info column |
-| chalk | Wide and stacked date | Even the short date truncates: "Wed, Se…", "Wed, De…", "Wednes…" |
-
-Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick View (tops pinned, bottoms shortened), the light-palette no-data fallback (white digits on black), "no bt" and charging lines, 24-hour clock, big values (98,765 steps, AQI 312, UV 11, −12 F), and the pace colors. Aplite has no health or Quick View, so its health lines and peek scenarios are not exercised.
+None known. The 2026-12-03 emulator QA found truncated lines on 144 px rect and chalk (long date, steps · typical, active · resting, the stacked weekday); v3.71 fixed them by drawing the longest form that fits (`wide_worst`, `wide_worst2`, `stack_worst`, `stack_worst2` scenarios, all 7 platforms). Aplite has no health or Quick View, so its health lines and peek scenarios are not exercised.
 
 ### Known traps — do not repeat
 
@@ -567,8 +570,7 @@ Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick 
 ## Current TODO
 
 ### Immediate
-- **Decide the truncation policy** for 144 px rect and chalk: shorter formats per platform (e.g. "Wed, Sep 30" on rect wide, "Wed 30" on chalk), or accept the ellipsis. **A plan exists** (Sterling and Claude, 2026-11-07/08): pick the first shorter form that fits the measured width, replace the three `TrailingEllipsis` calls (a plain Fill swap is not enough because Fill ignores right/center alignment when text overflows), cull `Mon, May 10` on 144 px rect stacked. See [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md). Not implemented
-- Aplite heap is tight: 2,928 bytes free on SDK 4.47.3 and 1,534 on SDK 4.3 (TallBoy is the tightest face in the portfolio); stress-test before adding anything aplite-visible
+- Aplite heap is tight: 1,720 bytes free on SDK 4.47.3 after v3.71 (2,928 before; the info-line forms cost about 1.2 KB), and less on SDK 4.3 (1,534 before v3.71). TallBoy is the tightest face in the portfolio; aplite runs in the emulator with the worst-case scenarios, but stress-test on a watch before adding anything aplite-visible
 - **Device-test v3.70 (carries v3.65–v3.69; built on SDK 4.47.3 on 2026-12-03) on chalk and gabbro**: full-view heights (chalk 108/150, gabbro 158/224 at 1.5U spacing; stacked rows on gabbro 74/108), wide (1 line per side on chalk, 2 on gabbro), stacked L and R, the minute blink in each layout, and the split/merge animations. Check for bezel clipping and for Gothic text against the chord clamps
 - Test Quick View on a watch: rect wide (bottom lines covered, digits squish only once the peek reaches them), rect stacked (lines past the pitch dropped), round full and wide (tops fixed, bottoms shortened; wide bottom lines hidden), round stacked (covered, nothing moves)
 - The same build also carries v3.65 (gabbro) and v3.66 (chalk) colon spacing: check the gabbro gaps (12px each) and that the stacked layouts sit on the full-view digit positions
@@ -581,7 +583,6 @@ Rendered as expected: full and stacked layouts on all 7, gabbro full-mode Quick 
 ### Near-term
 - Lower-resolution platform tuning (basalt/aplite/diorite/flint) — layout math scales with UNIT; needs device testing
 - Config page — exists in `src/pkjs/index.js`; further polish as needed (consider noting that round wide shows short lines only)
-- Consider hiding the HR slot on platforms with no HR sensor instead of showing "--"
 - Attribution: the CAMS/Open-Meteo acknowledgement is in the `STORE_LISTING.md` credits; keep it in the shipped store copy and add it to the README before any public release
 - Finish `STORE_LISTING.md` (unpublished, so it is the listing itself; original-work framing in place; first-release number, screenshots and banner still to do). After publication, further edits become update drafts
 - Pebble Plugins preview: **future-only** (Sterling, 2026-10-24). No work planned; existing `index.js` fetching stays. Do not publish a plugin-using build while the API is in preview
@@ -641,6 +642,8 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ---
 
 ## Last Updated
+
+2026-12-04 — v3.71 info lines fit to their space (Claude, cloud thread, at Sterling's request): fit cascade, shared forms for wide and stacked, combos 31-33 with migration, byte-array slot storage, grouped pickers with hiding rules, worst-case QA scenarios. Built 7/7 on SDK 4.47.3; emulator screenshots on all 7; not tried on a watch. See "v3.71 changes".
 
 2026-12-03 — Quick View fit (Claude, cloud thread, at Sterling's request): rect wide "cover, then squish", round wide bottoms stop above the peek, rect stacked column keeps its line pitch under the peek, short day name in narrow columns, wide blink floor. Full-screen layout unchanged. Built 7/7 on SDK 4.47.3; emulator-checked on basalt, emery and gabbro; not tried on a watch. See "2026-12-03 Quick View fit".
 

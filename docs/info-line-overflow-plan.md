@@ -1,6 +1,28 @@
 # TallBoy info-line overflow plan (from the Radium/TallBoy info-line design notes, 2026-11-06 to 2026-11-08; exported 2026-12-03)
 
-Status: plan and measurements; **nothing here is implemented in TallBoy.** The Radium half of the work (fit-or-shrink forms, debug measurement tooling) is in the Radium2 repo: `docs/info-line-audit.md`, `docs/info-line-curation-plan.md` and `PROJECT_CONTEXT.md` there. This file keeps what TallBoy needs without requiring that repo. It answers the Dec 3 QA question "decide the truncation policy for 144 px rect and chalk" (see `PROJECT_CONTEXT.md`, TODO Immediate).
+Status: **implemented in v3.71 (2026-12-04)**; the "As built" section below is what the code does now. The rest of this file is the original plan and the measurements it rests on, kept for reference (its line numbers and function names describe v3.70). The Radium half of the work is in the Radium2 repo: `docs/info-line-audit.md`, `docs/info-line-curation-plan.md` and `PROJECT_CONTEXT.md` there.
+
+## As built (v3.71)
+- **One text per option, several lengths.** `prv_slot_forms()` writes up to four forms of each option, longest first. `draw_info_line()` draws the first form that fits the line with its icon (2 px of overflow allowed), then the first that fits without the icon, then the shortest form overflowing slightly. Nothing is cut or ellipsized, and right and centered lines stay aligned because the text box is always exactly as wide as the text. Layouts where the longest form already fitted look the same as v3.70.
+- **Wide and stacked use the same forms.** The old `wide` flag is gone: a wide line simply has room for a longer form. Four options used to draw a second value on wide lines only; those are combos of their own now, and saved wide settings move to them (watch: `prv_migrate_wide_slot`; phone: `loadSettings`):
+
+| Old option on a wide line | Drew | Now |
+|---|---|---|
+| Steps (6) | steps · distance | Steps · distance (31) |
+| Active calories (10) | calories · heart rate | Calories · heart (32) |
+| Total calories (27) | active · resting | Active · resting cal (33) |
+| Pace % (9) | typical · pace | Typical · pace (19) |
+
+- **Settings are stored as bytes** (persist key 7, `CFG_VERSION` 7), because IDs above 31 no longer fit the old 5-bit packing. v6 settings are read and converted once; the old keys 2-4 are deleted on the next save.
+- **Pickers (phone):** one grouped list for both layouts (Time & date, Activity, Body, Weather & air, Sun & light, Combos, Device). The stacked column doesn't offer combos; aplite doesn't offer health options; heart rate is offered only on watches with the sensor; round watches show only the wide rows they draw (chalk 1 + 1, gabbro 2 + 2). A saved choice the watch can't show stays selected and is marked. Debug is not offered.
+- **Forms, longest first** (examples at the widest values; a combo always ends with its first value alone, so it never disappears when its second value is missing):
+  - Day: `Wednesday` / `Wed`. Date: `September 30` / `Sep 30`. Day & date: `Wednesday, September 30` / `Wednesday, Sep 30` / `Wed, Sep 30` / `Wed 30`.
+  - Weather: `100 F, partly cloudy` / `100 F`. UV: `UV index 11` / `UV 11`. Sunrise and sunset: `10:59am` / `10:59a`.
+  - Day length: `13h 59m daylight` / `13h 59m` / `13h59m`. Light left: `13h 59m daylight left` (or `til sunrise`) / `13h 59m left` / `13h 59m` / `13h59m`; the icon is the sun by day and the moon by night.
+  - Steps: `99,999 steps` / `99,999`. Typical by now: `typical 99,999` / `typ 99,999` / `typ 99k`. Typical day: `typical 99,999 steps` / `day 99,999` / `day 99k`. Calories: `9999 cal` / `9999`. Heart rate: `199 bpm` / `199`. Sleep: `12h 59m sleep` / `12h 59m` / `12h59m` (moon icon).
+  - Combos: Steps · distance, Steps · typical, Typical · pace, Calories · heart, Active · resting cal (`9999 active · 9999 resting` / `9999 + 9999 cal` / `19998 cal`), Temp · UV, Temp · UV · AQI, Sunrise · sunset, UV · light left, Battery · Bluetooth.
+- **Memory:** each line holds its forms in `INFO_FORMS_BUF` bytes (80 with health, 72 on aplite). Wide layouts keep three line buffers above and three below, the stacked column eight.
+- **QA:** `tools/qa/tallboy_qa.py` has `wide_worst`, `wide_worst2`, `stack_worst` and `stack_worst2`, which fill every line with its widest realistic value on all seven platforms.
 
 ## Where the code is (as read 2026-11-07 at `main` ~2352 lines; line numbers drift)
 - Slot text: `prv_slot_text(buf, len, slot, t, wide)` (about lines 1080-1385). Mixed-case text (`Wednesday`, `Mon, May 10`), middle dot `DOT` = `" · "`.

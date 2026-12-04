@@ -1,5 +1,5 @@
 // ============================================================
-// TallBoy — main.c  v3.70
+// TallBoy — main.c  v3.71
 // Design: Sterling Ely. Code: Sterling Ely + Claude. 2026.
 //
 // v3.59j: data caching philosophy — hide > mislead; UV sentinel -1; 3h weather timeout
@@ -55,6 +55,13 @@
 //        lines innermost first); round wide does the same (bottom lines hidden, digit bottoms above the
 //        peek); rect stacked keeps its line pitch under the peek; day slot short ("Wed") off full-width
 //        lines; wide blink can squish to H_ABSOLUTE_MIN. Full-screen layouts are unchanged.
+// v3.71: info lines fit to their space. Each option has up to four forms, longest first, and a line
+//        draws the longest that fits (then without its icon, then the shortest, overflowing slightly);
+//        no more "..." or cuts, and right / centered lines keep their alignment. Wide and stacked use
+//        the same forms (the wide-only text is gone), so four wide-only variants became combos:
+//        steps · distance (31), calories · heart (32), active · resting cal (33), and pace now maps
+//        to typical · pace (19). Settings persist as bytes (key 7, CFG_VERSION 7; v6 is converted).
+//        Moon icon for sleep and night-time light left. See docs/info-line-overflow-plan.md.
 // ============================================================
 
 #include <pebble.h>
@@ -99,7 +106,11 @@ typedef enum {
   SLOT_CALORIES_TOT = 27,  // active + resting calories (wide: both; stacked: total)
   SLOT_SLEEP        = 28,  // sleep duration last night
   SLOT_AQI          = 29,  // air quality index (stacked: "AQI ##"; wide: combined below)
-  SLOT_TEMP_UV_AQI  = 30,  // wide-only: temp · UV index · AQI
+  SLOT_TEMP_UV_AQI  = 30,  // combo: temp · UV index · AQI
+  SLOT_STEPS_DIST   = 31,  // combo: steps · distance (was the wide form of SLOT_STEPS before v3.71)
+  SLOT_CAL_HEART    = 32,  // combo: active calories · heart rate (was the wide form of SLOT_CALORIES)
+  SLOT_CAL_SPLIT    = 33,  // combo: active · resting calories (was the wide form of SLOT_CALORIES_TOT)
+  SLOT_ID_COUNT     = 34   // one past the last ID; anything at or above it is treated as empty
 } SlotType;
 
 #define LAYOUT_FULL    0
@@ -269,7 +280,20 @@ typedef enum {
 #endif
 #define H_MIN           (UNIT * 11)
 #define H_ABSOLUTE_MIN  (UNIT * 5)
-#define INFO_LINE_BUF   48
+#define INFO_LINE_BUF   48   // longest single form of an info line, with its terminator
+// Fit-to-space info lines (v3.71). Every option writes up to INFO_FORMS_MAX versions of its text,
+// longest first, packed back to back in InfoLine.text with a '\0' after each. draw_info_line()
+// draws the first form that fits the box it is handed, so one option can read
+// "Wednesday, September 30" on emery's wide lines and "Wed 30" in a 144 px stacked column without
+// any per-layout special cases. INFO_FIT_TOL is how far a line may run past its box (Sterling
+// prefers a slight overflow to "..." or a hard cut).
+#define INFO_FORMS_MAX  4
+#if defined(PBL_HEALTH)
+#define INFO_FORMS_BUF  80   // the longest sets (temp · UV · AQI, steps · typical) are about 71 bytes
+#else
+#define INFO_FORMS_BUF  72   // no health options: the longest set is temp · UV · AQI, 71 bytes at -40 F, UV 11, AQI 500
+#endif
+#define INFO_FIT_TOL    2
 #define INFO_LINES_MAX  8
 
 #define STACK_INFO_TOP_MARGIN   (UNIT * 2)
@@ -367,7 +391,8 @@ static uint8_t s_cfg_col_colon    = COLOR_DEFAULT_COLON;
 
 typedef void (*IconFn)(GContext*,int,int,GColor,bool);
 typedef struct {
-  char text[INFO_LINE_BUF];
+  char text[INFO_FORMS_BUF];   // n_forms strings packed back to back, longest first (see INFO_FORMS_MAX)
+  uint8_t n_forms;
   bool has_icon;
   IconFn icon_fn;
   bool is_battery;
@@ -411,11 +436,14 @@ static time_t     s_uv_ts = 0;              // UV is independently timestamped
 static time_t     s_aqi_ts = 0;             // unix time of last AQI receipt; 0 = never
 static int        s_layout = LAYOUT_FULL;
 
-static InfoLine s_above_lines[INFO_LINES_MAX];
-static InfoLine s_below_lines[INFO_LINES_MAX];
+// Wide mode draws at most three lines above and three below the digits; the stacked column up to
+// INFO_LINES_MAX. (Sized exactly: aplite's heap has little room for the packed forms.)
+#define WIDE_BLOCK_LINES 3
+static InfoLine s_above_lines[WIDE_BLOCK_LINES];
+static InfoLine s_below_lines[WIDE_BLOCK_LINES];
 static InfoLine s_col_lines[INFO_LINES_MAX];
 
-static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 6, 17, 15 };
+static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 31, 17, 15 };
 static int  s_cfg_stack[STACK_SLOTS] = { 1, 3, 6, 9, 11, 5, 15, 16 };
 static bool s_cfg_temp_f    = true;
 static bool s_cfg_dist_mi   = true;
@@ -432,8 +460,10 @@ static const int DEBUG_CYCLE_LAYOUTS[] = { LAYOUT_INFO, LAYOUT_STACK_R, LAYOUT_S
 #define PERSIST_CFG_WIDE     2
 #define PERSIST_CFG_STACK    3
 #define PERSIST_CFG_STACK_HI 4
-#define PERSIST_CFG_COLORS   5
-#define CFG_VERSION          6   // bumped v3.62: added colon color to persist
+#define PERSIST_CFG_COLORS   5   // and 6
+#define PERSIST_CFG_SLOTS    7   // v3.71: one byte per slot, WIDE_SLOTS then STACK_SLOTS
+#define CFG_VERSION          7   // bumped v3.71: slot IDs above 31 need a byte each, not 5 bits
+#define CFG_VERSION_PACKED   6   // v3.62-v3.70: slots packed 5 bits each in keys 2-4 (still read)
 
 static int s_sv_hr_cy_s, s_sv_hr_cy_e;
 static int s_sv_mn_cy_s, s_sv_mn_cy_e;
@@ -457,14 +487,12 @@ static void prv_save_config(void) {
                 | ((int)s_cfg_info_layout << 5)
                 | (s_cfg_invert           ? (1 << 7) : 0);
   persist_write_int(PERSIST_CFG_FLAGS, flags);
-  int32_t wp = 0;
-  for (int i = 0; i < WIDE_SLOTS; i++) wp |= (s_cfg_wide[i] & 0x1f) << (i * 5);
-  persist_write_int(PERSIST_CFG_WIDE, wp);
-  int32_t sp_lo = 0, sp_hi = 0;
-  for (int i = 0; i < 6; i++) sp_lo |= (s_cfg_stack[i] & 0x1f) << (i * 5);
-  for (int i = 0; i < 2; i++) sp_hi |= (s_cfg_stack[6+i] & 0x1f) << (i * 5);
-  persist_write_int(PERSIST_CFG_STACK, sp_lo);
-  persist_write_int(PERSIST_CFG_STACK_HI, sp_hi);
+  uint8_t slots[WIDE_SLOTS + STACK_SLOTS];
+  for (int i = 0; i < WIDE_SLOTS;  i++) slots[i] = (uint8_t)s_cfg_wide[i];
+  for (int i = 0; i < STACK_SLOTS; i++) slots[WIDE_SLOTS + i] = (uint8_t)s_cfg_stack[i];
+  persist_write_data(PERSIST_CFG_SLOTS, slots, sizeof(slots));
+  // The old 5-bit keys are no longer written; drop them so they can't be read back by mistake.
+  persist_delete(PERSIST_CFG_WIDE); persist_delete(PERSIST_CFG_STACK); persist_delete(PERSIST_CFG_STACK_HI);
   int32_t ca = (s_cfg_color_mode & 0xff)
              | ((int32_t)(s_cfg_col_bg    & 0x3f) << 8)
              | ((int32_t)(s_cfg_col_dig_h & 0x3f) << 16)
@@ -475,9 +503,26 @@ static void prv_save_config(void) {
   persist_write_int(PERSIST_CFG_COLORS, ca);
   persist_write_int(PERSIST_CFG_COLORS + 1, cb);
 }
+// Before v3.71 three options changed text with the layout: Steps also showed distance on wide
+// lines, Active Calories also showed heart rate, Total Calories showed active and resting, and Pace
+// also showed typical steps. Each of those wide forms is now its own combo option, so a wide line
+// saved by an older version is moved to the combo that draws exactly what it drew before.
+static int prv_migrate_wide_slot(int v) {
+  switch (v) {
+    case SLOT_STEPS:        return SLOT_STEPS_DIST;
+    case SLOT_CALORIES:     return SLOT_CAL_HEART;
+    case SLOT_CALORIES_TOT: return SLOT_CAL_SPLIT;
+    case SLOT_PACE:         return SLOT_EXP_PACE;
+    default:                return v;
+  }
+}
+// A slot ID from storage or the phone; anything unknown becomes an empty line.
+static int prv_valid_slot(int v) { return (v > 0 && v < SLOT_ID_COUNT) ? v : SLOT_EMPTY; }
+
 static void prv_load_config(void) {
-  if (!persist_exists(PERSIST_CFG_VERSION) ||
-      persist_read_int(PERSIST_CFG_VERSION) != CFG_VERSION) return;
+  if (!persist_exists(PERSIST_CFG_VERSION)) return;
+  int version = persist_read_int(PERSIST_CFG_VERSION);
+  if (version != CFG_VERSION && version != CFG_VERSION_PACKED) return;
   if (persist_exists(PERSIST_CFG_FLAGS)) {
     int32_t flags = persist_read_int(PERSIST_CFG_FLAGS);
     s_cfg_temp_f       = (flags & 1) != 0;
@@ -488,15 +533,24 @@ static void prv_load_config(void) {
     s_cfg_info_mode   = (mode   < 5) ? (InfoMode)mode     : INFO_MODE_DEBUG;
     s_cfg_info_layout = (layout < 3) ? (InfoLayout)layout : INFO_LAYOUT_STACK_L;
   }
-  if (persist_exists(PERSIST_CFG_WIDE)) {
-    int32_t wp = persist_read_int(PERSIST_CFG_WIDE);
-    for (int i = 0; i < WIDE_SLOTS; i++) s_cfg_wide[i] = (wp >> (i * 5)) & 0x1f;
-  }
-  if (persist_exists(PERSIST_CFG_STACK)) {
-    int32_t sp_lo = persist_read_int(PERSIST_CFG_STACK);
-    int32_t sp_hi = persist_exists(PERSIST_CFG_STACK_HI) ? persist_read_int(PERSIST_CFG_STACK_HI) : 0;
-    for (int i = 0; i < 6; i++) s_cfg_stack[i] = (sp_lo >> (i * 5)) & 0x1f;
-    for (int i = 0; i < 2; i++) s_cfg_stack[6+i] = (sp_hi >> (i * 5)) & 0x1f;
+  if (version == CFG_VERSION && persist_exists(PERSIST_CFG_SLOTS)) {
+    uint8_t slots[WIDE_SLOTS + STACK_SLOTS];
+    if (persist_read_data(PERSIST_CFG_SLOTS, slots, sizeof(slots)) == (int)sizeof(slots)) {
+      for (int i = 0; i < WIDE_SLOTS;  i++) s_cfg_wide[i]  = prv_valid_slot(slots[i]);
+      for (int i = 0; i < STACK_SLOTS; i++) s_cfg_stack[i] = prv_valid_slot(slots[WIDE_SLOTS + i]);
+    }
+  } else if (version == CFG_VERSION_PACKED) {
+    if (persist_exists(PERSIST_CFG_WIDE)) {
+      int32_t wp = persist_read_int(PERSIST_CFG_WIDE);
+      for (int i = 0; i < WIDE_SLOTS; i++)
+        s_cfg_wide[i] = prv_valid_slot(prv_migrate_wide_slot((wp >> (i * 5)) & 0x1f));
+    }
+    if (persist_exists(PERSIST_CFG_STACK)) {
+      int32_t sp_lo = persist_read_int(PERSIST_CFG_STACK);
+      int32_t sp_hi = persist_exists(PERSIST_CFG_STACK_HI) ? persist_read_int(PERSIST_CFG_STACK_HI) : 0;
+      for (int i = 0; i < 6; i++) s_cfg_stack[i]   = prv_valid_slot((sp_lo >> (i * 5)) & 0x1f);
+      for (int i = 0; i < 2; i++) s_cfg_stack[6+i] = prv_valid_slot((sp_hi >> (i * 5)) & 0x1f);
+    }
   }
   if (persist_exists(PERSIST_CFG_COLORS)) {
     int32_t ca = persist_read_int(PERSIST_CFG_COLORS);
@@ -1013,76 +1067,145 @@ static void draw_stacked_pass(GContext *ctx, int h_tens, int h_ones, int m_tens,
 
 // ============================================================
 // INFO LINE RENDERING
-// ICW = ICON_W, ICG = HALF_UNIT (4px emery, 3px others)
-// Stacked text budget with icon: ~75px; without icon: ~99px
+// An info line is an optional icon plus text. ICW = ICON_W; ICG = HALF_UNIT (4 px on emery and
+// gabbro, 3 px elsewhere) is the gap between icon and text.
 // ============================================================
+
+// Width in px of one form drawn in the info font. Text width is the sum of glyph advances (no
+// kerning), so a box much wider than any line gives the true width.
+static int prv_text_w(const char *text, GFont font) {
+  return graphics_text_layout_get_content_size(text, font, GRect(0, 0, 400, 40),
+                                               GTextOverflowModeFill, GTextAlignmentLeft).w;
+}
+
+// Draws one info line inside the box (col_x, col_w) at baseline row y.
+// Fitting, in order (v3.71):
+//   1. the longest form that fits with its icon (INFO_FIT_TOL px of overflow allowed);
+//   2. if none does, the longest form that fits without the icon;
+//   3. if none does, the shortest form without the icon, running past the box.
+// Text is always drawn in a box exactly as wide as the text, so the alignment is computed here.
+// (GTextOverflowModeFill ignores right and center alignment when the text is wider than its box;
+// TrailingEllipsis, used before v3.71, cut lines to "Wed, Se..." on 144 px screens.)
+// When the first form fits, the result is pixel-identical to the pre-v3.71 layout.
 static void draw_info_line(GContext *ctx, InfoLine *line, int y,
                             int col_x, int col_w, GTextAlignment align) {
+  if (line->n_forms == 0) return;
   GFont font = fonts_get_system_font(INFO_FONT_KEY);
-  int iy = y - INFO_TOP_PAD + (INFO_LINE_H - ICON_W) / 2 - ICON_V_ADJUST;
-  GColor info_fg = s_fg;
   const int ICW = ICON_W;
   const int ICG = HALF_UNIT;
-  if (line->has_icon || line->is_debug_sq) {
-    GSize sz = graphics_text_layout_get_content_size(
-      line->text, font, GRect(0,0,200,20), GTextOverflowModeFill, GTextAlignmentLeft);
-    int block_w = ICW + ICG + sz.w;
-    if (block_w > col_w) {
-      graphics_context_set_text_color(ctx, info_fg);
-      graphics_draw_text(ctx, line->text, font, GRect(col_x, y-INFO_TOP_PAD, col_w, INFO_LINE_H),
-        GTextOverflowModeTrailingEllipsis,
-        (align == GTextAlignmentRight) ? GTextAlignmentRight : GTextAlignmentLeft, NULL);
-      return;
-    }
-    int icon_sx, text_sx, text_w;
-    if (align == GTextAlignmentRight) {
-      icon_sx = col_x + col_w - ICW; text_sx = col_x; text_w = col_w - ICW - ICG;
-    } else if (align == GTextAlignmentLeft) {
-      icon_sx = col_x; text_sx = col_x + ICW + ICG; text_w = col_w - ICW - ICG;
-    } else {
-      int off = (col_w - block_w) / 2; if (off < 0) off = 0;
-      icon_sx = col_x + off; text_sx = icon_sx + ICW + ICG;
-      text_w  = (col_x + col_w) - text_sx;
-    }
-    if (text_w < 0) text_w = 0;
-    graphics_context_set_fill_color(ctx, info_fg);
-    if (line->is_debug_sq) {
-      graphics_fill_rect(ctx, GRect(icon_sx, iy, ICW, ICW), 0, GCornerNone);
-    } else if (line->is_battery) {
-      icon_battery(ctx, icon_sx, iy, info_fg, line->icon_extra, ICON_LARGE);
-    } else if (line->is_weather) {
-      icon_weather(ctx, icon_sx, iy, info_fg, line->icon_extra, ICON_LARGE);
-    } else {
-      line->icon_fn(ctx, icon_sx, iy, info_fg, ICON_LARGE);
-    }
-    graphics_context_set_text_color(ctx, info_fg);
-    if (text_w > 0) {
-      GTextAlignment ta = (align == GTextAlignmentRight) ? GTextAlignmentRight : GTextAlignmentLeft;
-      graphics_draw_text(ctx, line->text, font, GRect(text_sx, y-INFO_TOP_PAD, text_w, INFO_LINE_H),
-        GTextOverflowModeTrailingEllipsis, ta, NULL);
-    }
-  } else {
-    graphics_context_set_text_color(ctx, info_fg);
-    graphics_draw_text(ctx, line->text, font, GRect(col_x, y-INFO_TOP_PAD, col_w, INFO_LINE_H),
-      GTextOverflowModeTrailingEllipsis, align, NULL);
+  bool has_icon = line->has_icon || line->is_debug_sq;
+  int icon_w = has_icon ? ICW + ICG : 0;
+
+  // Walk the packed forms: longest first.
+  const char *form = line->text, *pick = NULL, *last = line->text;
+  int pick_w = 0;
+  bool show_icon = has_icon;
+  for (int f = 0; f < line->n_forms; f++) {
+    int w = prv_text_w(form, font);
+    if (w + icon_w <= col_w + INFO_FIT_TOL) { pick = form; pick_w = w; break; }
+    last = form;
+    form += strlen(form) + 1;
   }
+  if (!pick && has_icon) {
+    show_icon = false;
+    form = line->text;
+    for (int f = 0; f < line->n_forms; f++) {
+      int w = prv_text_w(form, font);
+      if (w <= col_w + INFO_FIT_TOL) { pick = form; pick_w = w; break; }
+      form += strlen(form) + 1;
+    }
+  }
+  if (!pick) { show_icon = false; pick = last; pick_w = prv_text_w(last, font); }
+
+  // Place the icon + text block. Right-aligned lines put the icon on the right (the stacked column
+  // sits on the right of the digits), the others put it on the left.
+  int block_w = (show_icon ? ICW + ICG : 0) + pick_w;
+  int bx = (align == GTextAlignmentRight)  ? col_x + col_w - block_w
+         : (align == GTextAlignmentCenter) ? col_x + (col_w - block_w) / 2
+         : col_x;
+  int text_x = bx, icon_x = bx;
+  if (show_icon) {
+    if (align == GTextAlignmentRight) icon_x = bx + pick_w + ICG;
+    else                              text_x = bx + ICW + ICG;
+  }
+
+  GColor info_fg = s_fg;
+  if (show_icon) {
+    int iy = y - INFO_TOP_PAD + (INFO_LINE_H - ICON_W) / 2 - ICON_V_ADJUST;
+    graphics_context_set_fill_color(ctx, info_fg);
+    if (line->is_debug_sq)      graphics_fill_rect(ctx, GRect(icon_x, iy, ICW, ICW), 0, GCornerNone);
+    else if (line->is_battery)  icon_battery(ctx, icon_x, iy, info_fg, line->icon_extra, ICON_LARGE);
+    else if (line->is_weather)  icon_weather(ctx, icon_x, iy, info_fg, line->icon_extra, ICON_LARGE);
+    else                        line->icon_fn(ctx, icon_x, iy, info_fg, ICON_LARGE);
+  }
+  graphics_context_set_text_color(ctx, info_fg);
+  // A few px of slack on the right so the last glyph is never clipped by its own box.
+  graphics_draw_text(ctx, pick, font, GRect(text_x, y - INFO_TOP_PAD, pick_w + 4, INFO_LINE_H),
+                     GTextOverflowModeFill, GTextAlignmentLeft, NULL);
 }
+
+// ============================================================
+// INFO LINE TEXT: FORMS
+// ============================================================
+// FormBuf collects the forms of one line into InfoLine.text. Forms go in longest first; a form
+// identical to the one before it, or one that would overflow the buffer, is skipped.
+typedef struct { char *buf; int cap; int used; int n; } FormBuf;
+
+static void prv_form_add(FormBuf *fb, const char *text) {
+  if (fb->n >= INFO_FORMS_MAX) return;
+  int len = (int)strlen(text);
+  if (len == 0 || fb->used + len + 1 > fb->cap) return;
+  if (fb->n > 0) {
+    // the previous form starts after the previous terminator
+    const char *prev = fb->buf + fb->used - 1;
+    while (prev > fb->buf && prev[-1] != '\0') prev--;
+    if (strcmp(prev, text) == 0) return;
+  }
+  memcpy(fb->buf + fb->used, text, len + 1);
+  fb->used += len + 1;
+  fb->n++;
+}
+// FORM(fb, "%d cal", n): format one form and add it.
+#define FORM(fb, ...) do { char f_[INFO_LINE_BUF]; snprintf(f_, sizeof(f_), __VA_ARGS__); \
+                           prv_form_add((fb), f_); } while (0)
 
 #if defined(PBL_HEALTH)
 static void prv_fmt_dist(char *buf, int len) {
   if (s_cfg_dist_mi) { int mx=(s_distance_m*10)/1609; snprintf(buf,len,"%d.%dmi",mx/10,mx%10); }
   else               { int kx=(s_distance_m*10)/1000; snprintf(buf,len,"%d.%dkm",kx/10,kx%10); }
 }
+// 12345 -> "12,345"
 static void prv_fmt_steps(char *buf, int len, int steps) {
   if (steps>=1000) snprintf(buf,len,"%d,%03d",steps/1000,steps%1000);
   else snprintf(buf,len,"%d",steps);
 }
+// Compact count for the shortest forms: 950 -> "950", 4210 -> "4.2k", 12345 -> "12k".
+static void prv_fmt_k(char *buf, int len, int n) {
+  if (n < 1000)       snprintf(buf, len, "%d", n);
+  else if (n < 10000) snprintf(buf, len, "%d.%dk", n / 1000, (n % 1000) / 100);
+  else                snprintf(buf, len, "%dk", n / 1000);
+}
 #endif
 
-static void prv_fmt_time_min(char *buf, int len, int m) {
+// Minutes after midnight -> "6:42am", or "6:42a" when short.
+static void prv_fmt_time_min(char *buf, int len, int m, bool short_ampm) {
   if (m<0) { snprintf(buf,len,"--"); return; }
   int h=(m/60)%12; if(!h)h=12;
-  snprintf(buf,len,"%d:%02d%s",h,m%60,m<720?"am":"pm");
+  const char *ap = (m < 720) ? (short_ampm ? "a" : "am") : (short_ampm ? "p" : "pm");
+  snprintf(buf,len,"%d:%02d%s",h,m%60,ap);
+}
+
+// Minutes until the next sunset (by day) or sunrise (by night); false when sun times are unknown.
+static bool prv_light_left(int *rem, bool *is_day) {
+  if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
+  time_t now_ts = time(NULL); struct tm *tn = localtime(&now_ts);
+  int now_min = tn->tm_hour * 60 + tn->tm_min;
+  *is_day = false;
+  if (now_min < s_sunrise_min)     { *rem = s_sunrise_min - now_min; }
+  else if (now_min < s_sunset_min) { *rem = s_sunset_min - now_min; *is_day = true; }
+  else if (s_sunrise_tom_min >= 0) { *rem = (24*60 - now_min) + s_sunrise_tom_min; }
+  else                             { *rem = (24*60 - now_min) + s_sunrise_min; }
+  return *rem >= 0;
 }
 
 static const char *s_day_names[]        = {"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"};
@@ -1091,333 +1214,298 @@ static const char *s_month_names[]      = {"Jan","Feb","Mar","Apr","May","Jun","
 static const char *s_month_names_long[] = {"January","February","March","April","May","June",
                                            "July","August","September","October","November","December"};
 
-// ============================================================
-// SLOT TEXT GENERATION
-// Returns true if text was written; false = hide this slot.
+// Writes the forms of one option, longest first. Returns false to hide the line.
 // Philosophy: hide > mislead. Never show zeros or stale defaults.
-// ============================================================
-static bool prv_slot_text(char *buf, int len, SlotType slot, struct tm *t, bool wide) {
+// The option list, names and forms are shared with Radium 2 (see docs/info-line-overflow-plan.md).
+// Combos end with their first value alone, so a combo in a narrow box still shows something useful.
+static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
+  int tu = s_cfg_temp_f ? s_weather_temp_f : s_weather_temp_c;   // temperature in the chosen unit
+  char u = s_cfg_temp_f ? 'F' : 'C';
+  bool have_temp = s_weather_temp_f > -900;
   switch (slot) {
     case SLOT_EMPTY: return false;
 
+    // ---- Time & date ----
     case SLOT_DAY:
-      // Full day name ("Wednesday") only on the full-width rect lines; the narrower stacked and
-      // round columns use the short form ("Wed") so the line never has to be clipped.
-      snprintf(buf,len,"%s", t ? (wide ? s_day_names[t->tm_wday] : s_day_short[t->tm_wday]) : "");
-      return t != NULL;
+      if (!t) return false;
+      FORM(fb, "%s", s_day_names[t->tm_wday]);
+      FORM(fb, "%s", s_day_short[t->tm_wday]);
+      break;
 
     case SLOT_DATE:
-      if (t) {
-        const char *mon = wide ? s_month_names_long[t->tm_mon] : s_month_names[t->tm_mon];
-        snprintf(buf,len,"%s %d", mon, t->tm_mday);
-        return true;
-      }
-      return false;
+      if (!t) return false;
+      FORM(fb, "%s %d", s_month_names_long[t->tm_mon], t->tm_mday);
+      FORM(fb, "%s %d", s_month_names[t->tm_mon], t->tm_mday);
+      break;
 
     case SLOT_DAY_DATE:
-      if (t) {
-        if (wide) snprintf(buf,len,"%s, %s %d",
-                           s_day_names[t->tm_wday], s_month_names_long[t->tm_mon], t->tm_mday);
-        else      snprintf(buf,len,"%s, %s %d",
-                           s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
-        return true;
-      }
-      return false;
+      if (!t) return false;
+      FORM(fb, "%s, %s %d", s_day_names[t->tm_wday], s_month_names_long[t->tm_mon], t->tm_mday);
+      FORM(fb, "%s, %s %d", s_day_names[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
+      FORM(fb, "%s, %s %d", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
+      FORM(fb, "%s %d",     s_day_short[t->tm_wday], t->tm_mday);
+      break;
 
+    // ---- Weather & air ----
     case SLOT_TEMP:
-      if (s_weather_temp_f > -900) {
-        if (s_cfg_temp_f) snprintf(buf,len,"%d F",s_weather_temp_f);
-        else snprintf(buf,len,"%d C",s_weather_temp_c);
-        return true;
-      }
-      return false;
+      if (!have_temp) return false;
+      FORM(fb, "%d %c", tu, u);
+      break;
 
     case SLOT_WEATHER: {
-      if (s_weather_temp_f <= -900) return false;
+      if (!have_temp) return false;
       const char *desc = (s_weather_code==0)?"clear":(s_weather_code<=3)?"partly cloudy":
         (s_weather_code<=48)?"foggy":(s_weather_code<=69)?"rainy":
-        (s_weather_code<=79)?"snowy":(s_weather_code<=99)?"stormy":"--";
-      int t2 = s_cfg_temp_f ? s_weather_temp_f : s_weather_temp_c;
-      char u = s_cfg_temp_f ? 'F' : 'C';
-      if (wide) snprintf(buf,len,"%d %c, %s",t2,u,desc);
-      else      snprintf(buf,len,"%d %c",t2,u);
-      return true; }
-
-    case SLOT_STEPS:
-#if defined(PBL_HEALTH)
-      { char sb[16]; prv_fmt_steps(sb,sizeof(sb),s_steps);
-        if (wide) {
-          if (s_distance_m>0){char db[16];prv_fmt_dist(db,sizeof(db));snprintf(buf,len,"%s steps"DOT"%s",sb,db);}
-          else snprintf(buf,len,"%s steps",sb);
-        } else { snprintf(buf,len,"%s",sb); }
-      }
-      return true;
-#else
-      return false;
-#endif
-
-    case SLOT_DISTANCE:
-#if defined(PBL_HEALTH)
-      { char db[16]; prv_fmt_dist(db,sizeof(db)); snprintf(buf,len,"%s",db); }
-      return true;
-#else
-      return false;
-#endif
-
-    case SLOT_EXP_STEPS:
-#if defined(PBL_HEALTH)
-      // Typical steps at current time of day (same-day-of-week SDK average)
-      if (s_steps_expected>0) { char eb[16]; prv_fmt_steps(eb,sizeof(eb),s_steps_expected); snprintf(buf,len,"typ %s",eb); return true; }
-      return false;
-#else
-      return false;
-#endif
-
-    case SLOT_PACE:
-#if defined(PBL_HEALTH)
-      if (s_steps_expected>0) {
-        if (wide) { char eb[16]; prv_fmt_steps(eb,sizeof(eb),s_steps_expected);
-          snprintf(buf,len,"typ %s"DOT"%d%%",eb,(s_steps*100)/s_steps_expected); }
-        else snprintf(buf,len,"%d%%",(s_steps*100)/s_steps_expected);
-        return true;
-      }
-      return false;
-#else
-      return false;
-#endif
-
-    case SLOT_CALORIES:
-#if defined(PBL_HEALTH)
-      { if (wide) {
-          if (s_heart_rate > 0) snprintf(buf,len,"%d cal"DOT"%d bpm",s_calories,s_heart_rate);
-          else snprintf(buf,len,"%d cal",s_calories);
-        } else snprintf(buf,len,"%d",s_calories); }
-      return true;
-#else
-      return false;
-#endif
-
-    case SLOT_HEART:
-#if defined(PBL_HEALTH)
-      if (s_heart_rate_valid || s_heart_rate > 0) {
-        if (wide) snprintf(buf,len,"%d bpm", s_heart_rate);
-        else snprintf(buf,len,"%d", s_heart_rate);
-      } else {
-        snprintf(buf,len, wide ? "-- bpm" : "--");
-      }
-      return true;
-#else
-      return false;
-#endif
-
-    case SLOT_SUNRISE:
-      if (s_sunrise_min < 0) return false;
-      { char rb[12]; prv_fmt_time_min(rb,sizeof(rb),s_sunrise_min); snprintf(buf,len,"%s",rb); }
-      return true;
-
-    case SLOT_SUNSET:
-      if (s_sunset_min < 0) return false;
-      { char sb2[12]; prv_fmt_time_min(sb2,sizeof(sb2),s_sunset_min); snprintf(buf,len,"%s",sb2); }
-      return true;
-
-    case SLOT_DAYLIGHT:
-      if (s_sunrise_min<0 || s_sunset_min<0) return false;
-      { int mins=s_sunset_min-s_sunrise_min; if(mins<0)mins=0;
-        snprintf(buf,len,"%dh%02dm",mins/60,mins%60); }
-      return true;
-
-    case SLOT_BATTERY:
-      if (s_charging) snprintf(buf,len,"%d%% +",s_battery_pct);
-      else            snprintf(buf,len,"%d%%",s_battery_pct);
-      return true;
-
-    case SLOT_BLUETOOTH:
-      if (s_bt_connected) return false;
-      snprintf(buf,len,"no bt");
-      return true;
-
-    case SLOT_SUN_TIMES: {
-      if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
-      char rb[12], sb2[12];
-      prv_fmt_time_min(rb, sizeof(rb), s_sunrise_min);
-      prv_fmt_time_min(sb2, sizeof(sb2), s_sunset_min);
-      if (wide) snprintf(buf,len,"%s"DOT"%s",rb,sb2);
-      else      snprintf(buf,len,"%s",rb);
-      return true; }
-
-    case SLOT_STEPS_EXP:
-#if defined(PBL_HEALTH)
-      if (!wide) return false;
-      if (s_steps_expected<=0) return false;
-      { char sb[16], eb[16];
-        prv_fmt_steps(sb,sizeof(sb),s_steps);
-        prv_fmt_steps(eb,sizeof(eb),s_steps_expected);
-        snprintf(buf,len,"%s steps"DOT"typ %s",sb,eb); }
-      return true;
-#else
-      return false;
-#endif
-
-    case SLOT_EXP_PACE:
-#if defined(PBL_HEALTH)
-      if (!wide) return false;
-      if (s_steps_expected<=0) return false;
-      { char eb[16]; prv_fmt_steps(eb,sizeof(eb),s_steps_expected);
-        snprintf(buf,len,"typ %s"DOT"%d%%",eb,(s_steps*100)/s_steps_expected); }
-      return true;
-#else
-      return false;
-#endif
-
-    case SLOT_BAT_BT:
-      if (!wide) return false;
-      if (!s_bt_connected) {
-        if (s_charging) snprintf(buf,len,"%d%% +"DOT"no bt",s_battery_pct);
-        else            snprintf(buf,len,"%d%%"DOT"no bt",s_battery_pct);
-      } else {
-        if (s_charging) snprintf(buf,len,"%d%% +",s_battery_pct);
-        else            snprintf(buf,len,"%d%%",s_battery_pct);
-      }
-      return true;
+        (s_weather_code<=79)?"snowy":(s_weather_code<=99)?"stormy":NULL;
+      if (desc) FORM(fb, "%d %c, %s", tu, u, desc);
+      FORM(fb, "%d %c", tu, u);
+      break; }
 
     case SLOT_UV:
       if (s_uv_index < 0) return false;
-      { if (wide) snprintf(buf,len,"UV index %d",s_uv_index);
-        else      snprintf(buf,len,"UV %d",s_uv_index); }
-      return true;
-
-    case SLOT_LIGHT_REM: {
-      if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
-      time_t now_ts = time(NULL); struct tm *tn = localtime(&now_ts);
-      int now_min = tn->tm_hour * 60 + tn->tm_min;
-      int rem = -1; bool is_day = false;
-      if (now_min < s_sunrise_min)     { rem = s_sunrise_min - now_min; }
-      else if (now_min < s_sunset_min) { rem = s_sunset_min - now_min; is_day = true; }
-      else if (s_sunrise_tom_min >= 0) { rem = (24*60 - now_min) + s_sunrise_tom_min; }
-      else                             { rem = (24*60 - now_min) + s_sunrise_min; }
-      if (rem < 0) return false;
-      int rh = rem / 60, rm = rem % 60;
-      if (wide) {
-        if (is_day) snprintf(buf,len,"%dh %02dm daylight left",rh,rm);
-        else        snprintf(buf,len,"%dh %02dm til sunrise",rh,rm);
-      } else {
-        // Stacked budget ~75px with icon; label text overflows, icon carries day/night signal
-        snprintf(buf,len,"%dh%02dm",rh,rm);
-      }
-      return true; }
-
-    case SLOT_UV_LIGHT: {
-      if (!wide) return false;
-      if (s_uv_index < 0) return false;
-      if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
-      time_t now_ts = time(NULL); struct tm *tn = localtime(&now_ts);
-      int now_min = tn->tm_hour * 60 + tn->tm_min;
-      int rem = -1; bool is_day = false;
-      if (now_min < s_sunrise_min)     { rem = s_sunrise_min - now_min; }
-      else if (now_min < s_sunset_min) { rem = s_sunset_min - now_min; is_day = true; }
-      else if (s_sunrise_tom_min >= 0) { rem = (24*60 - now_min) + s_sunrise_tom_min; }
-      else                             { rem = (24*60 - now_min) + s_sunrise_min; }
-      if (rem < 0) return false;
-      int rh = rem / 60, rm2 = rem % 60;
-      if (is_day) snprintf(buf,len,"UV %d"DOT"%dh %02dm light",s_uv_index,rh,rm2);
-      else        snprintf(buf,len,"UV %d"DOT"%dh %02dm dark",s_uv_index,rh,rm2);
-      return true; }
-
-    case SLOT_WEATHER_UV: {
-      if (!wide) return false;
-      if (s_weather_temp_f <= -900) return false;
-      if (s_uv_index < 0) return false;
-      int t2 = s_cfg_temp_f ? s_weather_temp_f : s_weather_temp_c;
-      char u = s_cfg_temp_f ? 'F' : 'C';
-      snprintf(buf,len,"%d %c"DOT"UV %d",t2,u,s_uv_index);
-      return true; }
-
-    case SLOT_TYPICAL_DAY:
-#if defined(PBL_HEALTH)
-      // Typical full-day step total -- same day-of-week average (HealthServiceTimeScopeWeekly)
-      if (s_steps_typical_day <= 0) return false;
-      { char gb[16]; prv_fmt_steps(gb, sizeof(gb), s_steps_typical_day);
-        if (wide) snprintf(buf,len,"typical %s steps",gb);
-        else      snprintf(buf,len,"typ %s",gb); }
-      return true;
-#else
-      return false;
-#endif
-
-    case SLOT_CALORIES_TOT:
-#if defined(PBL_HEALTH)
-      // Active + resting (BMR) calories. Resting is typically 4-5x active.
-      // Wide: show both; stacked: show total
-      { int total = s_calories + s_calories_resting;
-        if (total <= 0) return false;
-        if (wide) {
-          if (s_calories_resting > 0)
-            snprintf(buf,len,"%d active"DOT"%d resting",s_calories,s_calories_resting);
-          else
-            snprintf(buf,len,"%d cal",total);
-        } else {
-          snprintf(buf,len,"%d",total);
-        }
-      }
-      return true;
-#else
-      return false;
-#endif
-
-    case SLOT_SLEEP:
-#if defined(PBL_HEALTH)
-      // Sleep last night (sum from 6pm yesterday to now, HealthMetricSleepSeconds)
-      if (s_sleep_seconds <= 0) return false;
-      { int sh = s_sleep_seconds / 3600, sm = (s_sleep_seconds % 3600) / 60;
-        if (wide) snprintf(buf,len,"%dh %02dm sleep",sh,sm);
-        else      snprintf(buf,len,"%dh%02dm",sh,sm); }
-      return true;
-#else
-      return false;
-#endif
+      FORM(fb, "UV index %d", s_uv_index);
+      FORM(fb, "UV %d", s_uv_index);
+      break;
 
     case SLOT_AQI:
-      // Air Quality Index (US EPA scale: 0-50 Good, 51-100 Moderate, 101-150 USG, 151+ Unhealthy)
+      // US EPA scale: 0-50 good, 51-100 moderate, 101-150 unhealthy for sensitive groups, 151+ unhealthy
       if (s_aqi < 0) return false;
-      { if (wide) snprintf(buf,len,"AQI %d",s_aqi);
-        else      snprintf(buf,len,"AQI %d",s_aqi); }
-      return true;
+      FORM(fb, "AQI %d", s_aqi);
+      break;
 
-    case SLOT_TEMP_UV_AQI:
-      // Wide-only: temperature + UV index + AQI -- gracefully degrades if any is missing
-      if (!wide) return false;
-      if (s_weather_temp_f <= -900) return false;
-      { int t2 = s_cfg_temp_f ? s_weather_temp_f : s_weather_temp_c;
-        char u = s_cfg_temp_f ? 'F' : 'C';
-        if (s_uv_index >= 0 && s_aqi >= 0)
-          snprintf(buf,len,"%d %c"DOT"UV %d"DOT"AQI %d",t2,u,s_uv_index,s_aqi);
-        else if (s_uv_index >= 0)
-          snprintf(buf,len,"%d %c"DOT"UV %d",t2,u,s_uv_index);
-        else if (s_aqi >= 0)
-          snprintf(buf,len,"%d %c"DOT"AQI %d",t2,u,s_aqi);
-        else
-          snprintf(buf,len,"%d %c",t2,u);
+    // ---- Sun & light ----
+    case SLOT_SUNRISE:
+    case SLOT_SUNSET: {
+      int m = (slot == SLOT_SUNRISE) ? s_sunrise_min : s_sunset_min;
+      if (m < 0) return false;
+      char a[12], b[12];
+      prv_fmt_time_min(a, sizeof(a), m, false);
+      prv_fmt_time_min(b, sizeof(b), m, true);
+      FORM(fb, "%s", a); FORM(fb, "%s", b);
+      break; }
+
+    case SLOT_DAYLIGHT: {   // day length
+      if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
+      int mins = s_sunset_min - s_sunrise_min; if (mins < 0) mins = 0;
+      FORM(fb, "%dh %02dm daylight", mins / 60, mins % 60);   // says which of the two sun durations
+      FORM(fb, "%dh %02dm", mins / 60, mins % 60);
+      FORM(fb, "%dh%02dm",  mins / 60, mins % 60);
+      break; }
+
+    case SLOT_LIGHT_REM: {  // time to sunset by day, to sunrise by night (the icon shows which)
+      int rem; bool is_day;
+      if (!prv_light_left(&rem, &is_day)) return false;
+      FORM(fb, is_day ? "%dh %02dm daylight left" : "%dh %02dm til sunrise", rem / 60, rem % 60);
+      FORM(fb, "%dh %02dm left", rem / 60, rem % 60);
+      FORM(fb, "%dh %02dm",      rem / 60, rem % 60);
+      FORM(fb, "%dh%02dm",       rem / 60, rem % 60);
+      break; }
+
+    // ---- Device ----
+    case SLOT_BATTERY:
+      FORM(fb, s_charging ? "%d%% +" : "%d%%", s_battery_pct);
+      break;
+
+    case SLOT_BLUETOOTH:
+      if (s_bt_connected) return false;   // only worth a line when the phone is lost
+      FORM(fb, "no bt");
+      break;
+
+    case SLOT_BAT_BT:
+      if (!s_bt_connected) FORM(fb, s_charging ? "%d%% +" DOT "no bt" : "%d%%" DOT "no bt", s_battery_pct);
+      FORM(fb, s_charging ? "%d%% +" : "%d%%", s_battery_pct);
+      break;
+
+    // ---- Combos without health data ----
+    case SLOT_SUN_TIMES: {
+      if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
+      char r1[12], s1[12], r2[12], s2[12];
+      prv_fmt_time_min(r1, sizeof(r1), s_sunrise_min, false);
+      prv_fmt_time_min(s1, sizeof(s1), s_sunset_min,  false);
+      prv_fmt_time_min(r2, sizeof(r2), s_sunrise_min, true);
+      prv_fmt_time_min(s2, sizeof(s2), s_sunset_min,  true);
+      FORM(fb, "%s" DOT "%s", r1, s1);
+      FORM(fb, "%s" DOT "%s", r2, s2);
+      FORM(fb, "%s", r2);
+      break; }
+
+    case SLOT_UV_LIGHT: {
+      if (s_uv_index < 0) return false;
+      int rem; bool is_day;
+      if (prv_light_left(&rem, &is_day)) {
+        FORM(fb, "UV %d" DOT "%dh %02dm %s", s_uv_index, rem / 60, rem % 60, is_day ? "light" : "dark");
+        FORM(fb, "UV %d" DOT "%dh%02dm",     s_uv_index, rem / 60, rem % 60);
       }
-      return true;
+      FORM(fb, "UV %d", s_uv_index);
+      break; }
 
-    case SLOT_DEBUG:
-      if (wide) snprintf(buf, len, "[ Tallboy Debug Text ]");
-      else       snprintf(buf, len, "[ Debug ]");
-      return true;
+    case SLOT_WEATHER_UV:   // temp · UV
+      if (!have_temp) return false;
+      if (s_uv_index >= 0) FORM(fb, "%d %c" DOT "UV %d", tu, u, s_uv_index);
+      FORM(fb, "%d %c", tu, u);
+      break;
 
-    default: return false;
+    case SLOT_TEMP_UV_AQI:  // degrades gracefully when UV or AQI is missing
+      if (!have_temp) return false;
+      if (s_uv_index >= 0 && s_aqi >= 0) {
+        FORM(fb, "%d %c" DOT "UV %d" DOT "AQI %d", tu, u, s_uv_index, s_aqi);
+        FORM(fb, "%d" DOT "UV %d" DOT "AQI %d",    tu,    s_uv_index, s_aqi);
+      }
+      if (s_uv_index >= 0) FORM(fb, "%d %c" DOT "UV %d",  tu, u, s_uv_index);
+      else if (s_aqi >= 0) FORM(fb, "%d %c" DOT "AQI %d", tu, u, s_aqi);
+      FORM(fb, "%d %c", tu, u);
+      break;
+
+#if defined(PBL_HEALTH)
+    // ---- Activity ----
+    case SLOT_STEPS: {
+      char sb[16]; prv_fmt_steps(sb, sizeof(sb), s_steps);
+      FORM(fb, "%s steps", sb);
+      FORM(fb, "%s", sb);
+      break; }
+
+    case SLOT_DISTANCE: {
+      char db[16]; prv_fmt_dist(db, sizeof(db));
+      FORM(fb, "%s", db);
+      break; }
+
+    case SLOT_EXP_STEPS: {  // typical by now: same-weekday average up to this time of day
+      if (s_steps_expected <= 0) return false;
+      char eb[16], ek[12];
+      prv_fmt_steps(eb, sizeof(eb), s_steps_expected); prv_fmt_k(ek, sizeof(ek), s_steps_expected);
+      FORM(fb, "typical %s", eb);
+      FORM(fb, "typ %s", eb);
+      FORM(fb, "typ %s", ek);
+      break; }
+
+    case SLOT_TYPICAL_DAY: {  // typical day: same-weekday average full-day total
+      if (s_steps_typical_day <= 0) return false;
+      char gb[16], gk[12];
+      prv_fmt_steps(gb, sizeof(gb), s_steps_typical_day); prv_fmt_k(gk, sizeof(gk), s_steps_typical_day);
+      FORM(fb, "typical %s steps", gb);
+      FORM(fb, "day %s", gb);
+      FORM(fb, "day %s", gk);
+      break; }
+
+    case SLOT_PACE:         // steps so far as a % of typical by now
+      if (s_steps_expected <= 0) return false;
+      FORM(fb, "%d%%", (s_steps * 100) / s_steps_expected);
+      break;
+
+    case SLOT_CALORIES:     // active calories
+      FORM(fb, "%d cal", s_calories);
+      FORM(fb, "%d", s_calories);
+      break;
+
+    case SLOT_CALORIES_TOT: { // active + resting (resting is usually 4-5x active)
+      int total = s_calories + s_calories_resting;
+      if (total <= 0) return false;
+      FORM(fb, "%d cal", total);
+      FORM(fb, "%d", total);
+      break; }
+
+    // ---- Body ----
+    case SLOT_HEART:
+      if (s_heart_rate_valid || s_heart_rate > 0) {
+        FORM(fb, "%d bpm", s_heart_rate); FORM(fb, "%d", s_heart_rate);
+      } else {
+        FORM(fb, "-- bpm"); FORM(fb, "--");
+      }
+      break;
+
+    case SLOT_SLEEP: {      // sleep since 6pm yesterday
+      if (s_sleep_seconds <= 0) return false;
+      int sh = s_sleep_seconds / 3600, sm = (s_sleep_seconds % 3600) / 60;
+      FORM(fb, "%dh %02dm sleep", sh, sm);
+      FORM(fb, "%dh %02dm", sh, sm);
+      FORM(fb, "%dh%02dm",  sh, sm);
+      break; }
+
+    // ---- Activity combos ----
+    case SLOT_STEPS_DIST: {
+      char sb[16], db[16]; prv_fmt_steps(sb, sizeof(sb), s_steps); prv_fmt_dist(db, sizeof(db));
+      if (s_distance_m > 0) {
+        FORM(fb, "%s steps" DOT "%s", sb, db);
+        FORM(fb, "%s" DOT "%s", sb, db);
+      }
+      FORM(fb, "%s steps", sb);
+      FORM(fb, "%s", sb);
+      break; }
+
+    case SLOT_STEPS_EXP: {  // steps · typical by now
+      char sb[16]; prv_fmt_steps(sb, sizeof(sb), s_steps);
+      if (s_steps_expected > 0) {
+        char eb[16], ek[12];
+        prv_fmt_steps(eb, sizeof(eb), s_steps_expected); prv_fmt_k(ek, sizeof(ek), s_steps_expected);
+        FORM(fb, "%s steps" DOT "typ %s", sb, eb);
+        FORM(fb, "%s" DOT "typ %s", sb, eb);
+        FORM(fb, "%s" DOT "typ %s", sb, ek);
+      }
+      FORM(fb, "%s", sb);
+      break; }
+
+    case SLOT_EXP_PACE: {   // typical by now · pace %
+      if (s_steps_expected <= 0) return false;
+      char eb[16], ek[12];
+      prv_fmt_steps(eb, sizeof(eb), s_steps_expected); prv_fmt_k(ek, sizeof(ek), s_steps_expected);
+      int pct = (s_steps * 100) / s_steps_expected;
+      FORM(fb, "typ %s" DOT "%d%%", eb, pct);
+      FORM(fb, "typ %s" DOT "%d%%", ek, pct);
+      FORM(fb, "%d%%", pct);
+      break; }
+
+    case SLOT_CAL_HEART:    // active calories · heart rate
+      if (s_heart_rate > 0) {
+        FORM(fb, "%d cal" DOT "%d bpm", s_calories, s_heart_rate);
+        FORM(fb, "%d" DOT "%d bpm",     s_calories, s_heart_rate);
+      }
+      FORM(fb, "%d cal", s_calories);
+      break;
+
+    case SLOT_CAL_SPLIT: {  // active · resting calories
+      int total = s_calories + s_calories_resting;
+      if (total <= 0) return false;
+      if (s_calories_resting > 0) {
+        FORM(fb, "%d active" DOT "%d resting", s_calories, s_calories_resting);
+        FORM(fb, "%d + %d cal", s_calories, s_calories_resting);
+      }
+      FORM(fb, "%d cal", total);
+      break; }
+#endif
+
+    case SLOT_DEBUG:        // developer layout check; not offered in the release pickers
+      FORM(fb, "[ Tallboy Debug Text ]");
+      FORM(fb, "[ Debug ]");
+      break;
+
+    default: return false;   // includes the health options on platforms without health
   }
+  return fb->n > 0;
+}
+
+// Moon: a filled disc with an offset disc in the background color cut out of it, leaving a
+// crescent. Used for sleep and for "light left" between sunset and sunrise.
+static void icon_moon(GContext *ctx, int ox, int oy, GColor col, bool large) {
+  int sz = large ? 16 : 12;
+  int r  = sz / 2 - 1;
+  GPoint c = GPoint(ox + sz / 2, oy + sz / 2);
+  graphics_context_set_fill_color(ctx, col);
+  graphics_fill_circle(ctx, c, r);
+  graphics_context_set_fill_color(ctx, s_bg);
+  graphics_fill_circle(ctx, GPoint(c.x + r / 2 + 1, c.y - r / 2), r - 1);
 }
 
 static IconFn prv_slot_icon(SlotType slot, bool *is_battery, bool *is_weather, bool *is_debug_sq, int *extra) {
   *is_battery=false; *is_weather=false; *is_debug_sq=false; *extra=0;
   switch(slot) {
     case SLOT_STEPS: case SLOT_DISTANCE: case SLOT_EXP_STEPS: case SLOT_PACE:
-    case SLOT_STEPS_EXP: case SLOT_EXP_PACE: case SLOT_TYPICAL_DAY: return icon_steps;
-    case SLOT_CALORIES: case SLOT_CALORIES_TOT: return icon_calories;
-    case SLOT_HEART: return icon_heart;
-    case SLOT_SUNRISE: case SLOT_SUNSET: case SLOT_DAYLIGHT: case SLOT_SUN_TIMES:
-    case SLOT_LIGHT_REM: case SLOT_SLEEP: return icon_sun;
+    case SLOT_STEPS_EXP: case SLOT_EXP_PACE: case SLOT_TYPICAL_DAY: case SLOT_STEPS_DIST:
+      return icon_steps;
+    case SLOT_CALORIES: case SLOT_CALORIES_TOT: case SLOT_CAL_SPLIT: return icon_calories;
+    case SLOT_HEART: case SLOT_CAL_HEART: return icon_heart;
+    case SLOT_SUNRISE: case SLOT_SUNSET: case SLOT_DAYLIGHT: case SLOT_SUN_TIMES: return icon_sun;
+    case SLOT_LIGHT_REM: { int rem; bool day = true; prv_light_left(&rem, &day); return day ? icon_sun : icon_moon; }
+    case SLOT_SLEEP: return icon_moon;
     case SLOT_BATTERY: case SLOT_BAT_BT: *is_battery=true; *extra=s_battery_pct; return NULL;
     case SLOT_BLUETOOTH: return icon_bt;
     case SLOT_TEMP: case SLOT_WEATHER:
@@ -1429,15 +1517,16 @@ static IconFn prv_slot_icon(SlotType slot, bool *is_battery, bool *is_weather, b
   }
 }
 
-static int build_lines(InfoLine *lines, int max, int *slots, int n_slots, struct tm *t, bool wide) {
+// Fills up to max lines from the configured slots, skipping empty and hidden ones.
+static int build_lines(InfoLine *lines, int max, int *slots, int n_slots, struct tm *t) {
   int count = 0;
   for (int i = 0; i < n_slots && count < max; i++) {
     SlotType slot = (SlotType)slots[i];
     if (slot == SLOT_EMPTY) continue;
     InfoLine *line = &lines[count];
-    char buf[INFO_LINE_BUF];
-    if (!prv_slot_text(buf, sizeof(buf), slot, t, wide)) continue;
-    snprintf(line->text, INFO_LINE_BUF, "%s", buf);
+    FormBuf fb = { line->text, sizeof(line->text), 0, 0 };
+    if (!prv_slot_forms(&fb, slot, t)) continue;
+    line->n_forms = (uint8_t)fb.n;
     bool ib, iw, id; int ie;
     line->icon_fn    = prv_slot_icon(slot, &ib, &iw, &id, &ie);
     line->is_battery = ib; line->is_weather = iw; line->is_debug_sq = id; line->icon_extra = ie;
@@ -1730,7 +1819,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
 #if defined(PBL_ROUND)
   {
   (void)ub_top; (void)ub_bot; (void)ub_h;
-  int cn = build_lines(s_col_lines, ROUND_STACK_LINES, s_cfg_stack, STACK_SLOTS, tm_now, false);
+  int cn = build_lines(s_col_lines, ROUND_STACK_LINES, s_cfg_stack, STACK_SLOTS, tm_now);
   if (cn <= 0) return;
   // Lines span the outer columns' full-view extent; each is clamped to the bezel chord (1 UNIT margin).
   int top = SCREEN_H / 2 - ROUND_STACK_INFO_H / 2;
@@ -1754,7 +1843,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
   return;
   }
 #endif
-  int cn = build_lines(s_col_lines, INFO_LINES_MAX, s_cfg_stack, STACK_SLOTS, tm_now, false);
+  int cn = build_lines(s_col_lines, INFO_LINES_MAX, s_cfg_stack, STACK_SLOTS, tm_now);
   if (cn <= 0) return;
   int draw_top = ub_top + STACK_INFO_TOP_MARGIN;
   int draw_bot = ub_bot - BOTTOM_MARGIN(ub_h);
@@ -1814,6 +1903,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
   s_fg_hr = s_fg; s_fg_mn = s_fg; s_fg_colon = s_fg;
   s_shadow_col = s_cfg_invert ? GColorWhite : GColorBlack;
 #endif
+  s_bg = bg;   // icons that cut a shape out of a filled one (the moon) paint with the background
 
   // Black base fills the whole layer; rounded rect clips the colored background.
   // Radius UNIT*2 (16px on emery) matches the digit cap stroke weight.
@@ -1908,8 +1998,8 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 #if defined(PBL_ROUND)
     // Round: short-format lines only (wide=false), capped at ROUND_WIDE_LINES per side, inset so each
     // line fits the bezel chord. Digits fill the zone between the blocks (columns cap themselves).
-    int an = build_lines(s_above_lines, ROUND_WIDE_LINES, above_s, 3, tm_now, false);
-    int bn = build_lines(s_below_lines, ROUND_WIDE_LINES, below_s, 3, tm_now, false);
+    int an = build_lines(s_above_lines, ROUND_WIDE_LINES, above_s, 3, tm_now);
+    int bn = build_lines(s_below_lines, ROUND_WIDE_LINES, below_s, 3, tm_now);
     int above_start = ub_top + ROUND_INFO_INSET;
     int above_end   = above_start + prv_info_block_h(an, INFO_LINE_STEP_WIDE);
     int below_end   = ub_bot - ROUND_INFO_INSET;
@@ -1942,8 +2032,8 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, s_shadow_col, s_shadow_col, s_shadow_col);
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
-    int an = build_lines(s_above_lines, 3, above_s, 3, tm_now, true);
-    int bn = build_lines(s_below_lines, 3, below_s, 3, tm_now, true);
+    int an = build_lines(s_above_lines, 3, above_s, 3, tm_now);
+    int bn = build_lines(s_below_lines, 3, below_s, 3, tm_now);
 
     // Compute digit height from actual rendered counts, not configured counts.
     // Slots that hide (no data available) collapse to nothing -- digits expand to fill.
@@ -2425,11 +2515,11 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   if(t) s_cfg_col_colon = (uint8_t)(t->value->int32 & 0x3f);
   for (int i = 0; i < WIDE_SLOTS; i++) {
     t = dict_find(iter, MESSAGE_KEY_CfgWide1 + i);
-    if(t) s_cfg_wide[i] = (int)t->value->int32;
+    if(t) s_cfg_wide[i] = prv_valid_slot((int)t->value->int32);
   }
   for (int i = 0; i < STACK_SLOTS; i++) {
     t = dict_find(iter, MESSAGE_KEY_CfgStack1 + i);
-    if(t) s_cfg_stack[i] = (int)t->value->int32;
+    if(t) s_cfg_stack[i] = prv_valid_slot((int)t->value->int32);
   }
   prv_save_config(); prv_update_targets(); layer_mark_dirty(s_canvas_layer);
 }

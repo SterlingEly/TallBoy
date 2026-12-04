@@ -1,5 +1,5 @@
 // ============================================================
-// TallBoy -- src/pkjs/index.js  v3.63
+// TallBoy -- src/pkjs/index.js  v3.71
 // PebbleKit JS: weather, solar, AQI, config page
 //
 // The phone side of the face. The watch (src/main.c) never touches the
@@ -14,61 +14,64 @@
 //  3. Settings storage: saved in localStorage under STORAGE_KEY and sent to
 //     the watch as the Cfg* message keys on 'webviewclosed'.
 // Do not rename STORAGE_KEY or any message key: that drops users' saved
-// settings. The header version tracks the last JS change (v3.63), not the
-// watch version.
+// settings. The header version tracks the last JS change (v3.71), not the
+// watch version. v3.71: grouped info-line picker and the wide-slot migration in loadSettings().
 // ============================================================
 
 var STORAGE_KEY = 'tallboy_settings_v362';
 
-var SLOT_NAMES_STACK = [
-  { v:  0, n: 'Empty' },
-  { v:  1, n: 'Day' },
-  { v:  2, n: 'Date' },
-  { v:  3, n: 'Day & Date' },
-  { v:  5, n: 'Weather' },
-  { v:  6, n: 'Steps' },
-  { v:  7, n: 'Distance' },
-  { v:  8, n: 'Typical Steps' },
-  { v:  9, n: 'Step Pace %' },
-  { v: 10, n: 'Active Calories' },
-  { v: 11, n: 'Heart Rate' },
-  { v: 12, n: 'Sunrise' },
-  { v: 13, n: 'Sunset' },
-  { v: 14, n: 'Daylight' },
-  { v: 15, n: 'Battery' },
-  { v: 16, n: 'Bluetooth' },
-  { v: 21, n: '[ Debug ]' },
-  { v: 22, n: 'UV Index' },
-  { v: 23, n: 'Light Remaining' },
-  { v: 26, n: 'Daily Step Goal' },
-  { v: 27, n: 'Total Calories' },
-  { v: 28, n: 'Sleep' },
-  { v: 29, n: 'Air Quality (AQI)' }
+// ------------------------------------------------------------
+// Info line options (v3.71). One list for both pickers, in the order and groups agreed with
+// Sterling (2026-11-07): Time & date, Activity, Body, Weather & air, Sun & light, Combos, Device.
+// Names and forms are shared with Radium 2. v is the watch's SlotType ID (src/main.c); IDs are
+// never reused. The watch draws the longest form of each option that fits its line, so the same
+// option works in the wide and stacked layouts; combos are only offered on wide lines.
+//   health: needs Pebble Health (not on aplite)   hr: needs a heart-rate sensor
+//   combo:  two or three values on one line (wide lines only)
+// ------------------------------------------------------------
+var INFO_GROUPS = ['Time & date', 'Activity', 'Body', 'Weather & air', 'Sun & light', 'Combos', 'Device'];
+var INFO_OPTIONS = [
+  { v:  1, g: 0, n: 'Day' },
+  { v:  2, g: 0, n: 'Date' },
+  { v:  3, g: 0, n: 'Day & date' },
+  { v:  6, g: 1, n: 'Steps', health: 1 },
+  { v:  7, g: 1, n: 'Distance', health: 1 },
+  { v:  9, g: 1, n: 'Pace %', health: 1 },
+  { v:  8, g: 1, n: 'Typical by now', health: 1 },
+  { v: 26, g: 1, n: 'Typical day', health: 1 },
+  { v: 10, g: 1, n: 'Active calories', health: 1 },
+  { v: 27, g: 1, n: 'Total calories', health: 1 },
+  { v: 11, g: 2, n: 'Heart rate', health: 1, hr: 1 },
+  { v: 28, g: 2, n: 'Sleep', health: 1 },
+  { v:  4, g: 3, n: 'Temperature' },
+  { v:  5, g: 3, n: 'Weather' },
+  { v: 22, g: 3, n: 'UV index' },
+  { v: 29, g: 3, n: 'Air quality (AQI)' },
+  { v: 12, g: 4, n: 'Sunrise' },
+  { v: 13, g: 4, n: 'Sunset' },
+  { v: 14, g: 4, n: 'Day length' },
+  { v: 23, g: 4, n: 'Light left' },
+  { v: 31, g: 5, n: 'Steps \u00b7 distance', health: 1, combo: 1 },
+  { v: 18, g: 5, n: 'Steps \u00b7 typical', health: 1, combo: 1 },
+  { v: 19, g: 5, n: 'Typical \u00b7 pace', health: 1, combo: 1 },
+  { v: 32, g: 5, n: 'Calories \u00b7 heart', health: 1, hr: 1, combo: 1 },
+  { v: 33, g: 5, n: 'Active \u00b7 resting cal', health: 1, combo: 1 },
+  { v: 25, g: 5, n: 'Temp \u00b7 UV', combo: 1 },
+  { v: 30, g: 5, n: 'Temp \u00b7 UV \u00b7 AQI', combo: 1 },
+  { v: 17, g: 5, n: 'Sunrise \u00b7 sunset', combo: 1 },
+  { v: 24, g: 5, n: 'UV \u00b7 light left', combo: 1 },
+  { v: 15, g: 6, n: 'Battery' },
+  { v: 16, g: 6, n: 'Bluetooth' },
+  { v: 20, g: 6, n: 'Battery \u00b7 Bluetooth', combo: 1 }
 ];
+// Watches with Pebble Health and with a heart-rate sensor, by SDK platform name.
+// Only emery (Pebble Time 2) and diorite have a heart-rate sensor; gabbro and flint do not.
+// (diorite covers both the Pebble 2 HR and the Pebble 2 SE, so heart rate stays offered there.)
+var HEALTH_PLATFORMS = ['basalt', 'chalk', 'diorite', 'emery', 'flint', 'gabbro'];
+var HR_PLATFORMS     = ['diorite', 'emery'];
 
-var SLOT_NAMES_WIDE = [
-  { v:  0, n: 'Empty' },
-  { v:  3, n: 'Day & Date' },
-  { v:  5, n: 'Weather' },
-  { v:  6, n: 'Steps & Distance' },
-  { v: 18, n: 'Steps & Typical Steps' },
-  { v:  9, n: 'Steps & Pace %' },
-  { v: 19, n: 'Typical Steps & Pace %' },
-  { v: 10, n: 'Active Calories & Heart Rate' },
-  { v: 17, n: 'Sunrise & Sunset' },
-  { v: 14, n: 'Daylight' },
-  { v: 20, n: 'Battery & Bluetooth' },
-  { v: 21, n: '[ Debug ]' },
-  { v: 22, n: 'UV Index' },
-  { v: 23, n: 'Light Remaining' },
-  { v: 24, n: 'UV & Light Remaining' },
-  { v: 25, n: 'Temp & UV Index' },
-  { v: 26, n: 'Daily Step Goal' },
-  { v: 27, n: 'Active & Resting Calories' },
-  { v: 28, n: 'Sleep' },
-  { v: 29, n: 'Air Quality (AQI)' },
-  { v: 30, n: 'Temp + UV + AQI' }
-];
+// Wide lines drawn on round watches (src/main.c ROUND_WIDE_LINES: lines above and below).
+var ROUND_WIDE_LINES = { chalk: 1, gabbro: 2 };
 
 function pblColorToCss(idx) {
   var r = ((idx >> 4) & 3) * 85;
@@ -88,8 +91,9 @@ function pblLuminance(idx) {
 //   4 = PACE_LIGHT  (light palette, black fg)
 
 var DEFAULT_SETTINGS = {
+  v: 2,   // settings format: 2 = v3.71 slot IDs (see loadSettings)
   infoMode:   0, infoLayout: 1,
-  wide:    [3, 5, 0, 6, 17, 15],
+  wide:    [3, 5, 0, 31, 17, 15],
   stack:   [1, 3, 6, 9, 11, 5, 15, 16],
   tempUnit: 0, distUnit: 0, invert: 0,
   colorMode: 3,
@@ -101,7 +105,14 @@ function loadSettings() {
     var saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       var p = JSON.parse(saved), d = DEFAULT_SETTINGS;
+      // Before v3.71 four options drew more on wide lines than in the stacked column. Those wide
+      // forms are combos of their own now; move saved wide lines to the combo that draws the same.
+      if (p.v !== 2 && p.wide) {
+        var moved = { 6: 31, 10: 32, 27: 33, 9: 19 };
+        for (var w = 0; w < p.wide.length; w++) if (moved[p.wide[w]]) p.wide[w] = moved[p.wide[w]];
+      }
       return {
+        v:          2,
         infoMode:   p.infoMode   !== undefined ? p.infoMode   : d.infoMode,
         infoLayout: p.infoLayout !== undefined ? p.infoLayout : d.infoLayout,
         wide:       p.wide   || d.wide.slice(),
@@ -236,10 +247,23 @@ function fetchAqi() {
 // ============================================================
 // CONFIG PAGE
 // ============================================================
-function slotSelectFromList(id, currentVal, list) {
-  var out = '<select id="' + id + '">';
-  for (var i = 0; i < list.length; i++) {
-    out += '<option value="' + list[i].v + '"' + (list[i].v === currentVal ? ' selected' : '') + '>' + list[i].n + '</option>';
+// One info-line picker, grouped. Options the watch can't show here are left out; a saved choice
+// that is left out stays selected, marked "(not on this watch)" or "(too wide here)".
+function slotSelect(id, currentVal, platform, stacked) {
+  var health = HEALTH_PLATFORMS.indexOf(platform) >= 0 || !platform;
+  var hr = HR_PLATFORMS.indexOf(platform) >= 0 || !platform;
+  var out = '<select id="' + id + '"><option value="0"' + (currentVal === 0 ? ' selected' : '') + '>None</option>';
+  for (var g = 0; g < INFO_GROUPS.length; g++) {
+    var opts = '';
+    for (var i = 0; i < INFO_OPTIONS.length; i++) {
+      var o = INFO_OPTIONS[i];
+      if (o.g !== g) continue;
+      var why = (o.health && !health) || (o.hr && !hr) ? ' (not on this watch)'
+              : (o.combo && stacked) ? ' (too wide here)' : '';
+      if (why && o.v !== currentVal) continue;
+      opts += '<option value="' + o.v + '"' + (o.v === currentVal ? ' selected' : '') + '>' + o.n + why + '</option>';
+    }
+    if (opts) out += '<optgroup label="' + INFO_GROUPS[g] + '">' + opts + '</optgroup>';
   }
   return out + '</select>';
 }
@@ -275,13 +299,18 @@ function colorPicker(fieldId, currentIdx) {
     + grid;
 }
 
-function buildConfigPage(s, isColor) {
+function buildConfigPage(s, isColor, platform) {
   var wideRows = '', stackRows = '';
   var wideLabels = ['Above 1','Above 2','Above 3','Below 1','Below 2','Below 3'];
-  for (var i = 0; i < 6; i++)
-    wideRows += '<div class="row"><span class="lbl">' + wideLabels[i] + '</span>' + slotSelectFromList('w'+i, s.wide[i], SLOT_NAMES_WIDE) + '</div>';
+  // Round watches draw only the first ROUND_WIDE_LINES set lines above and below the digits; the
+  // other rows are hidden but keep their values (doSave reads hidden selects too).
+  var roundN = ROUND_WIDE_LINES[platform] || 3;
+  for (var i = 0; i < 6; i++) {
+    var hide = (i % 3) >= roundN ? ' style="display:none"' : '';
+    wideRows += '<div class="row"' + hide + '><span class="lbl">' + wideLabels[i] + '</span>' + slotSelect('w'+i, s.wide[i], platform, false) + '</div>';
+  }
   for (var i = 0; i < 8; i++)
-    stackRows += '<div class="row"><span class="lbl">' + (i+1) + '</span>' + slotSelectFromList('s'+i, s.stack[i], SLOT_NAMES_STACK) + '</div>';
+    stackRows += '<div class="row"><span class="lbl">' + (i+1) + '</span>' + slotSelect('s'+i, s.stack[i], platform, true) + '</div>';
 
   // Color pickers for static mode — includes colon
   var colorDefs = [
@@ -444,13 +473,12 @@ Pebble.addEventListener('ready', function() {
 });
 
 Pebble.addEventListener('showConfiguration', function() {
-  var isColor = false;
+  var isColor = false, p = '';
   try {
-    var info = Pebble.getActiveWatchInfo();
-    var p = info.platform;
+    p = Pebble.getActiveWatchInfo().platform;
     isColor = (p === 'basalt' || p === 'chalk' || p === 'emery' || p === 'gabbro');
   } catch(e) {}
-  Pebble.openURL('data:text/html,' + encodeURIComponent(buildConfigPage(loadSettings(), isColor)));
+  Pebble.openURL('data:text/html,' + encodeURIComponent(buildConfigPage(loadSettings(), isColor, p)));
 });
 
 Pebble.addEventListener('webviewclosed', function(e) {

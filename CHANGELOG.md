@@ -4,6 +4,14 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### v3.71: info lines fit to their space (2026-12-04)
+- Each info option has up to four lengths of text, and a line draws the longest that fits (then without its icon, then the shortest, slightly overflowing). No more "…" on 144 px rect or chalk, and right / centered lines keep their alignment. Layouts that fitted before look the same.
+- Wide and stacked lines use the same text. The four options that showed extra on wide lines are combos now: Steps · distance (31), Calories · heart (32), Active · resting cal (33) and Typical · pace (19). Saved settings move to them on both the watch and the phone, so existing layouts are unchanged.
+- Slot settings are stored as bytes (persist key 7, `CFG_VERSION` 7); v6 settings are converted once.
+- Settings page: one grouped option list; combos only on wide lines; health options hidden on aplite, heart rate only on watches with the sensor; round watches show only the wide rows they draw; Debug is no longer offered.
+- Day length can read "13h 59m daylight"; light left gains a "13h 59m" length; sleep and night-time light left use a moon icon.
+- QA: four worst-case scenarios in `tools/qa/tallboy_qa.py`. Built on all 7 platforms (SDK 4.47.3); emulator only.
+
 ### Quick View fit (2026-12-03)
 - Rect wide mode no longer draws the digits over the info lines when Quick View is up: the peek covers the bottom lines, and the digits squish only once it reaches them (then a crop of at most one UNIT, then the innermost top lines drop). Round wide follows the same rule. The rect stacked column keeps its line pitch under the peek. The day slot reads "Wed" in stacked and round columns. The wide minute blink can squish further when the digits are already small. Full-screen layouts are unchanged. Details in `PROJECT_CONTEXT.md` ("2026-12-03 Quick View fit").
 

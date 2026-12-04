@@ -30,6 +30,7 @@ TZ = ZoneInfo("America/New_York")
 EMPTY, DAY, DATE, DAY_DATE, TEMP, WEATHER, STEPS, DISTANCE, EXP_STEPS, PACE, CALORIES, HEART = range(12)
 SUNRISE, SUNSET, DAYLIGHT, BATTERY, BLUETOOTH, SUN_TIMES, STEPS_EXP, EXP_PACE, BAT_BT = range(12, 21)
 UV, LIGHT_REM, UV_LIGHT, WEATHER_UV, TYPICAL_DAY, CALORIES_TOT, SLEEP, AQI, TEMP_UV_AQI = range(22, 31)
+STEPS_DIST, CAL_HEART, CAL_SPLIT = range(31, 34)
 
 # Settings enums
 INFO_ALWAYS = 2
@@ -50,6 +51,15 @@ BASE = dict(
     temp_f_val=72, temp_c_val=22, wcode=2, uv=6, aqi=42,
     sunrise=(6, 52), sunset=(18, 41), sunrise_tom=(6, 53),
     battery=60, charging=False, bt=True, peek=False,
+)
+
+# Longest realistic value of every field, for the worst-case scenarios below.
+WORST = dict(
+    when=datetime.datetime(2026, 9, 30, 9, 59, tzinfo=TZ),
+    steps=99999, expected=99999, typical_day=99999, distance_m=160930,
+    cal_active=9999, cal_resting=9999, hr=199, sleep_s=12 * 3600 + 59 * 60,
+    temp_f_val=100, temp_c_val=38, wcode=2, uv=11, aqi=500,
+    sunrise=(10, 59), sunset=(12, 59), sunrise_tom=(10, 59), battery=100, charging=True, bt=False,
 )
 
 SCENARIOS = {
@@ -84,6 +94,12 @@ SCENARIOS = {
                          cal_active=0, cal_resting=0, hr=0, sleep_s=-1),
     # Light pace palette with data (light background, black digits), stacked.
     "light_stack": dict(info=STACK_R, color=PACE_LIGHT),
+    # Worst-case widths (v3.71 fit-to-space check): the longest value of every option, so each line
+    # shows which of its forms fits that box. Wednesday, September 30 is the widest day and date.
+    "wide_worst": dict(WORST, info=WIDE, wide=[DAY_DATE, WEATHER, TEMP_UV_AQI, STEPS_EXP, CAL_SPLIT, UV_LIGHT]),
+    "wide_worst2": dict(WORST, info=WIDE, wide=[DATE, STEPS_DIST, CAL_HEART, SUN_TIMES, EXP_PACE, BAT_BT]),
+    "stack_worst": dict(WORST, info=STACK_L, stack=[DAY, DAY_DATE, EXP_STEPS, TYPICAL_DAY, CALORIES, CALORIES_TOT, SUNRISE, LIGHT_REM]),
+    "stack_worst2": dict(WORST, info=STACK_R, stack=[DATE, WEATHER, STEPS, HEART, SLEEP, UV, DAYLIGHT, AQI]),
 }
 
 
