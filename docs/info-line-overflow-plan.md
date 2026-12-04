@@ -110,3 +110,24 @@ Available width = screen width - 2. Round screens are limited by the bezel at th
 - Model the round bezel for stacked columns and wide lines on chalk and gabbro.
 - Build and device-test the ellipsis replacement and the forms above; check zero-slack cases (rect stacked `12:59pm` is exactly 0 px).
 - Decide which duplicate options to merge in the picker.
+
+## Emulator measurement, 2026-12-04
+Built on all 7 platforms with worst-case fake data (Wednesday, September 30; 99,999 steps; 100 F partly cloudy; AQI 500; 10:59am sunrise) and logged each line's drawn width against its box. Round boxes were clipped to the bezel chord per row.
+
+Usable width per line (px):
+| Platform | Wide | Stacked |
+|---|---|---|
+| 144 px rects (aplite, basalt, diorite, flint) | 6 lines × 142 | 8 × 71 |
+| emery | 6 × 198 | 8 × 99 |
+| chalk | 2 lines drawn (top, bottom) × 74 | 5 rows: 66 / 78 / 83 / 78 / 66 |
+| gabbro | 4 rows: 96 / 160 / 160 / 96 | 6 rows: 91 / 112 / 123 / 123 / 113 / 91 |
+
+Results: 291 lines measured, 232 fit, 31 fit only by dropping the icon, 28 are cut with "...". Every cut is on a 144 px rect or chalk.
+- Rect wide: `Wednesday, September 30` 176 vs 142; steps·typical 166; active·resting 173; temp·UV·AQI 148; steps·distance 148.
+- Rect stacked: `Wed, Sep 30` 81 vs 71 (chalk edge rows 66).
+- Emery wide: the long combos fit only without their icon. Gabbro fits everything; tightest is `Wed, Sep 30` with 1 px to spare.
+- `typ 99,999` loses its icon in stacked on every platform except gabbro.
+- Round wide draws fewer lines than the picker offers (chalk 2 of 6, gabbro 4 of 6).
+- Stacked calories (`9999`, `19998`) carry no unit.
+
+Proposed next step (not built, waiting on a decision): replace the wide/stacked text switch in `prv_slot_text` with "longest form that fits the measured box", up to three forms per option, 2 px overflow allowed, icon dropped last, never an ellipsis. With those forms every option fits every slot except "Typical day" in chalk's 66 px edge rows; combos fit only in boxes of about 105 px (Gothic 18) or 115 px (Gothic 24) and up.
