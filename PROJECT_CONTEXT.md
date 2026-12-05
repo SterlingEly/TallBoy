@@ -641,7 +641,7 @@ Before committing any version:
 | Open-Meteo API | https://open-meteo.com/ |
 | Open-Meteo air-quality API (US AQI 0–500) | https://open-meteo.com/en/docs/air-quality-api |
 | WMO weather code reference | https://open-meteo.com/en/docs |
-| Live Radium 2 repebble listing (store-copy template) | https://apps.repebble.com/radium-2_69a6531826cc4f0009c65926 |
+| Live Radium 2 repebble listing (store-copy template) | https://apps.repebble.com/radium-2-radial-bar-graph_69a6531826cc4f0009c65926 |
 
 Note: air-quality data is CAMS ENSEMBLE via Open-Meteo, whose terms require attribution to the CAMS data provider as well as Open-Meteo. Keep that acknowledgement in store/README copy at public release.
 
