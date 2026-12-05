@@ -58,7 +58,7 @@ Feedback is appreciated: please hit me up at @sterlingely on Twitter/X with any 
 
 ## Notes (not part of the listing — for Sterling/Claude)
 
-- **Template:** new listings and future update drafts start from the live Radium 2 listing on repebble (https://apps.repebble.com/radium-2_69a6531826cc4f0009c65926): tagline, description, features, platforms, credits, feedback line. It is the best listing so far, not a perfect one. The repo copy at `SterlingEly/Radium2` STORE_LISTING.md mirrors it.
+- **Template:** new listings and future update drafts start from the live Radium 2 listing on repebble (https://apps.repebble.com/radium-2-radial-bar-graph_69a6531826cc4f0009c65926): tagline, description, features, platforms, credits, feedback line. It is the best listing so far, not a perfect one. The repo copy at `SterlingEly/Radium2` STORE_LISTING.md mirrors it.
 - **Status of this file:** unpublished, so no "DRAFT" label (Sterling, 2026-10-24). After publication this file holds update drafts only.
 - **Pre-release status:** internal version v3.73. v3.65–v3.73 were first compiled on 2026-12-03 (SDK 4.47.3, all 7 platforms, emulator only) and have not been tested on a device; feature claims come from `README.md` and `PROJECT_CONTEXT.md`, so re-check them against the build before submitting. Public version number, screenshots and banner are still to do.
 - **Framing (decided 2026-10-24):** TallBoy is more original work than Radium 2 or Bar Graph 2. It is not a rebuild of an older face, so there is no "rebuilt from" timeline. Credits read: design by Sterling, implementation by Sterling & Claude.
