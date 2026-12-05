@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### A real app ID (2026-12-05)
+- The UUID is now `526b3750-3c97-444d-bde3-ad89829833af`, a random (version 4) UUID, at Sterling's request. The old one, `b5c2d3e4-f6a7-4890-bcde-f12345678901`, was a hand-typed placeholder.
+- On a watch this is a new app: a build with the new ID installs beside any copy with the old one (remove the old TallBoy by hand), and settings start from the defaults, on the watch and on the phone, because both are stored per app ID.
+
 ### v3.74: the shared color rules (2026-12-04)
 - **Pace colors** keep their seven steps and thresholds, and pace (medium) stays the default. The hues now follow Radium 2's pace ring: red, orange, yellow, green, blue, violet, magenta (violet and magenta were dim purples before). Each palette keeps one digit color all day, and the digits read on every step: dark has white digits at 6:1 or more (the safest on e-paper), light has black digits at 5:1 or more, medium has white digits at 3:1 or more except on yellow (2.5:1, up from 1.9:1; no palette color does better). Full table in `docs/design-history.md` §1.
 - **Custom colors** get presets: the 32 color schemes every face now shares (settings kit version 2), in four rows (Dark, Light, Color, Special), above the color rows. Classic is white on black. Each scheme maps onto TallBoy's six colors, with the digits and info lines falling back to white or black where the scheme's color would read under 3:1 on its background.

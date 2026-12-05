@@ -64,7 +64,7 @@ Feedback is appreciated: please hit me up at @sterlingely on Twitter/X with any 
 - **Framing (decided 2026-10-24):** TallBoy is more original work than Radium 2 or Bar Graph 2. It is not a rebuild of an older face, so there is no "rebuilt from" timeline. Credits read: design by Sterling, implementation by Sterling & Claude.
 - **Monogram relationship:** Monogram is **deferred** (superseded by TallBoy on round, which covers about 90% of what Monogram was meant to be). Revival only if bounds can someday be pushed dynamically to fit the circle; then branch Monogram off TallBoy. The public listing need not mention Monogram.
 - **Version label:** `appinfo.json` has `versionLabel` 1.0; internal builds are v3.xx. Collapse the internal history into one first-release note.
-- **UUID:** `b5c2d3e4-f6a7-4890-bcde-f12345678901` in `appinfo.json`. Confirm it is a real, unique UUID before submitting.
+- **UUID:** `526b3750-3c97-444d-bde3-ad89829833af` in `appinfo.json`, a random (version 4) UUID set 2026-12-05 at Sterling's request, replacing the hand-typed placeholder `b5c2d3e4-…`.
 - **Hardware claims:** heart rate is only on emery and diorite (HR model); say "on supported models", never list platforms in store copy.
 - **Attribution:** the CAMS/Open-Meteo acknowledgement is already in the credits above; keep it in the shipped store copy and README (see PROJECT_CONTEXT, Source of Truth).
 - **Not yet verified on device:** v3.65–v3.73 (round spacing, stacked/wide on round, Quick Look, fitted info lines). The "all three layouts on round" claim depends on that device test.
