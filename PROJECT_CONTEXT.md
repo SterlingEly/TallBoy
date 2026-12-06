@@ -500,7 +500,7 @@ static int s_weather_temp_f = -999;  // sentinel for no data
 ```
 WeatherTempF=0, WeatherTempC=1, WeatherCode=2
 SunriseTime=3, SunsetTime=4
-CfgInfoMode=5, CfgInfoLayout=6, CfgTempUnit=7, CfgDistUnit=8, CfgClockFormat=9
+CfgInfoMode=5, CfgInfoLayout=6, CfgTempUnit=7, CfgDistUnit=8, CfgLeadingZero=9 (was CfgClockFormat, unused until 2026-12-06)
 CfgWide1..6 = 10..15
 CfgStack1..8 = 16..23
 CfgInvert=24, CfgColorMode=25
@@ -766,3 +766,4 @@ Each entry: id · type · severity · platforms, then where to look, expected vs
 Batch 1 of the merged review list. Emulator only (QA harness on aplite, basalt, emery and gabbro; built 7/7); not yet on a watch.
 - **Fixed in `3c0ea1d` (phone side):** TB-CD-11 (fetch timeout, guarded send errors), TB-CD-14 (sun times as unix seconds, with a test in the real format), TB-LUM-05 (legacy color mode 0 and short slot arrays), and the phone half of TB-LUM-02 (only a coherent solar set is sent).
 - **Fixed in `7210547` (watch side):** TB-CD-01 (weather words for showers, snow showers, storms), TB-CD-02 (settings saved only when they change), ARLO-TAL-07 and TB-CD-07 (modes range-checked, fallback to the shipping default), and TB-LUM-02 (solar times stored as dated timestamps, rolled forward past midnight, dropped after three days).
+- **Option added on Sterling's call (2026-12-06):** "8:04 or 08:04" under Settings → Time (the zero stays the default; without it the time recenters). This puts TB-CD-08's dead key 9 to use as `CfgLeadingZero`. QA harness scenarios `nozero_full`, `nozero_wide`, `nozero_stack_l` and `nozero_stack_r` cover it on aplite, basalt, emery and gabbro.

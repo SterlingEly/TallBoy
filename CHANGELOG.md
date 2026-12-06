@@ -4,6 +4,12 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Option: 8:04 or 08:04 (2026-12-06; built 7/7, emulator only)
+Sterling's call after the review: the leading zero stays the default, and dropping it is an option.
+- **Settings → Time → 12-hour time:** "08:04" (default) or "8:04". With "8:04" a one-digit hour loses its tens digit and the time recenters instead of leaving a gap on the left. 24-hour time always shows two digits.
+- How it recenters (the LEADING ZERO block in `main.c`): in the four-across row (full and wide) the three digits and the colon move left by half a digit pitch; in the stacked layouts the lone hour digit sits centred over the minute pair; the split and merge animations carry the same shifts so nothing jumps. On round, a moved digit sits halfway between an outer and an inner column and takes the height halfway between their bounds, so it still clears the bezel.
+- Message key 9 was `CfgClockFormat`, never sent or read (finding TB-CD-08); it is now `CfgLeadingZero` (1 keeps the zero, 0 drops it). The watch saves the choice as bit 8 of the flags key, so settings saved before this read it as off.
+
 ### Review fixes, batch 1 (2026-12-06; tested in `tests/weather.test.cjs`, built 7/7, emulator only)
 From the 2026-12-05 peer review. No version bump; behavior changes only where something was wrong.
 - **Weather words:** showers (WMO 80-82) read "rainy", snow showers (85-86) "snowy", thunderstorms (95-99) "stormy" and overcast (3) "cloudy". Showers used to fall through to a generic word.
