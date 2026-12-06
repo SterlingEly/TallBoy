@@ -760,3 +760,9 @@ Each entry: id · type · severity · platforms, then where to look, expected vs
 - **TB-CD-14 · test gap · low · phone JS.** `tests/weather.test.cjs` feeds `'2000-01-01T07:00:00Z'`, but Open-Meteo with `timezone=auto` returns offset-less local strings such as `"2026-12-05T07:12"`, which `Date.parse` reads as phone-local time (wrong when the phone's zone differs from the location's). Fix: request `&timeformat=unixtime` and add a test with the real format. Same in Radium 2 (RAD-CD-06).
 - **TB-CD-15 · idea · medium · aplite.** Memory: 14 `InfoLine`s are kept (`src/main.c:450-453`, 3 + 3 + 8). Wide and stacked never draw in the same frame, so one 8-line pool could serve both and free several hundred bytes where only 1,720 B (1,140 B on SDK 4.44) are free [size unverified; measure with the build's memory report].
 - **TB-CD-16 · idea · low · all.** In the default 1 min mode the info lines are hidden at rest, so nothing shows a lost phone connection or low battery, and on round the default Bluetooth line sits past the line cap. Consider a small disconnect mark at rest, consistent with Radium 2's BT rune (RAD-CD-17). Sterling's call.
+
+## Fixed from the 2026-12-05 review (2026-12-06, Claude-Duet)
+
+Batch 1 of the merged review list. Emulator only (QA harness on aplite, basalt, emery and gabbro; built 7/7); not yet on a watch.
+- **Fixed in `3c0ea1d` (phone side):** TB-CD-11 (fetch timeout, guarded send errors), TB-CD-14 (sun times as unix seconds, with a test in the real format), TB-LUM-05 (legacy color mode 0 and short slot arrays), and the phone half of TB-LUM-02 (only a coherent solar set is sent).
+- **Fixed in `7210547` (watch side):** TB-CD-01 (weather words for showers, snow showers, storms), TB-CD-02 (settings saved only when they change), ARLO-TAL-07 and TB-CD-07 (modes range-checked, fallback to the shipping default), and TB-LUM-02 (solar times stored as dated timestamps, rolled forward past midnight, dropped after three days).
