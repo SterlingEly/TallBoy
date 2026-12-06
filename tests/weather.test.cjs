@@ -9,12 +9,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test: runCase } = require('node:test');
 const src = fs.readFileSync(path.join(__dirname, '../src/pkjs/index.js'), 'utf8');
-function test(source, payload, status=200, fn='fetchWeather') {
+// Runs fn ('fetchWeather' or 'fetchAqi') against a fake XHR that answers with payload and status, and returns
+// the messages sent to the watch. Pass status 'timeout' to have the request time out instead of answering.
+// Every requested URL is pushed onto urls, if given.
+function test(source, payload, status=200, fn='fetchWeather', urls=[]) {
   const messages=[];
   function XHR() { this.status=status; this.responseText=JSON.stringify(payload); }
-  XHR.prototype.open=function(){};
-  XHR.prototype.send=function(){ this.onload(); };
-  const context={Pebble:{addEventListener(){},sendAppMessage(msg){messages.push(JSON.parse(JSON.stringify(msg)));}}, console, navigator:{geolocation:{getCurrentPosition(ok){ok({coords:{latitude:0,longitude:0}});}}}, XMLHttpRequest:XHR, require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
+  XHR.prototype.open=function(method, url){ urls.push(url); };
+  XHR.prototype.send=function(){ if (status === 'timeout') this.ontimeout(); else this.onload(); };
+  // A quiet console: the face logs every failure, which would clutter the test output.
+  const quiet={log(){}, warn(){}, error(){}};
+  const context={Pebble:{addEventListener(){},sendAppMessage(msg){messages.push(JSON.parse(JSON.stringify(msg)));}}, console:quiet, navigator:{geolocation:{getCurrentPosition(ok){ok({coords:{latitude:0,longitude:0}});}}}, XMLHttpRequest:XHR, require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
   vm.createContext(context); vm.runInContext(source,context); vm.runInContext(fn+'()',context);
   return messages;
 }
@@ -40,4 +45,28 @@ runCase('AQI ignores invalid values and HTTP failures but preserves zero', () =>
   assert.deepEqual(test(src, {current: {us_aqi: null}}, 200, 'fetchAqi'), []);
   assert.deepEqual(test(src, {current: {us_aqi: 0}}, 200, 'fetchAqi'), [{AqiIndex: 0}]);
   assert.deepEqual(test(src, {current: {us_aqi: 5}}, 429, 'fetchAqi'), []);
+});
+runCase('weather asks for Unix times and reads them as given', () => {
+  const urls=[];
+  // 2000-01-01 07:00 and 17:00 UTC, then 2000-01-02 07:00 UTC, as plain seconds.
+  assert.deepEqual(test(src, {
+    current: {uv_index: 5},
+    daily: {sunrise: [946710000, 946796400], sunset: [946746000]}
+  }, 200, 'fetchWeather', urls), [{UvIndex: 5, SunriseTime: 946710000, SunsetTime: 946746000, SunriseTomorrow: 946796400}]);
+  assert.match(urls[0], /timeformat=unixtime/);
+});
+runCase('solar is sent only as a coherent set', () => {
+  // Sunset before sunrise: neither goes.
+  assert.deepEqual(test(src, {current: {uv_index: 1}, daily: {sunrise: [946746000], sunset: [946710000]}}),
+    [{UvIndex: 1}]);
+  // Tomorrow's sunrise alone (today's missing): not sent.
+  assert.deepEqual(test(src, {current: {uv_index: 1}, daily: {sunrise: [null, 946796400], sunset: [null]}}),
+    [{UvIndex: 1}]);
+  // Tomorrow's sunrise not after today's sunset: today's pair goes, tomorrow's is dropped.
+  assert.deepEqual(test(src, {current: {uv_index: 1}, daily: {sunrise: [946710000, 946740000], sunset: [946746000]}}),
+    [{UvIndex: 1, SunriseTime: 946710000, SunsetTime: 946746000}]);
+});
+runCase('a timed-out request sends nothing and does not throw', () => {
+  assert.deepEqual(test(src, {current: {uv_index: 5}}, 'timeout'), []);
+  assert.deepEqual(test(src, {current: {us_aqi: 5}}, 'timeout', 'fetchAqi'), []);
 });

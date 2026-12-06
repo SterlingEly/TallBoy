@@ -55,12 +55,14 @@ function loadSettings() {
         v:          2,
         infoMode:   p.infoMode   !== undefined ? p.infoMode   : d.infoMode,
         infoLayout: p.infoLayout !== undefined ? p.infoLayout : d.infoLayout,
-        wide:       p.wide   || d.wide.slice(),
-        stack:      p.stack  || d.stack.slice(),
+        wide:       fillSlots(p.wide,  d.wide),
+        stack:      fillSlots(p.stack, d.stack),
         tempUnit:   p.tempUnit   !== undefined ? p.tempUnit   : d.tempUnit,
         distUnit:   p.distUnit   !== undefined ? p.distUnit   : d.distUnit,
         invert:     p.invert     !== undefined ? p.invert     : d.invert,
-        colorMode:  p.colorMode  !== undefined ? p.colorMode  : d.colorMode,
+        // 0 (DYNAMIC) is the pre-v3.6 name for the medium palette; the page has no button for it, so show and send
+        // it as 3 (PACE_MED), which the watch draws the same way. Anything else out of range gets the default.
+        colorMode:  normalizeColorMode(p.colorMode, d.colorMode),
         colBg:      p.colBg      !== undefined ? p.colBg      : d.colBg,
         colDigH:    p.colDigH    !== undefined ? p.colDigH    : d.colDigH,
         colDigM:    p.colDigM    !== undefined ? p.colDigM    : d.colDigM,
@@ -71,6 +73,26 @@ function loadSettings() {
     }
   } catch(e) {}
   return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+}
+
+// A saved slot list, made the full length with valid numbers. Lists saved by older pages can be shorter (fewer
+// slots existed then) or hold gaps; without this the page would show blank pickers and send undefined slots.
+// Each missing or non-numeric slot takes the default for that position.
+function fillSlots(saved, defaults) {
+  var out = defaults.slice();
+  if (saved && typeof saved.length === 'number') {
+    for (var i = 0; i < out.length && i < saved.length; i++) {
+      var v = parseInt(saved[i], 10);
+      if (isFinite(v) && v >= 0) out[i] = v;
+    }
+  }
+  return out;
+}
+
+// See the color mode list above: 0 becomes 3, 1-4 stay, anything else takes the default.
+function normalizeColorMode(mode, dflt) {
+  if (mode === 0) return 3;
+  return (mode === 1 || mode === 2 || mode === 3 || mode === 4) ? mode : dflt;
 }
 
 function saveSettings(s) {
@@ -90,7 +112,7 @@ function sendSettings(s) {
   for (var i = 0; i < 8; i++) msg['CfgStack' + (i+1)] = s.stack[i];
   Pebble.sendAppMessage(msg,
     function() { console.log('Settings sent OK'); },
-    function(e) { console.log('Settings error: ' + e.error.message); });
+    function(e) { console.log('Settings error: ' + sendErrorText(e)); });
 }
 
 // ============================================================
@@ -103,8 +125,45 @@ function isNumber(value) {
   return typeof value === 'number' && isFinite(value);
 }
 
+// How long one request may take before it counts as failed. Without a deadline a request that never answers
+// (a stalled connection fires neither onload nor onerror) would leave the watch without an update.
+var FETCH_TIMEOUT_MS = 15000;
+
+// GET url and parse it as JSON. Calls exactly one of onOk(data) or onFail(reason), once, whatever happens:
+// a non-2xx status, a body that is not a JSON object, a network error or the timeout all count as failures.
+// (The same helper as Radium 2's.)
+function getJSON(url, onOk, onFail) {
+  var settled = false;
+  function finish(fn, arg) { if (settled) return; settled = true; fn(arg); }
+  var xhr = new XMLHttpRequest();
+  xhr.onload = function() {
+    // An error reply (rate limit, server error) can still be JSON; treat it as a failure, not as data.
+    if (this.status < 200 || this.status >= 300) { finish(onFail, 'HTTP ' + this.status); return; }
+    var data;
+    try { data = JSON.parse(this.responseText); } catch (e) { finish(onFail, 'parse: ' + e); return; }
+    if (!data || typeof data !== 'object') { finish(onFail, 'not an object'); return; }
+    finish(onOk, data);
+  };
+  xhr.onerror = function() { finish(onFail, 'network error'); };
+  xhr.ontimeout = function() { finish(onFail, 'timeout'); };
+  xhr.open('GET', url);
+  xhr.timeout = FETCH_TIMEOUT_MS;   // set after open(): some engines reject it before
+  xhr.send();
+}
+
+// The text of a PebbleKit send error. The error object is not always shaped the same way, so never assume
+// e.error.message exists (reading it unguarded throws inside the error handler).
+function sendErrorText(e) {
+  return (e && e.error && e.error.message) ? e.error.message : JSON.stringify(e);
+}
+
+// values[index] as a Unix time in seconds, or 0 when it is missing or not a time. The forecast is requested
+// with timeformat=unixtime, so the API sends plain seconds. (Its default, local strings like "2026-04-07T06:23"
+// with no offset, would be read by Date.parse in the PHONE's time zone, which is wrong whenever the phone's zone
+// differs from the location's: travel, a VPN, a manually set zone.) A string is still accepted, as a fallback.
 function localTimestamp(values, index) {
   var value = values && values[index];
+  if (typeof value === 'number') return (isFinite(value) && value > 0) ? Math.round(value) : 0;
   if (typeof value !== 'string' || !value) return 0;
   var time = Date.parse(value);
   return isFinite(time) ? Math.round(time / 1000) : 0;
@@ -117,38 +176,35 @@ function fetchWeather() {
       + '?latitude=' + lat + '&longitude=' + lon
       + '&current=temperature_2m,weather_code,uv_index'
       + '&daily=sunrise,sunset&temperature_unit=celsius'
-      + '&timezone=auto&forecast_days=2';
-    var xhr = new XMLHttpRequest();
-    xhr.onload = function() {
-      try {
-        if (this.status < 200 || this.status >= 300) return;
-        var d = JSON.parse(this.responseText);
-        var current = d.current || {}, daily = d.daily || {};
-        var msg = {};
-        if (isNumber(current.temperature_2m) && isNumber(current.weather_code)) {
-          msg.WeatherTempC = Math.round(current.temperature_2m);
-          msg.WeatherTempF = Math.round(current.temperature_2m * 9 / 5 + 32);
-          msg.WeatherCode = current.weather_code;
-        }
-        if (isNumber(current.uv_index) && current.uv_index >= 0)
-          msg.UvIndex = Math.round(current.uv_index);
-        var rise = localTimestamp(daily.sunrise, 0);
-        var set = localTimestamp(daily.sunset, 0);
-        var riseTom = localTimestamp(daily.sunrise, 1);
-        if (rise > 0 && set > 0) {
-          msg.SunriseTime = rise;
-          msg.SunsetTime = set;
-        }
-        if (riseTom > 0) msg.SunriseTomorrow = riseTom;
-        if (!Object.keys(msg).length) return;
-        Pebble.sendAppMessage(msg,
-          function() { console.log('Weather data sent'); },
-          function(e) { console.log('Weather error: ' + e.error.message); });
-      } catch(e) { console.log('Parse error: ' + e); }
-    };
-    xhr.open('GET', url);
-    xhr.send();
-  }, function(e) { console.log('Geo error: ' + e.message); },
+      + '&timezone=auto'
+      + '&timeformat=unixtime'   // sunrise/sunset as plain seconds; see localTimestamp()
+      + '&forecast_days=2';
+    getJSON(url, function(d) {
+      var current = d.current || {}, daily = d.daily || {};
+      var msg = {};
+      if (isNumber(current.temperature_2m) && isNumber(current.weather_code)) {
+        msg.WeatherTempC = Math.round(current.temperature_2m);
+        msg.WeatherTempF = Math.round(current.temperature_2m * 9 / 5 + 32);
+        msg.WeatherCode = current.weather_code;
+      }
+      if (isNumber(current.uv_index) && current.uv_index >= 0)
+        msg.UvIndex = Math.round(current.uv_index);
+      // The watch uses these as a set, so send them only when they make sense together: sunset after sunrise,
+      // and tomorrow's sunrise after today's sunset. Tomorrow's sunrise alone is not sent.
+      var rise = localTimestamp(daily.sunrise, 0);
+      var set = localTimestamp(daily.sunset, 0);
+      var riseTom = localTimestamp(daily.sunrise, 1);
+      if (rise > 0 && set > rise) {
+        msg.SunriseTime = rise;
+        msg.SunsetTime = set;
+        if (riseTom > set) msg.SunriseTomorrow = riseTom;
+      }
+      if (!Object.keys(msg).length) return;
+      Pebble.sendAppMessage(msg,
+        function() { console.log('Weather data sent'); },
+        function(e) { console.log('Weather error: ' + sendErrorText(e)); });
+    }, function(err) { console.log('Weather fetch error: ' + err); });
+  }, function(e) { console.log('Geo error: ' + (e && e.message)); },
   { timeout: 15000, maximumAge: 300000 });
 }
 
@@ -165,22 +221,15 @@ function fetchAqi() {
       + '?latitude=' + lat + '&longitude=' + lon
       + '&current=us_aqi'
       + '&timezone=auto';
-    var xhr = new XMLHttpRequest();
-    xhr.onload = function() {
-      try {
-        if (this.status < 200 || this.status >= 300) return;
-        var d = JSON.parse(this.responseText);
-        if (d.current && isNumber(d.current.us_aqi) && d.current.us_aqi >= 0) {
-          var aqi = Math.round(d.current.us_aqi);
-          Pebble.sendAppMessage({ AqiIndex: aqi },
-            function() { console.log('AQI sent: ' + aqi); },
-            function(e) { console.log('AQI send error: ' + e.error.message); });
-        }
-      } catch(e) { console.log('AQI parse error: ' + e); }
-    };
-    xhr.open('GET', url);
-    xhr.send();
-  }, function(e) { console.log('AQI geo error: ' + e.message); },
+    getJSON(url, function(d) {
+      if (d.current && isNumber(d.current.us_aqi) && d.current.us_aqi >= 0) {
+        var aqi = Math.round(d.current.us_aqi);
+        Pebble.sendAppMessage({ AqiIndex: aqi },
+          function() { console.log('AQI sent: ' + aqi); },
+          function(e) { console.log('AQI send error: ' + sendErrorText(e)); });
+      }
+    }, function(err) { console.log('AQI fetch error: ' + err); });
+  }, function(e) { console.log('AQI geo error: ' + (e && e.message)); },
   { timeout: 15000, maximumAge: 300000 });
 }
 
