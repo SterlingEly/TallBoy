@@ -464,6 +464,10 @@ static int  s_cfg_stack[STACK_SLOTS] = { 1, 3, 6, 9, 11, 5, 15, 16 };
 static bool s_cfg_temp_f    = true;
 static bool s_cfg_dist_mi   = true;
 static bool s_cfg_invert    = false;
+// 12-hour clock only: drop the hour's leading zero ("8:04" instead of "08:04"); off by default.
+// The remaining digits recenter (see LEADING ZERO below). Saved as bit 8 of the flags key, so
+// settings saved before this option read it as 0: the zero stays.
+static bool s_cfg_no_lead_zero = false;
 static InfoMode   s_cfg_info_mode   = INFO_MODE_SHAKE1;   // "1 min" until the phone sends settings (v3.72; was debug)
 static InfoLayout s_cfg_info_layout = INFO_LAYOUT_STACK_L;
 
@@ -507,7 +511,8 @@ static void prv_save_config(void) {
                 | (s_cfg_dist_mi ? 2 : 0)
                 | ((int)s_cfg_info_mode   << 2)
                 | ((int)s_cfg_info_layout << 5)
-                | (s_cfg_invert           ? (1 << 7) : 0);
+                | (s_cfg_invert           ? (1 << 7) : 0)
+                | (s_cfg_no_lead_zero     ? (1 << 8) : 0);
   persist_write_int(PERSIST_CFG_FLAGS, flags);
   uint8_t slots[WIDE_SLOTS + STACK_SLOTS];
   for (int i = 0; i < WIDE_SLOTS;  i++) slots[i] = (uint8_t)s_cfg_wide[i];
@@ -552,6 +557,7 @@ static void prv_load_config(void) {
     int mode   = (flags >> 2) & 0x7;
     int layout = (flags >> 5) & 0x3;
     s_cfg_invert       = (flags & (1 << 7)) != 0;
+    s_cfg_no_lead_zero = (flags & (1 << 8)) != 0;
     // A damaged value falls back to the shipping default ("1 min"), never to Debug.
     s_cfg_info_mode   = (mode   < 5) ? (InfoMode)mode     : INFO_MODE_SHAKE1;
     s_cfg_info_layout = (layout < 3) ? (InfoLayout)layout : INFO_LAYOUT_STACK_L;
@@ -978,6 +984,35 @@ static void fill_arc(GContext *ctx, int cx, int cy, int ro, int ri, int a0, int 
   graphics_fill_radial(ctx, b, GOvalScaleModeFitCircle, (uint16_t)(ro - ri),
                        DEG_TO_TRIGANGLE(a0), DEG_TO_TRIGANGLE(a1));
 }
+// ============================================================
+// LEADING ZERO (12-hour clock option)
+// With "8:04" chosen, a one-digit hour is drawn without its tens digit and the time recenters:
+//   * Four-across row (full and wide): every remaining glyph and the colon move left by half a digit
+//     pitch (SLOT_W / 2). The removed digit took one pitch from the left of a centred group, so half
+//     a pitch puts the three digits back in the middle.
+//   * Stacked: the lone hour digit sits centred over the minute pair (half a stacked pitch left of
+//     the ones column); the minutes don't move.
+//   * Round: a column's height follows the bezel. A digit moved half a pitch sits exactly halfway
+//     between an outer and an inner column, so it gets the height halfway between their bounds.
+// s_lz_drop is set once per frame in draw_layer (12-hour clock, option on, hour 1-9); the hidden
+// tens digit is passed as DIGIT_NONE, which draw_digit_vec draws as nothing.
+// ============================================================
+#define DIGIT_NONE (-1)
+static bool s_lz_drop = false;
+static int prv_lz_row_shift(void)   { return s_lz_drop ? SLOT_W / 2 : 0; }
+static int prv_lz_stack_shift(void) { return s_lz_drop ? STACK_SLOT_W / 2 : 0; }
+#if defined(PBL_ROUND)
+// Round four-across row: the x and the height bound of digit d (0 h_tens, 1 h_ones, 2 m_tens,
+// 3 m_ones). The outer columns (h_tens, m_ones) are shorter to clear the bezel. With the zero
+// dropped, the hour ones and minute ones each sit halfway between an outer and an inner column.
+static void prv_round_full_col(int d, int *x, int *bound) {
+  static const int FX[4] = { SLOT_H_TENS, SLOT_H_ONES, SLOT_M_TENS, SLOT_M_ONES };
+  *x = FX[d] - prv_lz_row_shift();
+  if (s_lz_drop && (d == 1 || d == 3)) *bound = ((ROUND_OUTER_H + ROUND_INNER_H) / 2) & ~1;
+  else                                 *bound = (d == 0 || d == 3) ? ROUND_OUTER_H : ROUND_INNER_H;
+}
+#endif
+
 static void draw_digit_vec(GContext *ctx, int digit, int slot_x, int cy, int h, int dx, int dy) {
   const int ro = UNIT * 2, ri = UNIT, sw = UNIT;
   int gx = slot_x + HALF_SLOT_PAD + dx, gx_r = gx + GLYPH_W - sw, cap_cx = gx + ro;
@@ -1040,14 +1075,15 @@ static void draw_digits_full(GContext *ctx, int h_tens, int h_ones, int m_tens, 
                                int h, int cy, int dx, int dy,
                                int ub_top, int ub_bot,
                                GColor col_h, GColor col_m, GColor col_colon) {
+  int sh = prv_lz_row_shift();   // 0 unless the hour's leading zero is dropped
   graphics_context_set_fill_color(ctx, col_h);
-  draw_digit_vec(ctx, h_tens, SLOT_H_TENS, cy, h, dx, dy);
-  draw_digit_vec(ctx, h_ones, SLOT_H_ONES, cy, h, dx, dy);
+  draw_digit_vec(ctx, h_tens, SLOT_H_TENS - sh, cy, h, dx, dy);
+  draw_digit_vec(ctx, h_ones, SLOT_H_ONES - sh, cy, h, dx, dy);
   graphics_context_set_fill_color(ctx, col_colon);
-  draw_colon_vec(ctx, COLON_SLOT_X, cy, h, dx, dy, ub_top, ub_bot);
+  draw_colon_vec(ctx, COLON_SLOT_X - sh, cy, h, dx, dy, ub_top, ub_bot);
   graphics_context_set_fill_color(ctx, col_m);
-  draw_digit_vec(ctx, m_tens, SLOT_M_TENS, cy, h, dx, dy);
-  draw_digit_vec(ctx, m_ones, SLOT_M_ONES, cy, h, dx, dy);
+  draw_digit_vec(ctx, m_tens, SLOT_M_TENS - sh, cy, h, dx, dy);
+  draw_digit_vec(ctx, m_ones, SLOT_M_ONES - sh, cy, h, dx, dy);
 }
 #endif  // !PBL_ROUND
 #if defined(PBL_ROUND)
@@ -1070,19 +1106,19 @@ static void draw_digits_full_round(GContext *ctx, int h_tens, int h_ones, int m_
                                     int h, int cy, int dx, int dy,
                                     int ub_top, int ub_bot, int obs_bot,
                                     GColor col_h, GColor col_m, GColor col_colon) {
-  int h_outer = (h < ROUND_OUTER_H) ? h : ROUND_OUTER_H;
-  int h_inner = (h < ROUND_INNER_H) ? h : ROUND_INNER_H;
-  int ho, co, hi, ci;
-  prv_round_fit(h_outer, cy, obs_bot, &ho, &co);
-  prv_round_fit(h_inner, cy, obs_bot, &hi, &ci);
-  graphics_context_set_fill_color(ctx, col_h);
-  draw_digit_vec(ctx, h_tens, SLOT_H_TENS, co, ho, dx, dy);
-  draw_digit_vec(ctx, h_ones, SLOT_H_ONES, ci, hi, dx, dy);
+  const int dv[4] = { h_tens, h_ones, m_tens, m_ones };
+  for (int d = 0; d < 4; d++) {
+    int x, bound, hc, cc;
+    prv_round_full_col(d, &x, &bound);
+    prv_round_fit((h < bound) ? h : bound, cy, obs_bot, &hc, &cc);
+    graphics_context_set_fill_color(ctx, d < 2 ? col_h : col_m);
+    draw_digit_vec(ctx, dv[d], x, cc, hc, dx, dy);
+  }
+  // The colon takes the inner columns' height, as before.
+  int hi, ci;
+  prv_round_fit((h < ROUND_INNER_H) ? h : ROUND_INNER_H, cy, obs_bot, &hi, &ci);
   graphics_context_set_fill_color(ctx, col_colon);
-  draw_colon_vec(ctx, COLON_SLOT_X, ci, hi, dx, dy, ub_top, ub_bot);
-  graphics_context_set_fill_color(ctx, col_m);
-  draw_digit_vec(ctx, m_tens, SLOT_M_TENS, ci, hi, dx, dy);
-  draw_digit_vec(ctx, m_ones, SLOT_M_ONES, co, ho, dx, dy);
+  draw_colon_vec(ctx, COLON_SLOT_X - prv_lz_row_shift(), ci, hi, dx, dy, ub_top, ub_bot);
 }
 #endif
 #if !defined(PBL_ROUND)  // rect only: round draws stacked digits in its own pass
@@ -1090,7 +1126,8 @@ static void draw_stacked_pass(GContext *ctx, int h_tens, int h_ones, int m_tens,
                                int h, int tens_x, int ones_x,
                                int hr_cy, int mn_cy, int dx, int dy,
                                GColor col_h, GColor col_m) {
-  draw_pair(ctx, h_tens, h_ones, tens_x, ones_x, hr_cy, h, dx, dy, col_h);
+  int hs = prv_lz_stack_shift();   // a lone hour digit sits centred over the minute pair
+  draw_pair(ctx, h_tens, h_ones, tens_x - hs, ones_x - hs, hr_cy, h, dx, dy, col_h);
   draw_pair(ctx, m_tens, m_ones, tens_x, ones_x, mn_cy, h, dx, dy, col_m);
 }
 #endif  // !PBL_ROUND
@@ -1743,10 +1780,7 @@ static int prv_round_chord_half(int y0, int y1) {
   int d = (d0 > d1) ? d0 : d1;
   return prv_isqrt(R * R - d * d);
 }
-// Full-view column bound (x is one of the four time-row slots).
-static int prv_round_bound(int slot_x) {
-  return (slot_x == SLOT_H_TENS || slot_x == SLOT_M_ONES) ? ROUND_OUTER_H : ROUND_INNER_H;
-}
+// (Full-view column bounds: prv_round_full_col, beside the digit glyphs.)
 // Stacked column bound (x is the stacked tens or ones column). The outer column is the one nearest
 // the bezel: the hour tens slot for STACK_L, the minute ones slot for STACK_R (gabbro, v3.69), else
 // SIDE_MARGIN / SCREEN_W - SIDE_MARGIN - STACK_SLOT_W (chalk, where these are the same slots).
@@ -1757,6 +1791,18 @@ static int prv_round_stack_bound(int slot_x) {
   return (slot_x == SIDE_MARGIN || slot_x == SCREEN_W - SIDE_MARGIN - STACK_SLOT_W)
          ? ROUND_STACK_OUTER_H : ROUND_STACK_INNER_H;
 #endif
+}
+// Round stacked layouts: the x and the height bound of digit d (see prv_round_full_col) between the
+// stacked tens and ones columns. A lone hour digit (zero dropped) is centred over the minute pair,
+// halfway between the two columns, so it gets the mean of their bounds.
+static void prv_round_stack_col(int d, int tens_x, int ones_x, int *x, int *bound) {
+  if (s_lz_drop && d == 1) {
+    *x = ones_x - prv_lz_stack_shift();
+    *bound = ((prv_round_stack_bound(tens_x) + prv_round_stack_bound(ones_x)) / 2) & ~1;
+    return;
+  }
+  *x = (d & 1) ? ones_x : tens_x;
+  *bound = prv_round_stack_bound(*x);
 }
 static int prv_round_row_h(int bound) { return (bound / 2 - HALF_UNIT) & ~1; }
 static int prv_round_row_cy(int bound, bool top_row, int cy_mid) {
@@ -1868,8 +1914,8 @@ static void prv_round_stacked_draw(GContext *ctx, int layout, int cy_mid, int an
   int x[4], h[4], cy[4];
   for (int d = 0; d < 4; d++) {
     bool top = (d < 2);
-    x[d] = (d & 1) ? ones_x : tens_x;
-    int b  = prv_round_stack_bound(x[d]);
+    int b;
+    prv_round_stack_col(d, tens_x, ones_x, &x[d], &b);
     int hr = prv_round_row_h(b);
     h[d]  = (anim_h > 0 && anim_h < hr) ? anim_h : hr;
     cy[d] = prv_round_row_cy(b, top, cy_mid);
@@ -1887,25 +1933,27 @@ static void prv_round_stacked_draw(GContext *ctx, int layout, int cy_mid, int an
 // stacked column and re-fit the height to that column. Everything is continuous at the phase edges.
 static void prv_round_split_draw(GContext *ctx, Phase ph, int step, int tl, int cy_mid,
                                  const int *dv, int dx, int dy, GColor col_h, GColor col_m) {
-  static const int FX[4] = { SLOT_H_TENS, SLOT_H_ONES, SLOT_M_TENS, SLOT_M_ONES };
   int tens_x, ones_x, cxf, cw; GTextAlignment al;
   prv_stacked_geom(tl, &tens_x, &ones_x, &cxf, &cw, &al);
   int x[4], h[4], cy[4];
   for (int d = 0; d < 4; d++) {
     bool top = (d < 2);
-    int sx = (d & 1) ? ones_x : tens_x;
-    int fb = prv_round_bound(FX[d]), sb = prv_round_stack_bound(sx);
+    // Each digit travels from its four-across place (fx, bound fb) to its stacked place (sx, sb);
+    // both helpers already allow for a dropped leading zero.
+    int fx, fb, sx, sb;
+    prv_round_full_col(d, &fx, &fb);
+    prv_round_stack_col(d, tens_x, ones_x, &sx, &sb);
     int v_h = prv_round_row_h(fb),  v_cy = prv_round_row_cy(fb, top, cy_mid);
     int s_h = prv_round_row_h(sb),  s_cy = prv_round_row_cy(sb, top, cy_mid);
     switch (ph) {
       case PHASE_SPLIT_V:
-        x[d] = FX[d]; h[d] = prv_lerp_v(fb, v_h, step); cy[d] = prv_lerp_v(cy_mid, v_cy, step); break;
+        x[d] = fx; h[d] = prv_lerp_v(fb, v_h, step); cy[d] = prv_lerp_v(cy_mid, v_cy, step); break;
       case PHASE_MERGE_V:
-        x[d] = FX[d]; h[d] = prv_lerp_v(v_h, fb, step); cy[d] = prv_lerp_v(v_cy, cy_mid, step); break;
+        x[d] = fx; h[d] = prv_lerp_v(v_h, fb, step); cy[d] = prv_lerp_v(v_cy, cy_mid, step); break;
       case PHASE_SPLIT_H:
-        x[d] = prv_lerp_h(FX[d], sx, step); h[d] = prv_lerp_h(v_h, s_h, step); cy[d] = prv_lerp_h(v_cy, s_cy, step); break;
+        x[d] = prv_lerp_h(fx, sx, step); h[d] = prv_lerp_h(v_h, s_h, step); cy[d] = prv_lerp_h(v_cy, s_cy, step); break;
       default: /* PHASE_MERGE_H */
-        x[d] = prv_lerp_h(sx, FX[d], step); h[d] = prv_lerp_h(s_h, v_h, step); cy[d] = prv_lerp_h(s_cy, v_cy, step); break;
+        x[d] = prv_lerp_h(sx, fx, step); h[d] = prv_lerp_h(s_h, v_h, step); cy[d] = prv_lerp_h(s_cy, v_cy, step); break;
     }
   }
   prv_round_draw_digit4(ctx, dv, x, h, cy, dx, dy, col_h, col_m);
@@ -2022,6 +2070,10 @@ static void draw_layer(Layer *layer, GContext *ctx) {
   int hr_disp = s_hour;
   if (!clock_is_24h_style()) { hr_disp = s_hour % 12; if (!hr_disp) hr_disp = 12; }
   int h_tens=hr_disp/10, h_ones=hr_disp%10, m_tens=s_minute/10, m_ones=s_minute%10;
+  // "8:04" option: hide the tens digit of a one-digit 12-hour hour; the layouts recenter the rest.
+  s_lz_drop = !clock_is_24h_style() && s_cfg_no_lead_zero && hr_disp < 10;
+  if (s_lz_drop) h_tens = DIGIT_NONE;
+  int lz_row = prv_lz_row_shift(), lz_stk = prv_lz_stack_shift();
   int bot_margin = BOTTOM_MARGIN(ub_h);
   time_t now_t = time(NULL);
   struct tm *tm_now = localtime(&now_t);
@@ -2034,9 +2086,9 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int top_cy = prv_lerp_v(s_sv_top_dot_s, s_sv_top_dot_e, step);
     int bot_cy = prv_lerp_v(s_sv_bot_dot_s, s_sv_bot_dot_e, step);
     graphics_context_set_fill_color(ctx, s_shadow_col);
-    draw_colon_split(ctx, COLON_SLOT_X, top_cy, bot_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot);
+    draw_colon_split(ctx, COLON_SLOT_X - lz_row, top_cy, bot_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot);
     graphics_context_set_fill_color(ctx, s_fg_colon);
-    draw_colon_split(ctx, COLON_SLOT_X, top_cy, bot_cy, 0, 0, ub_top, ub_bot);
+    draw_colon_split(ctx, COLON_SLOT_X - lz_row, top_cy, bot_cy, 0, 0, ub_top, ub_bot);
 #if defined(PBL_ROUND)
     { int dv[4] = { h_tens, h_ones, m_tens, m_ones };
       int cy_mid = ub_top + ub_h / 2;
@@ -2044,10 +2096,11 @@ static void draw_layer(Layer *layer, GContext *ctx) {
       prv_round_split_draw(ctx, s_phase, step, s_split_target_layout, cy_mid, dv, SHADOW_DX, SHADOW_DY, s_shadow_col, s_shadow_col);
       prv_round_split_draw(ctx, s_phase, step, s_split_target_layout, cy_mid, dv, 0, 0, s_fg_hr, s_fg_mn); }
 #else
-    draw_pair(ctx, h_tens, h_ones, SLOT_H_TENS, SLOT_H_ONES, hr_cy, dh, SHADOW_DX, SHADOW_DY, s_shadow_col);
-    draw_pair(ctx, m_tens, m_ones, SLOT_M_TENS, SLOT_M_ONES, mn_cy, dh, SHADOW_DX, SHADOW_DY, s_shadow_col);
-    draw_pair(ctx, h_tens, h_ones, SLOT_H_TENS, SLOT_H_ONES, hr_cy, dh, 0, 0, s_fg_hr);
-    draw_pair(ctx, m_tens, m_ones, SLOT_M_TENS, SLOT_M_ONES, mn_cy, dh, 0, 0, s_fg_mn);
+    // Vertical phases keep the four-across x (shifted when the leading zero is dropped).
+    draw_pair(ctx, h_tens, h_ones, SLOT_H_TENS - lz_row, SLOT_H_ONES - lz_row, hr_cy, dh, SHADOW_DX, SHADOW_DY, s_shadow_col);
+    draw_pair(ctx, m_tens, m_ones, SLOT_M_TENS - lz_row, SLOT_M_ONES - lz_row, mn_cy, dh, SHADOW_DX, SHADOW_DY, s_shadow_col);
+    draw_pair(ctx, h_tens, h_ones, SLOT_H_TENS - lz_row, SLOT_H_ONES - lz_row, hr_cy, dh, 0, 0, s_fg_hr);
+    draw_pair(ctx, m_tens, m_ones, SLOT_M_TENS - lz_row, SLOT_M_ONES - lz_row, mn_cy, dh, 0, 0, s_fg_mn);
 #endif
     return;
   }
@@ -2056,6 +2109,11 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int step      = s_anim_step;
     int hr_tens_x = prv_lerp_h(s_sh_hr_tx_s, s_sh_hr_tx_e, step);
     int mn_tens_x = prv_lerp_h(s_sh_mn_tx_s, s_sh_mn_tx_e, step);
+    // With the leading zero dropped each row also slides between its four-across shift (lz_row) and
+    // its stacked shift (lz_stk for the lone hour digit, none for the minutes), in step with the x.
+    bool to_stack = (s_phase == PHASE_SPLIT_H);
+    hr_tens_x -= to_stack ? prv_lerp_h(lz_row, lz_stk, step) : prv_lerp_h(lz_stk, lz_row, step);
+    mn_tens_x -= to_stack ? prv_lerp_h(lz_row, 0, step)      : prv_lerp_h(0, lz_row, step);
     int col_x     = prv_lerp_h(s_sh_col_s,   s_sh_col_e,   step);
     int tl = s_split_target_layout;
     int dummy_tx, dummy_ox, col_x_final, col_w; GTextAlignment info_align;
@@ -2614,6 +2672,9 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   if(t) { s_cfg_dist_mi = (t->value->int32 == 0); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgInvert);
   if(t) { s_cfg_invert = (t->value->int32 != 0); cfg_changed = true; }
+  // CfgLeadingZero: 1 keeps "08:04" (the default), 0 shows "8:04".
+  t = dict_find(iter, MESSAGE_KEY_CfgLeadingZero);
+  if(t) { s_cfg_no_lead_zero = (t->value->int32 == 0); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorMode);
   if(t) { s_cfg_color_mode = prv_valid_color_mode((int)t->value->int32); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorBg);

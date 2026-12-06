@@ -50,7 +50,7 @@
     "CfgInfoLayout": 6,
     "CfgTempUnit": 7,
     "CfgDistUnit": 8,
-    "CfgClockFormat": 9,
+    "CfgLeadingZero": 9,
     "CfgWide1": 10,
     "CfgWide2": 11,
     "CfgWide3": 12,

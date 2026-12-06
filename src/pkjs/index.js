@@ -36,6 +36,7 @@ var DEFAULT_SETTINGS = {
   wide:    [3, 5, 0, 31, 17, 15],
   stack:   [1, 3, 6, 9, 11, 5, 15, 16],
   tempUnit: 0, distUnit: 0, invert: 0,
+  leadingZero: 1,   // 12-hour clock: 1 shows 08:04, 0 shows 8:04
   colorMode: 3,
   colBg: 32, colDigH: 63, colDigM: 63, colShadow: 0, colInfo: 63, colColon: 63
 };
@@ -60,6 +61,7 @@ function loadSettings() {
         tempUnit:   p.tempUnit   !== undefined ? p.tempUnit   : d.tempUnit,
         distUnit:   p.distUnit   !== undefined ? p.distUnit   : d.distUnit,
         invert:     p.invert     !== undefined ? p.invert     : d.invert,
+        leadingZero: p.leadingZero !== undefined ? p.leadingZero : d.leadingZero,
         // 0 (DYNAMIC) is the pre-v3.6 name for the medium palette; the page has no button for it, so show and send
         // it as 3 (PACE_MED), which the watch draws the same way. Anything else out of range gets the default.
         colorMode:  normalizeColorMode(p.colorMode, d.colorMode),
@@ -104,6 +106,7 @@ function sendSettings(s) {
     CfgInfoMode: s.infoMode, CfgInfoLayout: s.infoLayout,
     CfgTempUnit: s.tempUnit, CfgDistUnit: s.distUnit,
     CfgInvert: s.invert, CfgColorMode: s.colorMode,
+    CfgLeadingZero: s.leadingZero !== undefined ? s.leadingZero : 1,
     CfgColorBg: s.colBg, CfgColorDigH: s.colDigH,
     CfgColorDigM: s.colDigM, CfgColorShadow: s.colShadow,
     CfgColorInfo: s.colInfo, CfgColorColon: s.colColon

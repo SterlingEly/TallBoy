@@ -51,6 +51,7 @@ BASE = dict(
     temp_f_val=72, temp_c_val=22, wcode=2, uv=6, aqi=42,
     sunrise=(6, 52), sunset=(18, 41), sunrise_tom=(6, 53),
     battery=60, charging=False, bt=True, peek=False,
+    lead_zero=True,          # 12h hour "08:04"; False = the "8:04" option
 )
 
 # Longest realistic value of every field, for the worst-case scenarios below.
@@ -100,6 +101,11 @@ SCENARIOS = {
     "wide_worst2": dict(WORST, info=WIDE, wide=[DATE, STEPS_DIST, CAL_HEART, SUN_TIMES, EXP_PACE, BAT_BT]),
     "stack_worst": dict(WORST, info=STACK_L, stack=[DAY, DAY_DATE, EXP_STEPS, TYPICAL_DAY, CALORIES, CALORIES_TOT, SUNRISE, LIGHT_REM]),
     "stack_worst2": dict(WORST, info=STACK_R, stack=[DATE, WEATHER, STEPS, HEART, SLEEP, UV, DAYLIGHT, AQI]),
+    # The "8:04" option (no leading zero): the three digits must recenter in every layout.
+    "nozero_full": dict(lead_zero=False, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
+    "nozero_wide": dict(lead_zero=False, info=WIDE, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
+    "nozero_stack_l": dict(lead_zero=False, info=STACK_L, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
+    "nozero_stack_r": dict(lead_zero=False, info=STACK_R, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
 }
 
 
@@ -110,6 +116,7 @@ def header(s):
         "s_cfg_color_mode = %d;" % s["color"],
         "s_cfg_temp_f = %s;" % ("true" if s["temp_f"] else "false"),
         "s_cfg_dist_mi = %s;" % ("true" if s["dist_mi"] else "false"),
+        "s_cfg_no_lead_zero = %s;" % ("false" if s["lead_zero"] else "true"),
         "s_weather_temp_f = %d; s_weather_temp_c = %d; s_weather_code = %d;" % (s["temp_f_val"], s["temp_c_val"], s["wcode"]),
         "s_uv_index = %d; s_aqi = %d;" % (s["uv"], s["aqi"]),
         "prv_qa_solar(%d, %d, %d);" % (mins(s["sunrise"]), mins(s["sunset"]), mins(s["sunrise_tom"])),
