@@ -4,6 +4,15 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Review fixes, batch 1 (2026-12-06; tested in `tests/weather.test.cjs`, built 7/7, emulator only)
+From the 2026-12-05 peer review. No version bump; behavior changes only where something was wrong.
+- **Weather words:** showers (WMO 80-82) read "rainy", snow showers (85-86) "snowy", thunderstorms (95-99) "stormy" and overcast (3) "cloudy". Showers used to fall through to a generic word.
+- **Sunrise and sunset in the right zone:** the forecast is asked for with `timeformat=unixtime`, so the times come back as plain seconds. Before, they came as local strings with no offset, which the phone read in its own zone, so a phone set to another zone (travel, VPN) shifted them.
+- **Solar times expire and follow the date:** the watch stores each sunrise and sunset as a full timestamp with the time it arrived, rolls them forward a day at a time past midnight, and stops using them after three days without an update. Before, it kept minutes of the day only, so just after midnight the countdown used yesterday's sunrise. Only a coherent set is sent: sunset after sunrise, and tomorrow's sunrise after today's sunset.
+- **Fetches can't hang:** one `getJSON` helper for weather and AQI with a 15 s timeout, an error handler and a status check; a send error of any shape is logged without throwing.
+- **Settings arrive checked:** the info mode, layout and color mode are range-checked on receipt and on load, and an out-of-range value falls back to the shipping default ("1 min", stacked left) instead of Debug. A legacy color mode 0 and short slot arrays saved by old versions are normalized on the phone.
+- **Fewer flash writes:** settings are saved only when a settings key arrives, not on every weather message.
+
 ### A real app ID (2026-12-05)
 - The UUID is now `526b3750-3c97-444d-bde3-ad89829833af`, a random (version 4) UUID, at Sterling's request. The old one, `b5c2d3e4-f6a7-4890-bcde-f12345678901`, was a hand-typed placeholder.
 - On a watch this is a new app: a build with the new ID installs beside any copy with the old one (remove the old TallBoy by hand), and settings start from the defaults, on the watch and on the phone, because both are stored per app ID.

@@ -112,7 +112,7 @@ def header(s):
         "s_cfg_dist_mi = %s;" % ("true" if s["dist_mi"] else "false"),
         "s_weather_temp_f = %d; s_weather_temp_c = %d; s_weather_code = %d;" % (s["temp_f_val"], s["temp_c_val"], s["wcode"]),
         "s_uv_index = %d; s_aqi = %d;" % (s["uv"], s["aqi"]),
-        "s_sunrise_min = %d; s_sunset_min = %d; s_sunrise_tom_min = %d;" % (mins(s["sunrise"]), mins(s["sunset"]), mins(s["sunrise_tom"])),
+        "prv_qa_solar(%d, %d, %d);" % (mins(s["sunrise"]), mins(s["sunset"]), mins(s["sunrise_tom"])),
     ]
     for i, v in enumerate(s["wide"]):
         setup.append("s_cfg_wide[%d] = %d;" % (i, v))

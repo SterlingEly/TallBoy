@@ -69,6 +69,9 @@
 //        blocks, so three lines above and three below on a 168 px screen no longer touch the digits.
 // v3.74: the shared color rules. Pace palettes take Radium's ring hues with digits that read on every step
 //        (see prv_pace_color); Custom colors get the 32 shared presets on the settings page.
+// 2026-12-06 (no version bump): review fixes. Showers, snow showers and storms get their own weather
+//        words; solar times are stored as timestamps and expire (prv_solar_window); incoming modes are
+//        range-checked with the shipping default as fallback; settings are saved only when they change.
 // ============================================================
 
 #include <pebble.h>
@@ -342,6 +345,7 @@ static const int EASE[10] = { 4, 6, 8, 10, 12, 12, 10, 8, 6, 4 };
 #define DOT               " \xc2\xb7 "
 #define SHAKE1_TIMEOUT_MS 60000
 #define WEATHER_MAX_AGE   (3 * 3600)   // hide weather/UV/AQI after 3h without update
+#define SOLAR_MAX_AGE     (3 * 86400)  // sun times move a minute or two a day; after 3 days, hide rather than guess
 
 #define COLON_OFFSCREEN  (SCREEN_H)
 
@@ -434,12 +438,15 @@ static int        s_steps_expected = -1;    // typical steps at current time of 
 static int        s_steps_typical_day = -1; // typical full-day step total (same-day-of-week avg)
 static int        s_sleep_seconds = -1;     // sleep since 6pm yesterday; -1 = unavailable
 #endif
-static int        s_sunrise_min = -1, s_sunset_min = -1;
 static int        s_weather_temp_f = -999, s_weather_temp_c = -999;
 static int        s_weather_code = 0;
 static int        s_uv_index = -1;          // -1 = never received; 0+ = valid (0 is real UV 0)
 static int        s_aqi = -1;               // -1 = never received; 0+ = valid AQI
-static int        s_sunrise_tom_min = -1;
+// Sun times as Unix seconds (0 = unknown) and when the phone last sent them. They are kept as full times, not
+// minutes of the day, so the face knows which day they belong to: after midnight it moves on to the new day's
+// times instead of reusing yesterday's, and a set the phone hasn't refreshed for SOLAR_MAX_AGE is hidden.
+static time_t     s_sunrise_ts = 0, s_sunset_ts = 0, s_sunrise_tom_ts = 0;
+static time_t     s_solar_rx_ts = 0;        // 0 = no age limit (QA fixtures)
 static time_t     s_weather_ts = 0;         // unix time of last weather receipt; 0 = never
 static time_t     s_uv_ts = 0;              // UV is independently timestamped
 static time_t     s_aqi_ts = 0;             // unix time of last AQI receipt; 0 = never
@@ -487,6 +494,12 @@ static int s_sh_hr_cy, s_sh_mn_cy;
 static int s_sh_h;
 static int s_sh_col_s, s_sh_col_e;
 static int s_split_target_layout;
+
+// A color mode from the phone or from flash, or the default (medium pace palette) when it is out of range.
+// 0 (DYNAMIC, the pre-v3.6 name for medium) stays valid: older settings still send it.
+static int prv_valid_color_mode(int mode) {
+  return (mode >= COLOR_MODE_DYNAMIC && mode <= COLOR_MODE_PACE_LIGHT) ? mode : COLOR_MODE_PACE_MED;
+}
 
 static void prv_save_config(void) {
   persist_write_int(PERSIST_CFG_VERSION, CFG_VERSION);
@@ -539,7 +552,8 @@ static void prv_load_config(void) {
     int mode   = (flags >> 2) & 0x7;
     int layout = (flags >> 5) & 0x3;
     s_cfg_invert       = (flags & (1 << 7)) != 0;
-    s_cfg_info_mode   = (mode   < 5) ? (InfoMode)mode     : INFO_MODE_DEBUG;
+    // A damaged value falls back to the shipping default ("1 min"), never to Debug.
+    s_cfg_info_mode   = (mode   < 5) ? (InfoMode)mode     : INFO_MODE_SHAKE1;
     s_cfg_info_layout = (layout < 3) ? (InfoLayout)layout : INFO_LAYOUT_STACK_L;
   }
   if (version == CFG_VERSION && persist_exists(PERSIST_CFG_SLOTS)) {
@@ -564,7 +578,7 @@ static void prv_load_config(void) {
   if (persist_exists(PERSIST_CFG_COLORS)) {
     int32_t ca = persist_read_int(PERSIST_CFG_COLORS);
     int32_t cb = persist_exists(PERSIST_CFG_COLORS + 1) ? persist_read_int(PERSIST_CFG_COLORS + 1) : 0;
-    s_cfg_color_mode  =  ca        & 0xff;
+    s_cfg_color_mode  = prv_valid_color_mode(ca & 0xff);
     s_cfg_col_bg      = (ca >>  8) & 0x3f;
     s_cfg_col_dig_h   = (ca >> 16) & 0x3f;
     s_cfg_col_dig_m   = (ca >> 24) & 0x3f;
@@ -1211,17 +1225,83 @@ static void prv_fmt_time_min(char *buf, int len, int m, bool short_ampm) {
   snprintf(buf,len,"%d:%02d%s",h,m%60,ap);
 }
 
+// The sun times for the day that contains `now`: that day's sunrise and sunset, and the sunrise after its sunset.
+// When the phone hasn't sent a newer set (no connection overnight, for example), the last one is rolled forward a
+// day at a time; sunrise moves only a minute or two a day. False when no usable set is known (sunset must come
+// after sunrise) or the phone last sent one more than SOLAR_MAX_AGE ago.
+static bool prv_solar_window(time_t now, time_t *rise, time_t *set, time_t *next_rise) {
+  if (s_sunrise_ts <= 0 || s_sunset_ts <= s_sunrise_ts) return false;
+  if (s_solar_rx_ts > 0 && now - s_solar_rx_ts > SOLAR_MAX_AGE) return false;
+  time_t r = s_sunrise_ts, s = s_sunset_ts;
+  time_t nr = (s_sunrise_tom_ts > s) ? s_sunrise_tom_ts : r + 86400;
+  // Local midnight that started today. Any set whose sunrise is before it belongs to an earlier day.
+  struct tm *lt = localtime(&now);
+  if (!lt) return false;
+  time_t today = now - (lt->tm_hour * 3600 + lt->tm_min * 60 + lt->tm_sec);
+  for (int i = 0; r < today && i < 8; i++) {   // at most a few days, by SOLAR_MAX_AGE
+    time_t day_len = s - r;
+    r  = nr;
+    s  = nr + day_len;
+    nr = nr + 86400;
+  }
+  *rise = r; *set = s; *next_rise = nr;
+  return true;
+}
+
+// A Unix time as minutes after local midnight, for the clock-time forms.
+static int prv_min_of_day(time_t ts) {
+  struct tm *lt = localtime(&ts);
+  return lt ? lt->tm_hour * 60 + lt->tm_min : -1;
+}
+
+// Today's sunrise and sunset as minutes after midnight; false when sun times are unknown or too old.
+static bool prv_sun_minutes(int *rise_min, int *set_min) {
+  time_t r, s, nr;
+  if (!prv_solar_window(time(NULL), &r, &s, &nr)) return false;
+  *rise_min = prv_min_of_day(r);
+  *set_min  = prv_min_of_day(s);
+  return *rise_min >= 0 && *set_min >= 0;
+}
+
 // Minutes until the next sunset (by day) or sunrise (by night); false when sun times are unknown.
 static bool prv_light_left(int *rem, bool *is_day) {
-  if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
-  time_t now_ts = time(NULL); struct tm *tn = localtime(&now_ts);
-  int now_min = tn->tm_hour * 60 + tn->tm_min;
-  *is_day = false;
-  if (now_min < s_sunrise_min)     { *rem = s_sunrise_min - now_min; }
-  else if (now_min < s_sunset_min) { *rem = s_sunset_min - now_min; *is_day = true; }
-  else if (s_sunrise_tom_min >= 0) { *rem = (24*60 - now_min) + s_sunrise_tom_min; }
-  else                             { *rem = (24*60 - now_min) + s_sunrise_min; }
+  time_t now = time(NULL), r, s, nr;
+  if (!prv_solar_window(now, &r, &s, &nr)) return false;
+  time_t next;
+  if (now < r)      { next = r;  *is_day = false; }   // before today's sunrise
+  else if (now < s) { next = s;  *is_day = true;  }   // daytime
+  else              { next = nr; *is_day = false; }   // after sunset: tomorrow's sunrise
+  *rem = (int)((next - now) / 60);
   return *rem >= 0;
+}
+
+#ifdef QA_SETUP
+// QA fixtures give sun times as minutes after midnight (-1 = unknown); store them as today's times.
+static void prv_qa_solar(int rise_min, int set_min, int rise_tom_min) {
+  time_t now = time(NULL);
+  struct tm *lt = localtime(&now);
+  time_t today = now - (lt->tm_hour * 3600 + lt->tm_min * 60 + lt->tm_sec);
+  s_sunrise_ts     = (rise_min >= 0)     ? today + rise_min * 60             : 0;
+  s_sunset_ts      = (set_min >= 0)      ? today + set_min * 60              : 0;
+  s_sunrise_tom_ts = (rise_tom_min >= 0) ? today + 86400 + rise_tom_min * 60 : 0;
+  s_solar_rx_ts    = 0;   // fixtures never age out
+}
+#endif
+
+// WMO weather code -> a short word (Radium 2 uses the same table).
+// The codes are grouped, not continuous, so each group is named on its own: 80-82 are rain SHOWERS and 85-86 snow
+// showers, not storms; only 95-99 are thunderstorms. Codes outside these groups show no word.
+static const char *prv_weather_word(int code) {
+  if (code == 0)                return "clear";
+  if (code == 1 || code == 2)   return "partly cloudy";
+  if (code == 3)                return "cloudy";           // overcast
+  if (code == 45 || code == 48) return "foggy";
+  if (code >= 51 && code <= 67) return "rainy";            // drizzle, rain, freezing rain
+  if (code >= 71 && code <= 77) return "snowy";            // snow, snow grains
+  if (code >= 80 && code <= 82) return "rainy";            // rain showers
+  if (code >= 85 && code <= 86) return "snowy";            // snow showers
+  if (code >= 95 && code <= 99) return "stormy";           // thunderstorm, with or without hail
+  return NULL;
 }
 
 static const char *s_day_names[]        = {"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"};
@@ -1270,9 +1350,7 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
 
     case SLOT_WEATHER: {
       if (!have_temp) return false;
-      const char *desc = (s_weather_code==0)?"clear":(s_weather_code<=3)?"partly cloudy":
-        (s_weather_code<=48)?"foggy":(s_weather_code<=69)?"rainy":
-        (s_weather_code<=79)?"snowy":(s_weather_code<=99)?"stormy":NULL;
+      const char *desc = prv_weather_word(s_weather_code);
       if (desc) FORM(fb, "%d %c, %s", tu, u, desc);
       FORM(fb, "%d %c", tu, u);
       break; }
@@ -1292,8 +1370,9 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
     // ---- Sun & light ----
     case SLOT_SUNRISE:
     case SLOT_SUNSET: {
-      int m = (slot == SLOT_SUNRISE) ? s_sunrise_min : s_sunset_min;
-      if (m < 0) return false;
+      int rise_m, set_m;
+      if (!prv_sun_minutes(&rise_m, &set_m)) return false;
+      int m = (slot == SLOT_SUNRISE) ? rise_m : set_m;
       char a[12], b[12];
       prv_fmt_time_min(a, sizeof(a), m, false);
       prv_fmt_time_min(b, sizeof(b), m, true);
@@ -1301,8 +1380,9 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       break; }
 
     case SLOT_DAYLIGHT: {   // day length
-      if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
-      int mins = s_sunset_min - s_sunrise_min; if (mins < 0) mins = 0;
+      time_t r, s, nr;
+      if (!prv_solar_window(time(NULL), &r, &s, &nr)) return false;
+      int mins = (int)((s - r) / 60);
       FORM(fb, "%dh %02dm daylight", mins / 60, mins % 60);   // says which of the two sun durations
       FORM(fb, "%dh %02dm", mins / 60, mins % 60);
       FORM(fb, "%dh%02dm",  mins / 60, mins % 60);
@@ -1334,12 +1414,13 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
 
     // ---- Combos without health data ----
     case SLOT_SUN_TIMES: {
-      if (s_sunrise_min < 0 || s_sunset_min < 0) return false;
+      int rise_m, set_m;
+      if (!prv_sun_minutes(&rise_m, &set_m)) return false;
       char r1[12], s1[12], r2[12], s2[12];
-      prv_fmt_time_min(r1, sizeof(r1), s_sunrise_min, false);
-      prv_fmt_time_min(s1, sizeof(s1), s_sunset_min,  false);
-      prv_fmt_time_min(r2, sizeof(r2), s_sunrise_min, true);
-      prv_fmt_time_min(s2, sizeof(s2), s_sunset_min,  true);
+      prv_fmt_time_min(r1, sizeof(r1), rise_m, false);
+      prv_fmt_time_min(s1, sizeof(s1), set_m,  false);
+      prv_fmt_time_min(r2, sizeof(r2), rise_m, true);
+      prv_fmt_time_min(s2, sizeof(s2), set_m,  true);
       FORM(fb, "%s" DOT "%s", r1, s1);
       FORM(fb, "%s" DOT "%s", r2, s2);
       FORM(fb, "%s", r2);
@@ -2502,49 +2583,61 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   t = dict_find(iter, MESSAGE_KEY_WeatherTempF); if(t) { s_weather_temp_f=(int)t->value->int32; s_weather_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_WeatherTempC); if(t) s_weather_temp_c=(int)t->value->int32;
   t = dict_find(iter, MESSAGE_KEY_WeatherCode);  if(t) s_weather_code=(int)t->value->int32;
+  // Sun times arrive as Unix seconds. Each is kept as a full time (see prv_solar_window); a set that arrives is
+  // stamped so it can age out if the phone goes quiet for days.
   t = dict_find(iter, MESSAGE_KEY_SunriseTime);
-  if(t){time_t ts=(time_t)(uint32_t)t->value->uint32;struct tm*lt=localtime(&ts);if(lt)s_sunrise_min=lt->tm_hour*60+lt->tm_min;}
+  if(t) { s_sunrise_ts = (time_t)(uint32_t)t->value->uint32; s_solar_rx_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_SunsetTime);
-  if(t){time_t ts=(time_t)(uint32_t)t->value->uint32;struct tm*lt=localtime(&ts);if(lt)s_sunset_min=lt->tm_hour*60+lt->tm_min;}
+  if(t) { s_sunset_ts = (time_t)(uint32_t)t->value->uint32; s_solar_rx_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_UvIndex);
   if(t) { s_uv_index = (int)t->value->int32; s_uv_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_AqiIndex);
   if(t) { s_aqi = (int)t->value->int32; s_aqi_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_SunriseTomorrow);
-  if(t){time_t ts=(time_t)(uint32_t)t->value->uint32;struct tm*lt=localtime(&ts);if(lt)s_sunrise_tom_min=lt->tm_hour*60+lt->tm_min;}
+  if(t) { s_sunrise_tom_ts = (time_t)(uint32_t)t->value->uint32; s_solar_rx_ts = time(NULL); }
+
+  // Settings from the config page. Each value is checked before use: a mode out of range falls back to the
+  // shipping default rather than Debug, and the config is written to flash only when a settings key arrived,
+  // never on the half-hourly weather update.
+  bool cfg_changed = false;
   t = dict_find(iter, MESSAGE_KEY_CfgInfoMode);
-  if(t) s_cfg_info_mode = (InfoMode)(t->value->int32 & 0x7);
+  if(t) { int m = (int)t->value->int32;
+          s_cfg_info_mode = (m >= INFO_MODE_DEBUG && m <= INFO_MODE_SHAKE1) ? (InfoMode)m : INFO_MODE_SHAKE1;
+          cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgInfoLayout);
-  if(t) s_cfg_info_layout = (InfoLayout)(t->value->int32 & 0x3);
+  if(t) { int l = (int)t->value->int32;
+          s_cfg_info_layout = (l >= INFO_LAYOUT_WIDE && l <= INFO_LAYOUT_STACK_R) ? (InfoLayout)l : INFO_LAYOUT_STACK_L;
+          cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgTempUnit);
-  if(t) s_cfg_temp_f = (t->value->int32 == 0);
+  if(t) { s_cfg_temp_f = (t->value->int32 == 0); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgDistUnit);
-  if(t) s_cfg_dist_mi = (t->value->int32 == 0);
+  if(t) { s_cfg_dist_mi = (t->value->int32 == 0); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgInvert);
-  if(t) s_cfg_invert = (t->value->int32 != 0);
+  if(t) { s_cfg_invert = (t->value->int32 != 0); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorMode);
-  if(t) s_cfg_color_mode = (int)t->value->int32;
+  if(t) { s_cfg_color_mode = prv_valid_color_mode((int)t->value->int32); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorBg);
-  if(t) s_cfg_col_bg = (uint8_t)(t->value->int32 & 0x3f);
+  if(t) { s_cfg_col_bg = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorDigH);
-  if(t) s_cfg_col_dig_h = (uint8_t)(t->value->int32 & 0x3f);
+  if(t) { s_cfg_col_dig_h = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorDigM);
-  if(t) s_cfg_col_dig_m = (uint8_t)(t->value->int32 & 0x3f);
+  if(t) { s_cfg_col_dig_m = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorShadow);
-  if(t) s_cfg_col_shadow = (uint8_t)(t->value->int32 & 0x3f);
+  if(t) { s_cfg_col_shadow = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorInfo);
-  if(t) s_cfg_col_info = (uint8_t)(t->value->int32 & 0x3f);
+  if(t) { s_cfg_col_info = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorColon);
-  if(t) s_cfg_col_colon = (uint8_t)(t->value->int32 & 0x3f);
+  if(t) { s_cfg_col_colon = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
   for (int i = 0; i < WIDE_SLOTS; i++) {
     t = dict_find(iter, MESSAGE_KEY_CfgWide1 + i);
-    if(t) s_cfg_wide[i] = prv_valid_slot((int)t->value->int32);
+    if(t) { s_cfg_wide[i] = prv_valid_slot((int)t->value->int32); cfg_changed = true; }
   }
   for (int i = 0; i < STACK_SLOTS; i++) {
     t = dict_find(iter, MESSAGE_KEY_CfgStack1 + i);
-    if(t) s_cfg_stack[i] = prv_valid_slot((int)t->value->int32);
+    if(t) { s_cfg_stack[i] = prv_valid_slot((int)t->value->int32); cfg_changed = true; }
   }
-  prv_save_config(); prv_update_targets(); layer_mark_dirty(s_canvas_layer);
+  if (cfg_changed) prv_save_config();
+  prv_update_targets(); layer_mark_dirty(s_canvas_layer);
 }
 static void window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
