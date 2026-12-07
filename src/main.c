@@ -457,8 +457,14 @@ static InfoLine s_above_lines[WIDE_BLOCK_LINES];
 static InfoLine s_below_lines[WIDE_BLOCK_LINES];
 static InfoLine s_col_lines[INFO_LINES_MAX];
 
-static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 31, 17, 15 };
-static int  s_cfg_stack[STACK_SLOTS] = { 1, 3, 6, 9, 11, 5, 15, 16 };
+// First-run lines, until the phone sends settings (the phone's DEFAULT_SETTINGS in src/pkjs/index.js must match).
+// Wide: day & date, weather / steps · distance, sun times, battery (· "no bt" when the phone is lost).
+// Stacked: day & date, steps, pace, heart rate, weather, battery, and "no bt" only when the phone is lost. Lines
+// with nothing to show hide (heart rate without a sensor, pace before there is one, health on aplite), and short
+// screens drop lines from the bottom. 2026-12-07: the stack had both Day and Day & date, and wide had no lost-phone
+// line. Sterling will set the shipping defaults himself; these are a sensible start.
+static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 31, 17, 20 };
+static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 9, 11, 5, 15, 16, 0 };
 static bool s_cfg_temp_f    = true;
 static bool s_cfg_dist_mi   = true;
 static bool s_cfg_invert    = false;

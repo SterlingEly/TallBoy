@@ -33,8 +33,9 @@ var STORAGE_KEY = 'tallboy_settings_v362';
 var DEFAULT_SETTINGS = {
   v: 2,   // settings format: 2 = v3.71 slot IDs (see loadSettings)
   infoMode:   4, infoLayout: 1,   // 4 = "1 min" (default from v3.72; was 0 = debug)
-  wide:    [3, 5, 0, 31, 17, 15],
-  stack:   [1, 3, 6, 9, 11, 5, 15, 16],
+  // First-run lines; must match s_cfg_wide / s_cfg_stack in src/main.c (see there for what each is).
+  wide:    [3, 5, 0, 31, 17, 20],
+  stack:   [3, 6, 9, 11, 5, 15, 16, 0],
   tempUnit: 0, distUnit: 0, invert: 0,
   leadingZero: 1,   // 12-hour clock: 1 shows 08:04, 0 shows 8:04
   colorMode: 3,
