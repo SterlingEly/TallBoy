@@ -127,7 +127,6 @@ typedef enum {
 #define LAYOUT_INFO    1
 #define LAYOUT_STACK_R 2
 #define LAYOUT_STACK_L 3
-#define SHAKE_LEN      7
 
 typedef enum {
   INFO_MODE_DEBUG    = 0,
@@ -339,7 +338,6 @@ static const int EASE[10] = { 4, 6, 8, 10, 12, 12, 10, 8, 6, 4 };
 #define ANIM_OVERSHOOT    UNIT
 #define ANTICIPATION_PX   HALF_UNIT
 #define ANTICIPATION_MS   16
-#define COUNTDOWN_HOLD_MS 120
 #define BLINK_REPS        2
 #define BLINK_STEP        8
 #define DOT               " \xc2\xb7 "
@@ -352,10 +350,12 @@ static const int EASE[10] = { 4, 6, 8, 10, 12, 12, 10, 8, 6, 4 };
 #define QUICK_LOOK_ACTIVE(ub_h)  ((ub_h) < (SCREEN_H - UNIT))
 #define BOTTOM_MARGIN(ub_h)      (QUICK_LOOK_ACTIVE(ub_h) ? MARGIN_DIGIT : MARGIN_OUTER)
 
-typedef enum { CD_SHRINK, CD_HOLD_MIN, CD_EXPAND, CD_HOLD_MAX } CdSubPhase;
+// Animation phases. Two older ones were removed on 2026-12-07 because nothing ever started them: a 9-to-0
+// countdown intro (PHASE_COUNTDOWN) and a bounce on shake (PHASE_SHAKE_CYCLE). Both are in git history (v3.70 and
+// earlier) if a launch animation is ever wanted; Sterling has ideas for one.
 typedef enum {
-  PHASE_COUNTDOWN, PHASE_BLINK, PHASE_DONE,
-  PHASE_ANTICIPATE, PHASE_SQUISH, PHASE_EXPAND, PHASE_SHAKE_CYCLE,
+  PHASE_BLINK, PHASE_DONE,
+  PHASE_ANTICIPATE, PHASE_SQUISH, PHASE_EXPAND,
   PHASE_SPLIT_V, PHASE_SPLIT_H, PHASE_MERGE_H, PHASE_MERGE_V
 } Phase;
 
@@ -422,8 +422,6 @@ static GColor     s_fg, s_bg, s_fg_hr, s_fg_mn, s_fg_colon, s_shadow_col;
 static Phase      s_phase = PHASE_DONE;
 static int        s_anim_step = 0, s_anim_rep = 0;
 static bool       s_going_down = true, s_overshot = false;
-static int        s_countdown_digit = 9;
-static CdSubPhase s_cd_sub = CD_HOLD_MAX;
 static AppTimer  *s_timer = NULL;
 static AppTimer  *s_shake1_timer = NULL;
 static bool       s_digit_pending = false;
@@ -2365,10 +2363,6 @@ static bool prv_info_slide_step_fn(void) {
   }
   return false;
 }
-static void prv_start_blink(void) {
-  s_h = s_target_h; s_going_down = true; s_anim_rep = 0; s_overshot = false;
-  s_phase = PHASE_BLINK; layer_mark_dirty(s_canvas_layer); schedule(ANIM_STEP_MS);
-}
 static void prv_info_slide_in(void) {
   s_info_slide = INFO_SLIDE_DIST; s_info_slide_dir = -1; s_info_slide_step = 0;
 }
@@ -2497,20 +2491,6 @@ static void timer_cb(void *data) {
     case PHASE_ANTICIPATE:
       s_h += ANTICIPATION_PX; layer_mark_dirty(s_canvas_layer);
       s_phase = PHASE_SQUISH; s_ease_idx = 0; s_h_min = H_MIN; schedule(ANIM_STEP_MS); break;
-    case PHASE_COUNTDOWN:
-      switch (s_cd_sub) {
-        case CD_SHRINK:
-          s_h -= BLINK_STEP; layer_mark_dirty(s_canvas_layer);
-          if (s_h<=H_MIN) { s_h=H_MIN; s_cd_sub=CD_HOLD_MIN; schedule(ANIM_SNAP_MS); }
-          else { schedule(ANIM_STEP_MS); } break;
-        case CD_HOLD_MIN:
-          if (s_countdown_digit==0) { prv_start_blink(); break; }
-          s_countdown_digit--; layer_mark_dirty(s_canvas_layer);
-          s_cd_sub=CD_EXPAND; s_ease_idx=0; s_overshot=false; schedule(ANIM_STEP_MS); break;
-        case CD_EXPAND: { bool d=prv_ease_expand_step(); layer_mark_dirty(s_canvas_layer);
-          if(d){s_cd_sub=CD_HOLD_MAX;schedule(COUNTDOWN_HOLD_MS);} break; }
-        case CD_HOLD_MAX: s_cd_sub=CD_SHRINK; schedule(ANIM_STEP_MS); break;
-      } break;
     case PHASE_BLINK:
       if (s_going_down) {
         s_h -= BLINK_STEP; layer_mark_dirty(s_canvas_layer);
@@ -2542,12 +2522,6 @@ static void timer_cb(void *data) {
       layer_mark_dirty(s_canvas_layer);
       if(d){ s_expand_no_overshoot=false; s_phase=PHASE_DONE; layer_mark_dirty(s_canvas_layer); }
       break; }
-    case PHASE_SHAKE_CYCLE: {
-      static const int OFF[SHAKE_LEN]={0,-UNIT,-(UNIT*2),-(UNIT*3),-(UNIT*2),-UNIT,0};
-      if(++s_anim_step<SHAKE_LEN) {
-        int h=s_target_h+OFF[s_anim_step]; s_h=h<H_ABSOLUTE_MIN?H_ABSOLUTE_MIN:h;
-        layer_mark_dirty(s_canvas_layer); schedule(ANIM_STEP_MS);
-      } else { s_h=s_target_h; s_phase=PHASE_DONE; layer_mark_dirty(s_canvas_layer); } break; }
     case PHASE_SPLIT_V:
       if (++s_anim_step < SPLIT_V_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
       else { layer_mark_dirty(s_canvas_layer); prv_start_split_h(); } break;
