@@ -1077,10 +1077,40 @@ static void draw_colon_dot(GContext *ctx, int slot_x, int cy, int dx, int dy,
   graphics_fill_radial(ctx, GRect(ddx - r, dot_y - r, r * 2, r * 2),
     GOvalScaleModeFitCircle, (uint16_t)r, 0, DEG_TO_TRIGANGLE(360));
 }
+// Lost phone at rest (2026-12-07): with the info lines hidden, the face had no sign that the phone was gone. A
+// small Bluetooth rune now sits in the colon, between its two dots, in the colon's color (and with its shadow).
+// The colon column is the one free space in the full-time view (about 3 UNITs between the glyphs); the rune is
+// one UNIT wide and up to two tall. It goes as soon as the phone is back. Drawn in the current stroke color.
+static void draw_bt_rune(GContext *ctx, int x, int cy, int h) {
+  int w = UNIT / 2;               // half-width: the arrowheads reach this far either side of the stem
+  int t = cy - h / 2, b = t + h;  // top and bottom of the stem
+  int q1 = t + h / 4, q3 = t + (h * 3) / 4;
+  graphics_context_set_stroke_width(ctx, 1);
+  // Each stroke is drawn twice, a pixel apart, so it reads at a glance on every screen (aplite draws 1px lines).
+  for (int o = 0; o <= 1; o++) {
+    graphics_draw_line(ctx, GPoint(x + o, t), GPoint(x + o, b));              // stem
+    graphics_draw_line(ctx, GPoint(x + o, t), GPoint(x + w + o, q1));         // upper arrowhead
+    graphics_draw_line(ctx, GPoint(x + w + o, q1), GPoint(x - w + o, q3));
+    graphics_draw_line(ctx, GPoint(x - w + o, q1), GPoint(x + w + o, q3));    // lower arrowhead
+    graphics_draw_line(ctx, GPoint(x + w + o, q3), GPoint(x + o, b));
+  }
+}
+
+// The full-height colon (full and wide views) in col; with the lost-phone rune between the dots when needed.
 static void draw_colon_vec(GContext *ctx, int slot_x, int cy, int h, int dx, int dy,
-                            int ub_top, int ub_bot) {
+                            int ub_top, int ub_bot, GColor col) {
+  graphics_context_set_fill_color(ctx, col);
   draw_colon_dot(ctx, slot_x, cy - h/4 + 2, dx, dy, ub_top, ub_bot);
   draw_colon_dot(ctx, slot_x, cy + h/4 - 2, dx, dy, ub_top, ub_bot);
+  if (!s_bt_connected) {
+    // Room between the dots, less a UNIT of air above and below; skipped mid-squish when it gets too small.
+    int room = (h / 2 - 4) - UNIT - 2 * UNIT;
+    int rh = (room < 2 * UNIT) ? room : 2 * UNIT;
+    if (rh >= UNIT) {
+      graphics_context_set_stroke_color(ctx, col);
+      draw_bt_rune(ctx, slot_x + SLOT_W / 2 + dx - 1, cy + dy, rh);
+    }
+  }
 }
 static void draw_colon_split(GContext *ctx, int slot_x,
                               int top_cy, int bot_cy, int dx, int dy,
@@ -1103,8 +1133,7 @@ static void draw_digits_full(GContext *ctx, int h_tens, int h_ones, int m_tens, 
   graphics_context_set_fill_color(ctx, col_h);
   draw_digit_vec(ctx, h_tens, SLOT_H_TENS - sh, cy, h, dx, dy);
   draw_digit_vec(ctx, h_ones, SLOT_H_ONES - sh, cy, h, dx, dy);
-  graphics_context_set_fill_color(ctx, col_colon);
-  draw_colon_vec(ctx, COLON_SLOT_X - sh, cy, h, dx, dy, ub_top, ub_bot);
+  draw_colon_vec(ctx, COLON_SLOT_X - sh, cy, h, dx, dy, ub_top, ub_bot, col_colon);
   graphics_context_set_fill_color(ctx, col_m);
   draw_digit_vec(ctx, m_tens, SLOT_M_TENS - sh, cy, h, dx, dy);
   draw_digit_vec(ctx, m_ones, SLOT_M_ONES - sh, cy, h, dx, dy);
@@ -1141,8 +1170,7 @@ static void draw_digits_full_round(GContext *ctx, int h_tens, int h_ones, int m_
   // The colon takes the inner columns' height, as before.
   int hi, ci;
   prv_round_fit((h < ROUND_INNER_H) ? h : ROUND_INNER_H, cy, obs_bot, &hi, &ci);
-  graphics_context_set_fill_color(ctx, col_colon);
-  draw_colon_vec(ctx, COLON_SLOT_X - prv_lz_row_shift(), ci, hi, dx, dy, ub_top, ub_bot);
+  draw_colon_vec(ctx, COLON_SLOT_X - prv_lz_row_shift(), ci, hi, dx, dy, ub_top, ub_bot, col_colon);
 }
 #endif
 #if !defined(PBL_ROUND)  // rect only: round draws stacked digits in its own pass
