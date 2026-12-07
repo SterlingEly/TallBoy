@@ -452,22 +452,24 @@ var THEMES = [
 // ------------------------------------------------------------
 // Page CSS. The theme sets --accent (buttons, switches, the selected segment) and --ink (text drawn on the accent);
 // theme.css adds the face's own touches (Radium's lume glow, for example).
+// Grey text is kept at #999 or lighter on the near-black cards so helper notes stay readable (about 6:1).
+// --ink should be whichever of black or white reads best on --accent: on the mid-tone accents used here, black.
 // ------------------------------------------------------------
 var CSS = ''
   + '*{box-sizing:border-box}'
   + 'body{font-family:-apple-system,Roboto,Helvetica,Arial,sans-serif;background:#111;color:#fff;margin:0 auto;padding:16px 16px 28px;max-width:480px}'
   + 'h1{font-size:24px;margin:0 0 2px;letter-spacing:-0.5px}'
   + 'h1 span{color:var(--accent)}'
-  + 'p.sub{color:#666;font-size:13px;margin:0 0 18px}'
-  + 'h2{font-size:11px;text-transform:uppercase;color:#777;letter-spacing:1.5px;margin:20px 0 6px}'
+  + 'p.sub{color:#999;font-size:13px;margin:0 0 18px}'
+  + 'h2{font-size:11px;text-transform:uppercase;color:#999;letter-spacing:1.5px;margin:20px 0 6px}'
   + '.card{background:#1a1a1a;border-radius:10px;overflow:hidden}'
   + '.row,.field{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid #222}'
   + '.row:last-child,.field:last-child{border-bottom:none}'
   + '.row label{font-size:15px;color:#ddd;flex:1}'
   + '.field label{font-size:14px;color:#aaa;white-space:nowrap;min-width:64px}'
   + 'select{flex:1;min-width:0;background:#242424;color:#ddd;border:1px solid #333;border-radius:6px;padding:6px 8px;font-size:14px}'
-  + '.cap{display:block;font-size:12px;color:#888;padding:10px 14px 0}'
-  + '.note{display:block;font-size:12px;color:#666;line-height:1.45;padding:2px 14px 10px}'
+  + '.cap{display:block;font-size:12px;color:#aaa;padding:10px 14px 0}'
+  + '.note{display:block;font-size:12px;color:#999;line-height:1.45;padding:2px 14px 10px}'
   + '.seg{display:flex;gap:6px;padding:8px 14px 12px}'
   + '.seg input{display:none}'
   + '.seg label{flex:1;text-align:center;padding:8px 4px;border-radius:7px;background:#242424;font-size:13px;cursor:pointer;color:#aaa;line-height:1.25}'
