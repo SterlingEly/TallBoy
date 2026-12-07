@@ -106,6 +106,23 @@ SCENARIOS = {
     "nozero_wide": dict(lead_zero=False, info=WIDE, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
     "nozero_stack_l": dict(lead_zero=False, info=STACK_L, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
     "nozero_stack_r": dict(lead_zero=False, info=STACK_R, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
+    # 2026-12-07 fixes.
+    # Phone lost at rest: the Bluetooth rune in the colon (health platforms; BT can only be faked there).
+    "lost_full": dict(bt=False),
+    # The first-run lines, stacked: heart rate shows only where the watch has a sensor; the phone is lost.
+    "defaults_stack": dict(info=STACK_L, stack=[DAY_DATE, STEPS, PACE, HEART, WEATHER, BATTERY, BLUETOOTH, EMPTY],
+                           bt=False),
+    # Just after midnight: 120 steps against a typical 40. Under the 300 floor, so black and no pace line.
+    "pace_floor": dict(info=STACK_L, stack=[DAY_DATE, STEPS, PACE, EXP_PACE, WEATHER, BATTERY, EMPTY, EMPTY],
+                       steps=120, expected=40, when=datetime.datetime(2026, 9, 30, 0, 40, tzinfo=TZ)),
+    # An early walk: 900 steps at 6:10 against a typical 40. 300 is the yardstick, so 300%: blue.
+    "pace_early": dict(info=STACK_L, stack=[DAY_DATE, STEPS, PACE, EXP_PACE, WEATHER, BATTERY, EMPTY, EMPTY],
+                       steps=900, expected=40, when=datetime.datetime(2026, 9, 30, 6, 10, tzinfo=TZ)),
+    # Past 1000% the face goes black again, with white digits even on the Light palette.
+    "pace_black": dict(color=PACE_LIGHT, steps=45000, expected=4000),
+    # Sun times follow a 24h watch.
+    "sun_24h": dict(info=STACK_R, clock="24h", stack=[DAY_DATE, SUN_TIMES, SUNRISE, SUNSET, WEATHER, EMPTY, EMPTY, EMPTY],
+                    when=datetime.datetime(2026, 9, 30, 18, 30, tzinfo=TZ)),
 }
 
 
@@ -132,7 +149,9 @@ def header(s):
     health = [
         "s_steps = %d; s_steps_expected = %d; s_steps_typical_day = %d;" % (s["steps"], s["expected"], s["typical_day"]),
         "s_distance_m = %d; s_calories = %d; s_calories_resting = %d;" % (s["distance_m"], s["cal_active"], s["cal_resting"]),
-        "s_heart_rate = %d; s_heart_rate_valid = %s; s_sleep_seconds = %d;" % (s["hr"], "true" if s["hr"] > 0 else "false", s["sleep_s"]),
+        # Heart rate only where the watch has a sensor (s_has_hr), as on a real watch.
+        "if (s_has_hr) { s_heart_rate = %d; s_heart_rate_valid = %s; }" % (s["hr"], "true" if s["hr"] > 0 else "false"),
+        "s_sleep_seconds = %d;" % s["sleep_s"],
         # The emulator can't take a screenshot with BT off, so "no bt" is faked here (health platforms only).
         "s_bt_connected = %s;" % ("true" if s["bt"] else "false"),
     ]
