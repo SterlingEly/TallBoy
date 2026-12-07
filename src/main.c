@@ -1279,9 +1279,12 @@ static void prv_fmt_k(char *buf, int len, int n) {
 }
 #endif
 
-// Minutes after midnight -> "6:42am", or "6:42a" when short.
+// Minutes after midnight -> "6:42am", or "6:42a" when short. Follows the watch's own 12/24h setting, like the big
+// digits do: on a 24h watch it is "06:42" (and short_ampm changes nothing). Before 2026-12-07 sun times were 12h
+// even on a 24h watch.
 static void prv_fmt_time_min(char *buf, int len, int m, bool short_ampm) {
   if (m<0) { snprintf(buf,len,"--"); return; }
+  if (clock_is_24h_style()) { snprintf(buf, len, "%02d:%02d", (m / 60) % 24, m % 60); return; }
   int h=(m/60)%12; if(!h)h=12;
   const char *ap = (m < 720) ? (short_ampm ? "a" : "am") : (short_ampm ? "p" : "pm");
   snprintf(buf,len,"%d:%02d%s",h,m%60,ap);
