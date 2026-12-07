@@ -432,6 +432,11 @@ static bool       s_charging = false, s_bt_connected = true;
 #if defined(PBL_HEALTH)
 static int        s_steps = 0, s_distance_m = 0, s_calories = 0, s_calories_resting = 0, s_heart_rate = 0;
 static bool       s_heart_rate_valid = false;
+// Whether this watch has a heart-rate sensor: every Pebble Time 2 (emery) and the HR model of the Pebble 2 (diorite);
+// no other Pebble has one. Set in init. Without a sensor the heart line hides instead of reading "-- bpm" forever,
+// so the default line list can include heart rate on every watch (2026-12-07). A real reading ever arriving also
+// counts as a sensor, in case a future model isn't listed in prv_watch_has_hr.
+static bool       s_has_hr = false;
 static int        s_steps_expected = -1;    // typical steps at current time of day (same-day-of-week avg)
 static int        s_steps_typical_day = -1; // typical full-day step total (same-day-of-week avg)
 static int        s_sleep_seconds = -1;     // sleep since 6pm yesterday; -1 = unavailable
@@ -729,7 +734,7 @@ static void prv_update_health(void) {
            HealthAggregationAvg, HealthServiceTimeScopeOnce);
   if (mask & HealthServiceAccessibilityMaskAvailable) {
     int bpm = (int)health_service_peek_current_value(HealthMetricHeartRateBPM);
-    if (bpm > 0) { s_heart_rate = bpm; s_heart_rate_valid = true; }
+    if (bpm > 0) { s_heart_rate = bpm; s_heart_rate_valid = true; s_has_hr = true; }
   }
 
   // Typical steps at current time of day (same-day-of-week, up to 4 past weeks)
@@ -1602,6 +1607,7 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
 
     // ---- Body ----
     case SLOT_HEART:
+      if (!s_has_hr && !s_heart_rate_valid) return false;   // no sensor on this watch
       if (s_heart_rate_valid || s_heart_rate > 0) {
         FORM(fb, "%d bpm", s_heart_rate); FORM(fb, "%d", s_heart_rate);
       } else {
@@ -2795,7 +2801,23 @@ static void window_unload(Window *window) {
   prv_cancel_shake1();
   layer_destroy(s_canvas_layer);
 }
+#if defined(PBL_HEALTH)
+// See s_has_hr.
+static bool prv_watch_has_hr(void) {
+#if defined(PBL_PLATFORM_EMERY)
+  return true;                                    // Pebble Time 2, old and new: all have the sensor
+#elif defined(PBL_PLATFORM_DIORITE)
+  return watch_info_get_model() == WATCH_INFO_MODEL_PEBBLE_2_HR;   // the SE and Pebble 2 Duo don't
+#else
+  return false;                                   // basalt, chalk, gabbro, flint
+#endif
+}
+#endif
+
 static void init(void) {
+#if defined(PBL_HEALTH)
+  s_has_hr = prv_watch_has_hr();
+#endif
   s_fg = GColorWhite; s_fg_hr = GColorWhite; s_fg_mn = GColorWhite; s_fg_colon = GColorWhite;
   s_bg = GColorBlack; s_shadow_col = GColorBlack;
   prv_load_config();
