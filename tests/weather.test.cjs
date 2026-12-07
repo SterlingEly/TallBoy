@@ -70,3 +70,27 @@ runCase('a timed-out request sends nothing and does not throw', () => {
   assert.deepEqual(test(src, {current: {uv_index: 5}}, 'timeout'), []);
   assert.deepEqual(test(src, {current: {us_aqi: 5}}, 'timeout', 'fetchAqi'), []);
 });
+runCase('a failed location fix falls back to the last known position', () => {
+  // One shared phone storage; the first run gets a fix, the second can't.
+  const store={}, urls=[], localStorage={getItem:(k)=>(k in store ? store[k] : null), setItem:(k,v)=>{store[k]=String(v);}};
+  const quiet={log(){}, warn(){}, error(){}};
+  function run(geo) {
+    const messages=[];
+    function XHR() { this.status=200; this.responseText=JSON.stringify({current:{uv_index:2}}); }
+    XHR.prototype.open=function(method, url){ urls.push(url); };
+    XHR.prototype.send=function(){ this.onload(); };
+    const context={Pebble:{addEventListener(){},sendAppMessage(msg){messages.push(msg);}}, console:quiet,
+      navigator:{geolocation:{getCurrentPosition:geo}}, XMLHttpRequest:XHR, localStorage,
+      require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
+    vm.createContext(context); vm.runInContext(src,context); vm.runInContext('fetchWeather()',context);
+    return messages.length;
+  }
+  // No fix and nothing remembered yet: nothing is fetched.
+  assert.equal(run((ok, fail) => fail({message: 'no fix'})), 0);
+  assert.equal(urls.length, 0);
+  // A fix is remembered, rounded to about 1 km.
+  assert.equal(run((ok) => ok({coords: {latitude: 40.71234, longitude: -74.00567}})), 1);
+  // The next failed fix uses it.
+  assert.equal(run((ok, fail) => fail(undefined)), 1);
+  assert.match(urls[1], /latitude=40\.71&longitude=-74\.01/);
+});

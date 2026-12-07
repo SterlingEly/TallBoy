@@ -173,9 +173,42 @@ function localTimestamp(values, index) {
   return isFinite(time) ? Math.round(time / 1000) : 0;
 }
 
+// The last place the phone reported, kept so a failed location request (no fix indoors, location briefly off)
+// still brings weather and sun times for where the watch most likely is, instead of nothing. Only latitude and
+// longitude are kept, on the phone, rounded to about 1 km, which is all the forecasts need. Added 2026-12-07,
+// the same as Radium 2.
+var LAST_POS_KEY = 'tallboy_last_position';
+
+function saveLastPosition(lat, lon) {
+  try {
+    localStorage.setItem(LAST_POS_KEY, JSON.stringify({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 }));
+  } catch (e) { /* storage full or unavailable: the next fix tries again */ }
+}
+
+function loadLastPosition() {
+  var p = null;
+  try { p = JSON.parse(localStorage.getItem(LAST_POS_KEY) || 'null'); } catch (e) { return null; }
+  return (p && isNumber(p.lat) && isNumber(p.lon)) ? p : null;
+}
+
+// Calls use(lat, lon) with the phone's position, or with the last known one when the phone can't get a fix.
+// label names the caller in the log.
+function withPosition(label, use) {
+  navigator.geolocation.getCurrentPosition(
+    function(pos) {
+      saveLastPosition(pos.coords.latitude, pos.coords.longitude);
+      use(pos.coords.latitude, pos.coords.longitude);
+    },
+    function(err) {
+      var last = loadLastPosition();
+      console.log(label + ' geo error: ' + (err && err.message) + (last ? '; using the last known position' : ''));
+      if (last) use(last.lat, last.lon);
+    },
+    { timeout: 15000, maximumAge: 300000 });
+}
+
 function fetchWeather() {
-  navigator.geolocation.getCurrentPosition(function(pos) {
-    var lat = pos.coords.latitude, lon = pos.coords.longitude;
+  withPosition('Weather', function(lat, lon) {
     var url = 'https://api.open-meteo.com/v1/forecast'
       + '?latitude=' + lat + '&longitude=' + lon
       + '&current=temperature_2m,weather_code,uv_index'
@@ -208,8 +241,7 @@ function fetchWeather() {
         function() { console.log('Weather data sent'); },
         function(e) { console.log('Weather error: ' + sendErrorText(e)); });
     }, function(err) { console.log('Weather fetch error: ' + err); });
-  }, function(e) { console.log('Geo error: ' + (e && e.message)); },
-  { timeout: 15000, maximumAge: 300000 });
+  });
 }
 
 // ============================================================
@@ -219,8 +251,7 @@ function fetchWeather() {
 // Fetched on connect and every 30 minutes alongside weather.
 // ============================================================
 function fetchAqi() {
-  navigator.geolocation.getCurrentPosition(function(pos) {
-    var lat = pos.coords.latitude, lon = pos.coords.longitude;
+  withPosition('AQI', function(lat, lon) {
     var url = 'https://air-quality-api.open-meteo.com/v1/air-quality'
       + '?latitude=' + lat + '&longitude=' + lon
       + '&current=us_aqi'
@@ -233,8 +264,7 @@ function fetchAqi() {
           function(e) { console.log('AQI send error: ' + sendErrorText(e)); });
       }
     }, function(err) { console.log('AQI fetch error: ' + err); });
-  }, function(e) { console.log('AQI geo error: ' + (e && e.message)); },
-  { timeout: 15000, maximumAge: 300000 });
+  });
 }
 
 // ============================================================
