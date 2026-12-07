@@ -4,6 +4,20 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Design calls (2026-12-07; built 7/7, emulator only)
+Sterling's answers to the open design questions after the peer review. No version bump.
+- **Pace after midnight:** just after midnight both today's steps and typical-by-now are tiny, so the color swung wildly. The background and the pace line now wait until either number reaches 300 steps, and until typical-by-now reaches 300, 300 is the yardstick. So an early walk still turns the face blue at once (900 steps at 6:10 reads 300%), and once typical-by-now passes 300 nothing changes. Same rule as Radium 2.
+- **Black above 1000%:** past 1000% the face goes black again in every palette, with white digits: the spectrum ends where the day started. The code had drifted to magenta for everything above 700%.
+- **Sun times follow the watch:** sunrise and sunset read "06:42" and "18:42" on a 24-hour watch, like the big time. Before, they were always 12-hour. The face never forces either setting.
+- **Weather survives a relaunch:** the last weather, UV, AQI and sun times are saved with the time they arrived (persist key 8), so after a notification, the app menu or a settings save they show again at once instead of blank lines until the next fetch. Weather, UV and AQI still hide 3 hours after they arrived; sun times keep their 3-day limit.
+- **Lost phone at rest:** with the info lines hidden (the "1 min" mode at rest), nothing showed that the phone was gone. A small Bluetooth mark now sits between the colon's two dots, in the colon's color, while the phone is disconnected. It is skipped when a squish leaves no room.
+- **Heart rate only where there is a sensor:** only the Pebble Time 2 (emery) and the Pebble 2 HR have one. The face checks the model at start and hides the heart line elsewhere instead of showing "-- bpm" forever. A real reading always shows.
+- **First-run info lines:** stacked starts with Day & date, steps, pace, heart rate, weather, battery and Bluetooth (which shows only when the phone is lost); it showed both Day and Day & date before. Wide ends with battery and "no bt". Watch and phone defaults match. Sterling will set the shipping defaults himself.
+- **Weather without a fresh fix:** when the phone can't get a location (indoors, location briefly off), weather, AQI and sun times are fetched for the last position that worked instead of not at all. Test in `tests/weather.test.cjs`.
+- **Settings page contrast:** helper notes, captions and section titles are lighter grey (#999 to #aaa, about 6:1 on the dark cards). Shared settings kit, identical in all four faces.
+- **Housecleaning:** the countdown and shake-bounce animation phases were never entered and are removed. The Debug shake mode (cycling layouts) is unchanged.
+- **Checked:** built on all 7 platforms (SDK 4.47.3); `node tests/weather.test.cjs` passes; QA harness scenarios `lost_full`, `defaults_stack`, `pace_floor`, `pace_early`, `pace_black` and `sun_24h` on all 7 emulators. Not yet tried on a watch.
+
 ### Option: 8:04 or 08:04 (2026-12-06; built 7/7, emulator only)
 Sterling's call after the review: the leading zero stays the default, and dropping it is an option.
 - **Settings → Time → 12-hour time:** "08:04" (default) or "8:04". With "8:04" a one-digit hour loses its tens digit and the time recenters instead of leaving a gap on the left. 24-hour time always shows two digits.

@@ -41,6 +41,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 - **Open bugs:** none known from the emulator. The 144 px rect and chalk truncation was fixed in v3.71 (see "v3.71 changes"); the wide + Quick View overlap on rect and the gabbro wide peek were fixed on 2026-12-03.
 - **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. The truncation fix is described in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) ("As built").
 - **Next:** (1) the color schemes are unified across the faces and the pace palettes refined (v3.74); check them on a watch, emery first (Sterling's "purest" TallBoy); Radium 2 shares the info-line catalog and the settings kit; (2) device-test v3.65–v3.71 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
+- **2026-12-07 design calls** (no version bump; `CHANGELOG.md` has the list): the pace floor after midnight, black above 1000%, 12/24h sun times, cached weather, the Bluetooth mark in the colon, heart rate only on HR watches, first-run lines. Emulator only. Still open: the pace palette colors themselves (trial builds were made for Sterling to compare; nothing chosen yet).
 - **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
 
 **Internal version: v3.74** — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
@@ -514,6 +515,7 @@ CfgColorColon=33 (v3.62), AqiIndex=34 (v3.63)
 ```
 PERSIST_CFG_VERSION=0, PERSIST_CFG_FLAGS=1, PERSIST_CFG_COLORS=5 (and 6),
 PERSIST_CFG_SLOTS=7 (bytes: 6 wide slots, then 8 stacked slots)
+PERSIST_ENV_CACHE=8 (2026-12-07: last weather, UV, AQI and sun times with when they arrived; EnvCache in main.c)
 CFG_VERSION=7  ← bump this if the persist layout changes (7 in v3.71: slots as bytes;
                6 = v3.62 colon color, packed slots in keys 2-4, still read and converted)
 ```
@@ -663,6 +665,8 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ---
 
 ## Last Updated
+
+2026-12-07 — design calls (Claude, cloud thread, at Sterling's request): pace waits for 300 steps after midnight, black again above 1000%, sun times follow 12/24h, weather cached across relaunches, Bluetooth mark in the colon when the phone is lost, heart rate only on HR watches, new first-run lines, last-known-position fallback. No version bump. Built 7/7; emulator only. See `CHANGELOG.md` ("Design calls").
 
 2026-12-04 — v3.73 (Claude, cloud thread): rect wide digits shrink below H_MIN to clear three lines above and below on 144×168. Emulator-checked; not tried on a watch. See "v3.73 changes".
 2026-12-04 — v3.74 (Claude, cloud thread): the shared color rules: pace palettes in Radium's ring hues with readable digits; the 32 shared presets for custom colors. Emulator-checked; not tried on a watch. See "v3.74 changes".
