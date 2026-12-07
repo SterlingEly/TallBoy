@@ -613,10 +613,35 @@ static int prv_info_layout_for_shake(void) {
   }
 }
 
+// Pace needs something real to compare. Just after midnight both today's steps and a typical day's steps so far
+// are tiny, and the percentage swings wildly (20 steps against a typical 5 reads as 400%). So pace is hidden (black
+// background, no pace line) until EITHER number reaches this floor: puttering after midnight stays neutral, but a
+// real walk earlier than usual shows its color straight away (Sterling, 2026-12-06: he likes the face turning blue
+// when he's active a bit earlier than usual). Until typical-by-now itself reaches the floor, the floor stands in for
+// it as the yardstick, so an early walk reads as a sensible multiple (1,000 steps against a typical 150 is 333%,
+// blue) rather than a runaway one (666%, violet, or black above 1000%). Once typical-by-now passes 300 nothing
+// changes: the colors are exactly what they always were. Radium uses the same rule and floor.
+#define PACE_MIN_EXPECTED 300
+
+// Today's steps as a percentage of typical-by-now, or -1 when there is nothing trustworthy to compare: no history
+// (typical 0 or unavailable), or both numbers still under PACE_MIN_EXPECTED. Feeds the pace background and the
+// pace info lines, so the color and the number always agree. Health watches only (aplite has no step data).
+#if defined(PBL_HEALTH)
+static int prv_pace_pct(void) {
+  if (s_steps_expected <= 0) return -1;
+  if (s_steps_expected < PACE_MIN_EXPECTED && s_steps < PACE_MIN_EXPECTED) return -1;
+  int yardstick = (s_steps_expected < PACE_MIN_EXPECTED) ? PACE_MIN_EXPECTED : s_steps_expected;
+  return (s_steps * 100) / yardstick;
+}
+#endif
+
 #if defined(PBL_COLOR)
 // Step pace background color palettes.
 // Each maps today's steps vs. typical (same-day-of-week avg) to a background color, in the same order of hues
 // as Radium's pace ring: red, orange, yellow, green, blue, violet, magenta (thresholds 30/60/90/200/400/700%).
+// Above 1000% the face goes black again, in every palette: the spectrum ends where the day started. An easter egg
+// almost nobody will reach, kept on purpose (Sterling, 2026-12-07: "black looks great"). Black always takes white
+// digits, the Light palette included (see the s_fg choice in draw_layer).
 // Palette choice controls the brightness tier; the digits keep one color per tier, never flipping mid-day:
 //   DARK   -- deep shades; white digits at 6:1 contrast or more, the safest for e-paper
 //   MEDIUM -- the default; the brightest colors that keep white digits at 3:1 or more, except yellow, which
@@ -630,10 +655,10 @@ static GColor prv_pace_color_from_idx(int idx) {
   return GColorFromRGB(((idx >> 4) & 3) * 85, ((idx >> 2) & 3) * 85, (idx & 3) * 85);
 }
 
-static GColor prv_pace_color(int steps_today, int steps_expected, int mode) {
-  if (steps_expected <= 0 || steps_today <= 0) return GColorBlack;
-  int pct = (steps_today * 100) / steps_expected;
+// pct is prv_pace_pct(): -1 (no pace yet) and 0 are black, like the start of the day.
+static GColor prv_pace_color(int pct, int mode) {
   if (pct <= 0) return GColorBlack;
+  if (pct > 1000) return GColorBlack;   // past the end of the spectrum (see above)
 
   // Palette indices for 7 pace steps (index = r*16 + g*4 + b, each channel 0-3 for 00/55/AA/FF)
   // Dark:   #AA0000 #AA5500 #555500 #005500 #0000AA #5500AA #AA00AA   (white digits 6.4:1 to 13:1)
@@ -1521,10 +1546,11 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       FORM(fb, "day %s", gk);
       break; }
 
-    case SLOT_PACE:         // steps so far as a % of typical by now
-      if (s_steps_expected <= 0) return false;
-      FORM(fb, "%d%%", (s_steps * 100) / s_steps_expected);
-      break;
+    case SLOT_PACE: {       // steps so far as a % of typical by now (hidden until there is a pace; see prv_pace_pct)
+      int pct = prv_pace_pct();
+      if (pct < 0) return false;
+      FORM(fb, "%d%%", pct);
+      break; }
 
     case SLOT_CALORIES:     // active calories
       FORM(fb, "%d cal", s_calories);
@@ -1582,10 +1608,15 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       if (s_steps_expected <= 0) return false;
       char eb[16], ek[12];
       prv_fmt_steps(eb, sizeof(eb), s_steps_expected); prv_fmt_k(ek, sizeof(ek), s_steps_expected);
-      int pct = (s_steps * 100) / s_steps_expected;
-      FORM(fb, "typ %s" DOT "%d%%", eb, pct);
-      FORM(fb, "typ %s" DOT "%d%%", ek, pct);
-      FORM(fb, "%d%%", pct);
+      int pct = prv_pace_pct();
+      if (pct >= 0) {   // no pace yet: the typical count alone
+        FORM(fb, "typ %s" DOT "%d%%", eb, pct);
+        FORM(fb, "typ %s" DOT "%d%%", ek, pct);
+        FORM(fb, "%d%%", pct);
+      } else {
+        FORM(fb, "typ %s", eb);
+        FORM(fb, "typ %s", ek);
+      }
       break; }
 
     case SLOT_CAL_HEART:    // active calories · heart rate
@@ -2036,12 +2067,12 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     // Pace-based modes: DYNAMIC (compat), PACE_DARK, PACE_MED, PACE_LIGHT
     int pace_mode = s_cfg_color_mode;  // all non-STATIC modes use pace palette
 #if defined(PBL_HEALTH)
-    bg = prv_pace_color(s_steps, s_steps_expected, pace_mode);
+    bg = prv_pace_color(prv_pace_pct(), pace_mode);
 #else
     bg = GColorBlack;
 #endif
-    // No step data and rounded-to-zero pace use a black background in every palette.
-    // The Light palette must keep white digits on that fallback background.
+    // No pace yet, rounded-to-zero pace and pace above 1000% all use a black background in every palette.
+    // The Light palette must keep white digits on black.
     bool dark = prv_pace_mode_needs_dark_fg(pace_mode) && !gcolor_equal(bg, GColorBlack);
     s_fg = dark ? GColorBlack : GColorWhite;
     s_fg_hr = s_fg; s_fg_mn = s_fg; s_fg_colon = s_fg;

@@ -8,7 +8,7 @@ Written 2026-12-04 for anyone polishing TallBoy (and its sibling Radium 2) who h
 
 ## 1. Pace-based color
 
-**What it does.** On color watches with health data, the background color shows how today's steps compare with a typical day *up to this time of day*. It is a percentage: steps so far ÷ typical steps by now × 100. With no health data or no history the background is black. Black-and-white watches don't use pace color (see §2).
+**What it does.** On color watches with health data, the background color shows how today's steps compare with a typical day *up to this time of day*. It is a percentage: steps so far ÷ typical steps by now × 100. With no health data or no history the background is black. Since 2026-12-07 it also stays black (and the pace line hides) until today's steps or typical-by-now reaches 300, and below 300 typical, 300 is the yardstick: puttering after midnight stays neutral, while an early walk shows its color at once (Sterling likes the face turning blue when he's active a bit earlier than usual). Black-and-white watches don't use pace color (see §2).
 
 **How "typical" was computed, in order:**
 
@@ -177,5 +177,5 @@ Layout changes ease without overshoot. Overshoot is kept for the minute blink on
 - **Gabbro is a round color watch.** The June config page and some early docs got this wrong.
 - **HR sensors** are on emery and diorite only; the Pebble Round 2 (gabbro) has none. Store copy says "on supported models".
 - **"Expected" and "Typical" mean the same thing** (typical steps by this time of day). The config page says Typical.
-- **Black above 1000 % pace is intentional,** not a bug.
+- **Black above 1000 % pace is intentional,** not a bug. It went missing in the code for a while (the top step was magenta for everything above 700 %) and was restored on 2026-12-07, when Sterling confirmed it: "seems reasonable to have it end where it started. Plus, black looks great." On black the digits are always white, the light palette included.
 - **Spacing questions:** the answer is almost always "units": 2 for large gaps, 1 normally, half a unit only when space is tight. Sterling expects math first and then checks by eye on a device.
