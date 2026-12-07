@@ -480,6 +480,7 @@ static const int DEBUG_CYCLE_LAYOUTS[] = { LAYOUT_INFO, LAYOUT_STACK_R, LAYOUT_S
 #define PERSIST_CFG_STACK_HI 4
 #define PERSIST_CFG_COLORS   5   // and 6
 #define PERSIST_CFG_SLOTS    7   // v3.71: one byte per slot, WIDE_SLOTS then STACK_SLOTS
+#define PERSIST_ENV_CACHE    8   // 2026-12-07: last weather, UV, AQI and sun times (see EnvCache)
 #define CFG_VERSION          7   // bumped v3.71: slot IDs above 31 need a byte each, not 5 bits
 #define CFG_VERSION_PACKED   6   // v3.62-v3.70: slots packed 5 bits each in keys 2-4 (still read)
 
@@ -2585,6 +2586,49 @@ static void prv_click_config_provider(void *context) {
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_noop_click);
   window_single_click_subscribe(BUTTON_ID_DOWN,   prv_noop_click);
 }
+// ---- Environment cache ----
+// Weather, UV and AQI are dropped once they are WEATHER_MAX_AGE old ("hide > mislead": "--" beats an old reading
+// passed off as current). Sunrise and sunset have their own, longer limit (SOLAR_MAX_AGE, in prv_solar_window).
+static void prv_age_out_env(time_t now) {
+  if (s_weather_ts > 0 && (now - s_weather_ts) > WEATHER_MAX_AGE) {
+    s_weather_temp_f = -999; s_weather_temp_c = -999; s_weather_ts = 0;
+  }
+  if (s_uv_ts > 0 && (now - s_uv_ts) > WEATHER_MAX_AGE)   { s_uv_index = -1; s_uv_ts = 0; }
+  if (s_aqi_ts > 0 && (now - s_aqi_ts) > WEATHER_MAX_AGE) { s_aqi = -1;      s_aqi_ts = 0; }
+}
+
+// The last phone data, kept in flash so a relaunch (leaving the face for an app, a notification on some watches,
+// a reinstall) shows it at once instead of blank lines until the phone's next update, which can be 30 minutes
+// away. Each reading keeps the time it arrived, so a cached one still ages out exactly as a live one would.
+// Added 2026-12-07; a watch without the key simply starts empty, as before.
+typedef struct {
+  int16_t temp_f, temp_c, code, uv, aqi;
+  time_t  weather_ts, uv_ts, aqi_ts;
+  time_t  sunrise, sunset, sunrise_tom, solar_rx;
+} EnvCache;
+
+static void prv_save_env(void) {
+  EnvCache c = {
+    .temp_f = (int16_t)s_weather_temp_f, .temp_c = (int16_t)s_weather_temp_c, .code = (int16_t)s_weather_code,
+    .uv = (int16_t)s_uv_index, .aqi = (int16_t)s_aqi,
+    .weather_ts = s_weather_ts, .uv_ts = s_uv_ts, .aqi_ts = s_aqi_ts,
+    .sunrise = s_sunrise_ts, .sunset = s_sunset_ts, .sunrise_tom = s_sunrise_tom_ts, .solar_rx = s_solar_rx_ts,
+  };
+  persist_write_data(PERSIST_ENV_CACHE, &c, sizeof(c));
+}
+
+static void prv_load_env(void) {
+  EnvCache c;
+  if (persist_read_data(PERSIST_ENV_CACHE, &c, sizeof(c)) != (int)sizeof(c)) return;   // none yet, or another shape
+  if (c.weather_ts > 0) { s_weather_temp_f = c.temp_f; s_weather_temp_c = c.temp_c; s_weather_code = c.code;
+                          s_weather_ts = c.weather_ts; }
+  if (c.uv_ts > 0)      { s_uv_index = c.uv;  s_uv_ts = c.uv_ts; }
+  if (c.aqi_ts > 0)     { s_aqi = c.aqi;      s_aqi_ts = c.aqi_ts; }
+  if (c.solar_rx > 0)   { s_sunrise_ts = c.sunrise; s_sunset_ts = c.sunset; s_sunrise_tom_ts = c.sunrise_tom;
+                          s_solar_rx_ts = c.solar_rx; }
+  prv_age_out_env(time(NULL));   // a cache older than the limits shows nothing, like a live reading would
+}
+
 static void tick_handler(struct tm *t, TimeUnits units) {
   // All layouts now animate on minute change
   bool animated = (s_layout == LAYOUT_FULL || s_layout == LAYOUT_INFO
@@ -2618,22 +2662,7 @@ static void tick_handler(struct tm *t, TimeUnits units) {
 #if defined(PBL_HEALTH)
   prv_update_health();
 #endif
-  // Age out weather/UV/AQI after 3 hours; sunrise/sunset stay valid all day
-  { time_t _now = time(NULL);
-    if (s_weather_ts > 0 && (_now - s_weather_ts) > WEATHER_MAX_AGE) {
-      s_weather_temp_f = -999;
-      s_weather_temp_c = -999;
-      s_weather_ts = 0;
-    }
-    if (s_uv_ts > 0 && (_now - s_uv_ts) > WEATHER_MAX_AGE) {
-      s_uv_index = -1;
-      s_uv_ts = 0;
-    }
-    if (s_aqi_ts > 0 && (_now - s_aqi_ts) > WEATHER_MAX_AGE) {
-      s_aqi = -1;
-      s_aqi_ts = 0;
-    }
-  }
+  prv_age_out_env(time(NULL));
 }
 static void battery_handler(BatteryChargeState state) {
   s_battery_pct=state.charge_percent; s_charging=state.is_charging; layer_mark_dirty(s_canvas_layer);
@@ -2661,6 +2690,9 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   if(t) { s_aqi = (int)t->value->int32; s_aqi_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_SunriseTomorrow);
   if(t) { s_sunrise_tom_ts = (time_t)(uint32_t)t->value->uint32; s_solar_rx_ts = time(NULL); }
+  // Anything above that arrived goes to the cache (each update carries the whole set, so one write covers it).
+  if (dict_find(iter, MESSAGE_KEY_WeatherTempF) || dict_find(iter, MESSAGE_KEY_SunriseTime) ||
+      dict_find(iter, MESSAGE_KEY_UvIndex) || dict_find(iter, MESSAGE_KEY_AqiIndex)) prv_save_env();
 
   // Settings from the config page. Each value is checked before use: a mode out of range falls back to the
   // shipping default rather than Debug, and the config is written to flash only when a settings key arrived,
@@ -2733,6 +2765,7 @@ static void init(void) {
   s_fg = GColorWhite; s_fg_hr = GColorWhite; s_fg_mn = GColorWhite; s_fg_colon = GColorWhite;
   s_bg = GColorBlack; s_shadow_col = GColorBlack;
   prv_load_config();
+  prv_load_env();
 #ifdef QA_SETUP
   QA_SETUP();
 #endif
