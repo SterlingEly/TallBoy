@@ -458,7 +458,11 @@ Full mode:      PHASE_DONE → PHASE_ANTICIPATE → PHASE_SQUISH → PHASE_EXPAN
 Wide/stacked:   PHASE_DONE → PHASE_BLINK (down, swap at min, ease up) → PHASE_DONE
 To stacked:     PHASE_SPLIT_V → PHASE_SPLIT_H
 To full:        PHASE_MERGE_H → PHASE_MERGE_V
+Launch:         PHASE_LAUNCH (full digits grow, overshoot, settle) → PHASE_DONE
+                (Always on: + 300 ms beat, then the shake move into its layout)
 ```
+
+The launch (2026-12-08, Sterling's design) always lands on full time, like Radium's launch always lands on its art. With Info set to Always on it holds a short beat (300 ms), then makes the same move a shake makes into the wide or stacked layout. Every other Info setting stays on full time. Frames are placed by real elapsed time, and shakes are ignored until the launch ends. See "LAUNCH ANIMATION" in `src/main.c`.
 
 ### Key state variables
 
@@ -665,6 +669,8 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ---
 
 ## Last Updated
+
+2026-12-08 — launch animation (Claude, cloud thread, Sterling's design): the face builds itself on full time at launch; with Info on Always on it holds a short beat, then shifts into its layout like a shake. No version bump. Built 7/7; emulator only. See `CHANGELOG.md` ("Launch animation").
 
 2026-12-07 — design calls (Claude, cloud thread, at Sterling's request): pace waits for 300 steps after midnight, black again above 1000%, sun times follow 12/24h, weather cached across relaunches, Bluetooth mark in the colon when the phone is lost, heart rate only on HR watches, new first-run lines, last-known-position fallback. No version bump. Built 7/7; emulator only. See `CHANGELOG.md` ("Design calls").
 

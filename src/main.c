@@ -351,12 +351,13 @@ static const int EASE[10] = { 4, 6, 8, 10, 12, 12, 10, 8, 6, 4 };
 #define BOTTOM_MARGIN(ub_h)      (QUICK_LOOK_ACTIVE(ub_h) ? MARGIN_DIGIT : MARGIN_OUTER)
 
 // Animation phases. Two older ones were removed on 2026-12-07 because nothing ever started them: a 9-to-0
-// countdown intro (PHASE_COUNTDOWN) and a bounce on shake (PHASE_SHAKE_CYCLE). Both are in git history (v3.70 and
-// earlier) if a launch animation is ever wanted; Sterling has ideas for one.
+// countdown intro (PHASE_COUNTDOWN) and a bounce on shake (PHASE_SHAKE_CYCLE); both are in git history (v3.70 and
+// earlier). PHASE_LAUNCH is the launch animation added 2026-12-08 (see "LAUNCH ANIMATION").
 typedef enum {
   PHASE_BLINK, PHASE_DONE,
   PHASE_ANTICIPATE, PHASE_SQUISH, PHASE_EXPAND,
-  PHASE_SPLIT_V, PHASE_SPLIT_H, PHASE_MERGE_H, PHASE_MERGE_V
+  PHASE_SPLIT_V, PHASE_SPLIT_H, PHASE_MERGE_H, PHASE_MERGE_V,
+  PHASE_LAUNCH
 } Phase;
 
 static bool s_expand_no_overshoot = false;
@@ -601,6 +602,16 @@ static void prv_load_config(void) {
     s_cfg_col_shadow  =  cb        & 0x3f;
     s_cfg_col_info    = (cb >>  8) & 0x3f;
     s_cfg_col_colon   = (cb >> 16) & 0x3f;
+  }
+}
+
+// The layout Info's Always on setting rests on, or -1 when Info isn't Always on.
+static int prv_always_on_layout(void) {
+  if (s_cfg_info_mode != INFO_MODE_ALWAYS) return -1;
+  switch (s_cfg_info_layout) {
+    case INFO_LAYOUT_STACK_L: return LAYOUT_STACK_L;
+    case INFO_LAYOUT_STACK_R: return LAYOUT_STACK_R;
+    default:                  return LAYOUT_INFO;
   }
 }
 
@@ -2575,6 +2586,7 @@ static void timer_cb(void *data) {
     case PHASE_MERGE_V:
       if (++s_anim_step < SPLIT_V_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
       else { s_h = s_target_h; s_phase = PHASE_DONE; layer_mark_dirty(s_canvas_layer); } break;
+    case PHASE_LAUNCH:   // the launch runs on its own timer (prv_launch_step), never this one
     case PHASE_DONE:
       if (s_info_slide_dir != 0) schedule(SPLIT_MS);
       break;
@@ -2600,20 +2612,95 @@ static void unobstructed_change(AnimationProgress progress, void *ctx) {
   }
 }
 #endif
+// Moves the full-time view into an info layout: stacked layouts split the digits apart and slide the info
+// column in; wide slides its lines in while the digits blink down to the wide size. Used by a shake, and once at
+// the end of the launch when Info is set to Always on.
+static void prv_enter_info_layout(int target) {
+  if (target == LAYOUT_STACK_L || target == LAYOUT_STACK_R) {
+    prv_start_split_v(target);
+  } else {
+    s_layout = target;
+    prv_update_targets();
+    s_h_min = H_MIN;
+    prv_info_slide_in();
+    prv_start_fast_blink();
+  }
+}
+
+// ============================================================
+// LAUNCH ANIMATION (added 2026-12-08, Sterling's design)
+// ============================================================
+// Every launch is the same: the full-time digits grow in from small, overshoot a little, dip under and settle.
+// That is the whole launch for Off, Shake, 1 min and Debug, which all rest on the full-time view. With Info set to
+// Always on, the face holds the landed digits for a short beat, then makes the same move a shake makes into the
+// chosen info layout (wide, stacked left or stacked right). The beat makes the move read as intentional rather
+// than as one animation doubled up. Radium follows the same rule: it lands on its time art, pauses, then grows
+// its info circle in.
+//
+// The launch has its own timer, redrawn every LAUNCH_FRAME_MS. Each frame is placed by the real time since launch,
+// not by a frame count, so a slow draw drops a frame instead of stretching the animation. Shakes are ignored until
+// it is over (accel_tap_handler wants PHASE_DONE), and a minute tick just updates the digits without animating.
+#define LAUNCH_FRAME_MS    33          // ~30 frames a second
+#define LAUNCH_T_MOVE      600         // grow, dip and settle
+#define LAUNCH_T_BEAT      300         // Always on: the landed full time alone, before the move into the info layout
+#define LAUNCH_START_H     (UNIT * 7)  // digit height on the first frame
+#define LAUNCH_OVERSHOOT   (UNIT * 3)  // how far past the resting height the digits grow
+
+static AppTimer *s_launch_timer  = NULL;
+static time_t    s_launch_sec0   = 0;      // when the launch started (seconds and ms)
+static uint16_t  s_launch_ms0    = 0;
+static int       s_launch_target = -1;     // Always on: the info layout to move into after the beat; -1 = none
+
+// Digit height at t ms into the launch, landing on tgt. Three parts over LAUNCH_T_MOVE: grow from LAUNCH_START_H to
+// tgt + LAUNCH_OVERSHOOT (55%, ease-out cubic, so it starts fast and arrives gently), dip to a third of the
+// overshoot under tgt (to 80%), then settle back up onto tgt. All 32-bit integer maths, in 1/1000 steps.
+static int prv_launch_h(int t, int tgt) {
+  const int a = LAUNCH_T_MOVE * 55 / 100, b = LAUNCH_T_MOVE * 80 / 100, ov = LAUNCH_OVERSHOOT;
+  if (t <= 0) return LAUNCH_START_H;
+  if (t < a) {
+    int u = 1000 - t * 1000 / a;                                   // 1000 -> 0 over the grow
+    return LAUNCH_START_H + (tgt + ov - LAUNCH_START_H) * (1000 - (u * u / 1000) * u / 1000) / 1000;
+  }
+  if (t < b) return tgt + ov - (ov + ov / 3) * ((t - a) * 1000 / (b - a)) / 1000;
+  if (t < LAUNCH_T_MOVE) return tgt - ov / 3 + (ov / 3) * ((t - b) * 1000 / (LAUNCH_T_MOVE - b)) / 1000;
+  return tgt;
+}
+
+// One launch frame: sets the digit height for the time since launch, and ends the launch when it is over.
+static void prv_launch_step(void *unused) {
+  (void)unused;
+  s_launch_timer = NULL;
+  time_t sec; uint16_t ms;
+  time_ms(&sec, &ms);
+  int t = (int)(sec - s_launch_sec0) * 1000 + (int)ms - (int)s_launch_ms0;
+  s_h = prv_launch_h(t, s_target_h);
+  layer_mark_dirty(s_canvas_layer);
+  int end = LAUNCH_T_MOVE + (s_launch_target >= 0 ? LAUNCH_T_BEAT : 0);
+  if (t < end) { s_launch_timer = app_timer_register(LAUNCH_FRAME_MS, prv_launch_step, NULL); return; }
+  s_phase = PHASE_DONE;                          // landed: from here on the face behaves as usual
+  if (s_launch_target >= 0) { prv_enter_info_layout(s_launch_target); s_launch_target = -1; }
+}
+
+// Starts the launch on the full-time view. info_target is the Always on layout to move into after the beat, or -1.
+static void prv_launch_start(int info_target) {
+  s_layout = LAYOUT_FULL;
+  prv_update_targets();
+  s_launch_target = info_target;
+  s_h = LAUNCH_START_H;
+  s_phase = PHASE_LAUNCH;
+  time_ms(&s_launch_sec0, &s_launch_ms0);
+  s_launch_timer = app_timer_register(LAUNCH_FRAME_MS, prv_launch_step, NULL);
+}
+
+static void prv_launch_stop(void) {
+  if (s_launch_timer) { app_timer_cancel(s_launch_timer); s_launch_timer = NULL; }
+}
+
 static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
   if (s_phase != PHASE_DONE) return;
   if (s_cfg_info_mode == INFO_MODE_OFF || s_cfg_info_mode == INFO_MODE_ALWAYS) return;
   if (s_layout == LAYOUT_FULL) {
-    int target = prv_info_layout_for_shake();
-    if (target == LAYOUT_STACK_L || target == LAYOUT_STACK_R) {
-      prv_start_split_v(target);
-    } else {
-      s_layout = target;
-      prv_update_targets();
-      s_h_min = H_MIN;
-      prv_info_slide_in();
-      prv_start_fast_blink();
-    }
+    prv_enter_info_layout(prv_info_layout_for_shake());
     if (s_cfg_info_mode == INFO_MODE_SHAKE1) prv_schedule_shake1();
   } else {
     prv_return_to_full();
@@ -2792,9 +2879,11 @@ static void window_load(Window *window) {
 #endif
   accel_tap_service_subscribe(accel_tap_handler);
   s_phase = PHASE_DONE; s_overshot = false; s_ease_idx = 0;
+  prv_launch_start(prv_always_on_layout());   // the face builds itself (see "LAUNCH ANIMATION")
   layer_mark_dirty(s_canvas_layer);
 }
 static void window_unload(Window *window) {
+  prv_launch_stop();
   unobstructed_area_service_unsubscribe();
   accel_tap_service_unsubscribe();
   if (s_timer) { app_timer_cancel(s_timer); s_timer = NULL; }
@@ -2825,13 +2914,7 @@ static void init(void) {
 #ifdef QA_SETUP
   QA_SETUP();
 #endif
-  if (s_cfg_info_mode == INFO_MODE_ALWAYS) {
-    switch (s_cfg_info_layout) {
-      case INFO_LAYOUT_WIDE:    s_layout = LAYOUT_INFO; break;
-      case INFO_LAYOUT_STACK_L: s_layout = LAYOUT_STACK_L; break;
-      case INFO_LAYOUT_STACK_R: s_layout = LAYOUT_STACK_R; break;
-    }
-  }
+  // Always on starts on full time too: the launch lands there, then moves into the info layout (window_load).
   s_window = window_create();
   window_set_background_color(s_window, GColorBlack);
   window_set_click_config_provider(s_window, prv_click_config_provider);

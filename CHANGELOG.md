@@ -4,6 +4,13 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Launch animation (2026-12-08; built 7/7, emulator only)
+Sterling's design, after mockups. No version bump.
+- **One launch for every setting:** the four full-time digits grow up from small, overshoot a little and settle, in about 0.6 s, on full time. The launch is the same whatever the Info setting.
+- **Always on:** after the launch lands, a short beat (0.3 s), then the face makes the same move a shake makes into the wide or stacked layout. The beat makes it read as two steps, not a doubled animation. Before, Always on started already in its layout.
+- **Same rule as Radium:** Radium's launch lands on the art, holds a beat, then grows the info circle unless Info is off. TallBoy lands on full time and moves to info only for Always on.
+- Frames are placed by real elapsed time, so a slow watch skips frames instead of running long. A shake during the launch is ignored. The shake and launch share one entry into the info layouts (`prv_enter_info_layout`).
+
 ### Design calls (2026-12-07; built 7/7, emulator only)
 Sterling's answers to the open design questions after the peer review. No version bump.
 - **Pace after midnight:** just after midnight both today's steps and typical-by-now are tiny, so the color swung wildly. The background and the pace line now wait until either number reaches 300 steps, and until typical-by-now reaches 300, 300 is the yardstick. So an early walk still turns the face blue at once (900 steps at 6:10 reads 300%), and once typical-by-now passes 300 nothing changes. Same rule as Radium 2.
