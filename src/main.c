@@ -427,7 +427,7 @@ static AppTimer  *s_timer = NULL;
 static AppTimer  *s_shake1_timer = NULL;
 static bool       s_digit_pending = false;
 static int        s_pending_hour = 0, s_pending_minute = 0;
-static int        s_stk_h_start = 0;  // digit height at start of stacked blink (Option B drift)
+static int        s_stk_h_start = 0;  // digit height at start of stacked blink (fold drift)
 static int        s_battery_pct = 100;
 static bool       s_charging = false, s_bt_connected = true;
 #if defined(PBL_HEALTH)
@@ -2003,8 +2003,9 @@ static void prv_round_stacked_draw(GContext *ctx, int layout, int cy_mid, int an
     int hr = prv_round_row_h(b);
     h[d]  = (anim_h > 0 && anim_h < hr) ? anim_h : hr;
     cy[d] = prv_round_row_cy(b, top, cy_mid);
-    // STACK_R fold: the pinned edge stays put, so the centre drifts toward it as the row shrinks
-    if (anim_h > 0 && layout == LAYOUT_STACK_R) {
+    // Fold toward the screen centre (both stacked layouts): the row's inner edge stays put, so the
+    // centre drifts toward it as the row shrinks
+    if (anim_h > 0) {
       int drift = (hr - h[d]) / 2;
       cy[d] += top ? drift : -drift;
     }
@@ -2336,11 +2337,11 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     // At rest, s_h may equal the full-screen height (set by prv_update_targets for stacked
     // layouts), so we always use dh for at-rest drawing and s_h only while animating.
     //
-    // Stacked animation options (both use fast-blink timing, no overshoot):
-    // STACK_L -- Option A: each pair squishes symmetrically around its own fixed center.
-    // STACK_R -- Option B: "fold" toward screen center --
-    //   hours: top folds inward, bottom edge pinned -> center drifts DOWN by drift/2
-    //   minutes: bottom folds inward, top edge pinned -> center drifts UP by drift/2
+    // Stacked minute change (fast-blink timing, no overshoot): both stacked layouts "fold" toward
+    // the screen centre, not each pair's own centre (Sterling's call, 2026-12-08; until then STACK_L
+    // squished each pair around its own centre):
+    //   hours: top folds inward, bottom edge pinned -> center drifts DOWN
+    //   minutes: bottom folds inward, top edge pinned -> center drifts UP
     //   drift = (h_start - h_current) / 2
     int dh = prv_compute_stacked_h(ub_h);
     int h_cy = ub_top + MARGIN_OUTER + dh / 2;
@@ -2353,7 +2354,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int draw_h   = stk_animating ? s_h : dh;
     int draw_h_cy = h_cy;
     int draw_m_cy = m_cy;
-    if (stk_animating && s_stk_h_start > 0 && s_layout == LAYOUT_STACK_R) {
+    if (stk_animating && s_stk_h_start > 0) {
       int drift = (s_stk_h_start - s_h) / 2;
       draw_h_cy = h_cy + drift;   // hours: top folds inward, center drifts down
       draw_m_cy = m_cy - drift;   // minutes: bottom folds inward, center drifts up

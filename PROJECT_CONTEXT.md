@@ -214,7 +214,7 @@ Found in emulator screenshots with fake data, 2026-12-03 (see Known Bugs below f
 (v3.65 through v3.70 geometry is still unverified on hardware; the emulator only shows it renders.)
 
 ### Unresolved questions
-- STACK_L animation (symmetric squish) vs STACK_R animation (fold toward center) — preference pending device comparison
+- ~~STACK_L animation (symmetric squish) vs STACK_R animation (fold toward center)~~ Settled 2026-12-08: both fold toward the screen center (Sterling)
 - Round stacked: does the chord-clamped info column look right against the bezel on both round watches, and are 5 (chalk) / 6 (gabbro) lines the right cap?
 - Round wide: is 1 line per side enough on chalk, and does Gothic text sit well inside the chord clamps?
 - Chalk wide clearance is 0.98U (just under the 1U rule of thumb); gabbro wide "1+1" is 0.95U at 1.5U spacing — confirm both on device
@@ -447,7 +447,7 @@ Transitions to stacked: `PHASE_SPLIT_V` → `PHASE_SPLIT_H`
 Transitions to full: `PHASE_MERGE_H` → `PHASE_MERGE_V`
 
 Wide blink: fast linear drop/rise, no overshoot, single rep, digit swap at minimum.
-Stacked blink: STACK_L = symmetric squish; STACK_R = fold toward center (hours top pinned, minutes bottom pinned).
+Stacked blink: both stacked layouts fold toward the screen center (hour row's bottom edge pinned, minute row's top edge pinned). Until 2026-12-08 STACK_L squished each pair around its own center.
 
 On round, the stacked layouts and the split/merge phases do not use the shared `draw_pair` path; they use per-column rows (`prv_round_stacked_draw`, `prv_round_split_draw`) because the outer and inner columns have different heights. The rect path is untouched.
 
@@ -470,7 +470,7 @@ The launch (2026-12-08, Sterling's design) always lands on full time, like Radiu
 static int s_h = 0;               // current digit height (animated)
 static int s_target_h = 0;        // target height for current layout
 static int s_h_min = 0;           // animation floor (H_MIN or H_ABSOLUTE_MIN)
-static int s_stk_h_start = 0;     // height at start of stacked blink (Option B drift)
+static int s_stk_h_start = 0;     // height at start of stacked blink (fold drift)
 static int s_steps_expected = -1; // typical steps at current time (same-day-of-week avg)
 static int s_steps_typical_day = -1; // typical full-day total (same-day-of-week avg)
 static int s_calories_resting = 0;   // BMR calories today

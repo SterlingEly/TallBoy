@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Stacked left folds to the center (2026-12-08; built 7/7, emulator only)
+Sterling's call after side-by-side previews. No version bump.
+- **Stacked minute change:** stacked left now folds toward the screen center like stacked right: the hour row keeps its bottom edge and the minute row its top edge as they shrink, so the time pulls together and springs back as one move. Before, stacked left squished each pair around its own center, which opened a gap in the middle. Rect and round.
+
 ### Launch animation (2026-12-08; built 7/7, emulator only)
 Sterling's design, after mockups. No version bump.
 - **One launch for every setting:** the four full-time digits grow up from small, overshoot a little and settle, in about 0.6 s, on full time. The launch is the same whatever the Info setting.
