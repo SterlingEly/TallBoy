@@ -4,6 +4,12 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Cleanups (2026-12-09; built 7/7, emulator only)
+- **Digit 1's shadow** is now the same shape as the digit, moved down and right. Its diagonal flag used to be drawn half a unit shorter in the shadow pass, because the flag's length subtracted the shadow offset (ARLO-TAL-11).
+- **Dead code removed:** the second copy of the palette-index color helper (pace colors use the shared one) and `prv_info_slide_out()`, whose slide the full view never drew; returning to full now just stops any slide still running (TB-CD-08).
+- **Stale comments fixed:** chalk's digit-height note (inner 150 px since v3.67) and the pointer for the touch note (ARLO-TAL-09, TB-CD-09).
+- **Two `#` image files deleted** (`tallboy_#-0.png`, `tallboy_#-0-l.png`): CloudPebble can't take `#` in a file name, and the `x` copies are the ones in use (TB-CD-13).
+
 ### Docs pass and settings notes (2026-12-09)
 On Sterling's go-ahead for a full docs pass. No version bump.
 - **Known issues brought current:** `PROJECT_CONTEXT.md` replaces "Known active bugs: None known" with the real list (not yet on a watch, round stacked under Quick View, Medium yellow, `main.c` leftovers, the two `#` image files, aplite heap, settings keyboard focus). Repo tree and code map now match the files and line numbers; README and store listing fixed (round Quick View, magenta, v3.74).

@@ -3,7 +3,7 @@
 // Design: Sterling Ely. Code: Sterling Ely + Claude. 2026.
 //
 // v3.59j: data caching philosophy — hide > mislead; UV sentinel -1; 3h weather timeout
-// v3.59k: remove PBL_TOUCH code — non-functional on emery firmware (see README)
+// v3.59k: remove PBL_TOUCH code — non-functional on emery firmware (see PROJECT_CONTEXT, platform facts)
 // v3.59l: icon-text gap HALF_UNIT; sun icon thick+diagonals; steps fill bounds;
 //         temp unit spacing; stacked light short format; typical steps via SDK;
 //         SLOT_TYPICAL_DAY (26): full-day step goal
@@ -169,11 +169,8 @@ typedef enum {
   // (1 UNIT wide) sits 1 UNIT from each neighboring glyph:
   //   H_TENS 24 | H_ONES 54 | colon 75 | M_TENS 96 | M_ONES 126   (glyphs 27..51, 57..81, 99..123, 129..153)
   //   Colon center = 75 + 15 = 90 = exact screen center; glyph span 27..153 is centered too.
-  // Heights below were set for the old wider columns (outer glyph edge dx=72, now 63), so there
-  // is headroom to raise them -- not measured; tune on device.
-  // Per-column heights follow the circular bezel (MARGIN_OUTER inset from edge):
-  //   Outer cols (H_TENS, M_ONES) dx=60 from center: max_h = ROUND_OUTER_H = 108px
-  //   Inner cols (H_ONES, M_TENS) dx=30 from center: max_h = ROUND_INNER_H = 144px
+  // Per-column heights follow the circular bezel (MARGIN_OUTER inset from edge); the defines
+  // below carry the measured values (inner 150px since v3.67, outer 108px).
   // No clipping — digits are sized to fit the circle, not clipped by it.
   // Info layouts (wide, stacked L/R) supported on round since v3.67.
   // NOTE: gabbro (Pebble Round 2) is a DIFFERENT, larger screen -- see its own block below.
@@ -688,10 +685,6 @@ static int prv_pace_pct(void) {
 // yellow-ish color that keeps white digits readable.
 // v3.74 (2026-12-04, the shared color rules): the hues now match Radium's ring (violet and magenta were dim
 // purples; medium blue is #0055FF), and dark yellow and green are deeper so white reads on them.
-static GColor prv_pace_color_from_idx(int idx) {
-  // Convert 6-bit Pebble palette index to GColor
-  return GColorFromRGB(((idx >> 4) & 3) * 85, ((idx >> 2) & 3) * 85, (idx & 3) * 85);
-}
 
 // pct is prv_pace_pct(): -1 (no pace yet) and 0 are black, like the start of the day.
 static GColor prv_pace_color(int pct, int mode) {
@@ -719,7 +712,7 @@ static GColor prv_pace_color(int pct, int mode) {
              (pct <= 400)  ? 4 :
              (pct <= 700)  ? 5 : 6;
 
-  return prv_pace_color_from_idx(pal[step]);
+  return prv_color_from_idx((uint8_t)pal[step]);   // 6-bit palette index -> GColor
 }
 
 static bool prv_pace_mode_needs_dark_fg(int mode) {
@@ -1102,7 +1095,7 @@ static void draw_digit_vec(GContext *ctx, int digit, int slot_x, int cy, int h, 
   #define NUB(x,y) graphics_fill_rect(ctx,GRect((x),(y),sw,sw),0,GCornerNone)
   switch (digit) {
     case 0: fill_arc(ctx,cap_cx,_top_cy,ro,ri,270,450); fill_arc(ctx,cap_cx,_bot_cy,ro,ri,90,270); VBAR(gx,_top_cy,_bot_cy); VBAR(gx_r,_top_cy,_bot_cy); break;
-    case 1: { HBAR(bot_y-sw); int sx=gx+GLYPH_W/2-sw/2,cr=sx+sw,dh=cr-gx-dx; VBAR(sx,top_y,bot_y-sw); if(dh>0){GPoint p[5]={{cr-1,top_y},{cr-1,top_y+sw-HALF_UNIT},{gx-1,top_y+sw+dh-HALF_UNIT},{gx-1,top_y+dh-sw},{sx-1,top_y}}; GPathInfo pi={5,p}; GPath*pa=gpath_create(&pi); if(pa){gpath_draw_filled(ctx,pa);gpath_destroy(pa);}} break; }
+    case 1: { HBAR(bot_y-sw); int sx=gx+GLYPH_W/2-sw/2,cr=sx+sw,dh=cr-gx; VBAR(sx,top_y,bot_y-sw); if(dh>0){GPoint p[5]={{cr-1,top_y},{cr-1,top_y+sw-HALF_UNIT},{gx-1,top_y+sw+dh-HALF_UNIT},{gx-1,top_y+dh-sw},{sx-1,top_y}}; GPathInfo pi={5,p}; GPath*pa=gpath_create(&pi); if(pa){gpath_draw_filled(ctx,pa);gpath_destroy(pa);}} break; }
     case 2: { fill_arc(ctx,cap_cx,_top_cy,ro,ri,270,450); VBAR(gx,_top_cy,_top_cy+tail); VBAR(gx_r,_top_cy,_top_cy+tail); int ddy=(bot_y-sw)-(_top_cy+tail); if(ddy>0){GPoint p[4]={{gx_r-1,_top_cy+tail},{gx_r+sw,_top_cy+tail},{gx-1+sw+1,bot_y-sw},{gx-1,bot_y-sw}}; GPathInfo pi={4,p}; GPath*pa=gpath_create(&pi); if(pa){gpath_draw_filled(ctx,pa);gpath_destroy(pa);}} HBAR(bot_y-sw); break; }
     case 3: fill_arc(ctx,cap_cx,t_tc,ro,ri,270,450); VBAR(gx,t_tc,t_tc+tail); VBAR(gx_r,t_tc,t_bc); fill_arc(ctx,cap_cx,t_bc,ro,ri,90,180); NUB(gx+sw,t_bc+sw); fill_arc(ctx,cap_cx,b_tc,ro,ri,360,450); VBAR(gx,b_bc-tail,b_bc); VBAR(gx_r,b_tc,b_bc); fill_arc(ctx,cap_cx,b_bc,ro,ri,90,270); break;
     case 4: VBAR(gx,top_y,cy-HALF_UNIT+sw+dy); VBAR(gx_r,top_y,bot_y); graphics_fill_rect(ctx,GRect(gx,cy-HALF_UNIT+dy,GLYPH_W,sw),0,GCornerNone); break;
@@ -2476,9 +2469,6 @@ static bool prv_info_slide_step_fn(void) {
 static void prv_info_slide_in(void) {
   s_info_slide = INFO_SLIDE_DIST; s_info_slide_dir = -1; s_info_slide_step = 0;
 }
-static void prv_info_slide_out(void) {
-  s_info_slide = 0; s_info_slide_dir = +1; s_info_slide_step = 0;
-}
 // Blink down to s_h_min and back up to s_target_h. Starts as a layout change; tick_handler marks it a
 // minute change (s_minute_anim) right after calling this.
 static void prv_start_fast_blink(void) {
@@ -2598,7 +2588,8 @@ static void prv_return_to_full(void) {
   if (s_layout == LAYOUT_STACK_L || s_layout == LAYOUT_STACK_R) {
     prv_start_merge_h();
   } else {
-    prv_info_slide_out();
+    // The full view draws no info lines, so there is nothing to slide out: stop any slide still running.
+    s_info_slide = 0; s_info_slide_dir = 0; s_info_slide_step = 0;
     s_layout = LAYOUT_FULL;
     prv_update_targets();
     s_h_min = H_MIN;
