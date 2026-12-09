@@ -331,15 +331,18 @@ static int prv_lerp_h(int a, int b, int step) {
   return a + ((b - a) * step) / SPLIT_H_FRAMES;
 }
 
-static const int EASE[10] = { 4, 6, 8, 10, 12, 12, 10, 8, 6, 4 };
-#define EASE_LEN  10
 #define ANIM_STEP_MS      16
+// Every height move (down, then back up) takes a set number of steps however far it goes, so each watch
+// and layout takes the same time (Sterling, 2026-12-08). Until then the steps were fixed pixels, so chalk,
+// the 144 px rects and the shorter stacked rows all finished well before gabbro's tall full digits.
+#define MINUTE_CHANGE_MS  1000                                       // a minute change, down and back up
+#define MINUTE_MOVE_STEPS ((MINUTE_CHANGE_MS / 2) / ANIM_STEP_MS)    // 31 steps each way
+#define LAYOUT_MOVE_STEPS 12                                         // a layout change (shake, return): ~0.4 s
 #define ANIM_SNAP_MS      80
 #define ANIM_OVERSHOOT    UNIT
 #define ANTICIPATION_PX   HALF_UNIT
 #define ANTICIPATION_MS   16
 #define BLINK_REPS        2
-#define BLINK_STEP        8
 #define DOT               " \xc2\xb7 "
 #define SHAKE1_TIMEOUT_MS 60000
 #define WEATHER_MAX_AGE   (3 * 3600)   // hide weather/UV/AQI after 3h without update
@@ -418,7 +421,12 @@ typedef struct {
 static Window    *s_window;
 static Layer     *s_canvas_layer;
 static int        s_hour = 0, s_minute = 0;
-static int        s_h = 0, s_target_h = 0, s_h_min = 0, s_ease_idx = 0;
+static int        s_h = 0, s_target_h = 0, s_h_min = 0, s_ease_idx = 0;   // s_ease_idx: steps into the current move
+static int        s_move_from = 0;          // s_h when the current move began
+// True while a minute change runs (not a layout change). On round it also makes every digit column move in
+// step: each column travels between the floor and its own rest height in the same time, so all of them start
+// and land together, the tallest moving fastest ("same duration", Sterling, 2026-12-08).
+static bool       s_minute_anim = false;
 static GColor     s_fg, s_bg, s_fg_hr, s_fg_mn, s_fg_colon, s_shadow_col;
 static Phase      s_phase = PHASE_DONE;
 static int        s_anim_step = 0, s_anim_rep = 0;
@@ -1177,6 +1185,14 @@ static void prv_round_fit(int h_col, int cy, int obs_bot, int *h_out, int *cy_ou
 // Round variant: outer digit columns are shorter to follow the circular bezel.
 // Each column's height is capped to its circle-inscribed maximum so digits never clip.
 // h is the animation height (s_h, driven by s_target_h = ROUND_INNER_H at rest).
+// Height of a round digit column whose rest height is `bound`, while the shared animation height is h.
+// During a minute change every column moves between the floor (s_h_min) and its own rest height in step
+// with h moving between the floor and the tallest rest height (`rest`), so all columns start and land
+// together. Columns at least as tall as `rest`, and every layout change, just cap h at the column's bound.
+static int prv_round_col_h(int h, int bound, int rest) {
+  if (!s_minute_anim || bound >= rest || rest <= s_h_min) return (h < bound) ? h : bound;
+  return s_h_min + (h - s_h_min) * (bound - s_h_min) / (rest - s_h_min);
+}
 static void draw_digits_full_round(GContext *ctx, int h_tens, int h_ones, int m_tens, int m_ones,
                                     int h, int cy, int dx, int dy,
                                     int ub_top, int ub_bot, int obs_bot,
@@ -1185,13 +1201,13 @@ static void draw_digits_full_round(GContext *ctx, int h_tens, int h_ones, int m_
   for (int d = 0; d < 4; d++) {
     int x, bound, hc, cc;
     prv_round_full_col(d, &x, &bound);
-    prv_round_fit((h < bound) ? h : bound, cy, obs_bot, &hc, &cc);
+    prv_round_fit(prv_round_col_h(h, bound, s_target_h), cy, obs_bot, &hc, &cc);
     graphics_context_set_fill_color(ctx, d < 2 ? col_h : col_m);
     draw_digit_vec(ctx, dv[d], x, cc, hc, dx, dy);
   }
   // The colon takes the inner columns' height, as before.
   int hi, ci;
-  prv_round_fit((h < ROUND_INNER_H) ? h : ROUND_INNER_H, cy, obs_bot, &hi, &ci);
+  prv_round_fit(prv_round_col_h(h, ROUND_INNER_H, s_target_h), cy, obs_bot, &hi, &ci);
   draw_colon_vec(ctx, COLON_SLOT_X - prv_lz_row_shift(), ci, hi, dx, dy, ub_top, ub_bot, col_colon);
 }
 #endif
@@ -2001,7 +2017,8 @@ static void prv_round_stacked_draw(GContext *ctx, int layout, int cy_mid, int an
     int b;
     prv_round_stack_col(d, tens_x, ones_x, &x[d], &b);
     int hr = prv_round_row_h(b);
-    h[d]  = (anim_h > 0 && anim_h < hr) ? anim_h : hr;
+    // Same duration: every row moves in step with the tallest one (stacked only animates on a minute change)
+    h[d]  = (anim_h > 0) ? prv_round_col_h(anim_h, hr, prv_round_row_h(ROUND_STACK_INNER_H)) : hr;
     cy[d] = prv_round_row_cy(b, top, cy_mid);
     // Fold toward the screen centre (both stacked layouts): the row's inner edge stays put, so the
     // centre drifts toward it as the row shrinks
@@ -2381,26 +2398,36 @@ static void schedule(uint32_t ms) {
   if (s_timer) app_timer_cancel(s_timer);
   s_timer = app_timer_register(ms, timer_cb, NULL);
 }
+// Share of a move done after step k of n, in thousandths, eased in and out (smoothstep: 3t^2 - 2t^3).
+// 32-bit safe: t <= 1000, so t*t/1000*(3000 - 2t) stays well under 2^31.
+static int prv_ease_share(int k, int n) {
+  int t = k * 1000 / n;
+  return t * t / 1000 * (3000 - 2 * t) / 1000;
+}
+// One step of a move of s_h toward `to`. A move starts when s_ease_idx is 0 and always takes the same
+// number of steps (MINUTE_MOVE_STEPS or LAYOUT_MOVE_STEPS), so a short move is simply slower. True on the last step.
+static bool prv_move_step(int to) {
+  int n = s_minute_anim ? MINUTE_MOVE_STEPS : LAYOUT_MOVE_STEPS;
+  if (s_ease_idx == 0) s_move_from = s_h;
+  s_ease_idx++;
+  if (s_ease_idx >= n) { s_h = to; return true; }
+  s_h = s_move_from + (to - s_move_from) * prv_ease_share(s_ease_idx, n) / 1000;
+  return false;
+}
+// Up to the target with a small overshoot, then a snap back after ANIM_SNAP_MS (full layout).
 static bool prv_ease_expand_step(void) {
   if (s_overshot) { s_h = s_target_h; s_overshot = false; return true; }
-  int step = (s_ease_idx < EASE_LEN) ? EASE[s_ease_idx] : EASE[EASE_LEN-1]; s_ease_idx++;
-  s_h += step;
-  int peak = s_target_h + ANIM_OVERSHOOT;
-  if (s_h >= peak) { s_h = peak; s_overshot = true; schedule(ANIM_SNAP_MS); return false; }
-  if (s_h >= s_target_h) { s_h = s_target_h; return true; }
+  if (prv_move_step(s_target_h + ANIM_OVERSHOOT)) { s_overshot = true; schedule(ANIM_SNAP_MS); return false; }
   schedule(ANIM_STEP_MS); return false;
 }
+// Up to the target, no overshoot (wide, stacked and layout changes).
 static bool prv_ease_expand_step_clean(void) {
-  int step = (s_ease_idx < EASE_LEN) ? EASE[s_ease_idx] : EASE[EASE_LEN-1]; s_ease_idx++;
-  s_h += step;
-  if (s_h >= s_target_h) { s_h = s_target_h; return true; }
+  if (prv_move_step(s_target_h)) return true;
   schedule(ANIM_STEP_MS); return false;
 }
+// Down to the floor (s_h_min).
 static bool prv_ease_shrink_step(void) {
-  int step = (s_ease_idx < EASE_LEN) ? EASE[EASE_LEN-1-s_ease_idx] : EASE[0]; s_ease_idx++;
-  s_h -= step;
-  if (s_h <= s_h_min) { s_h = s_h_min; return true; }
-  return false;
+  return prv_move_step(s_h_min);
 }
 static bool prv_info_slide_step_fn(void) {
   if (s_info_slide_dir == 0) return true;
@@ -2422,7 +2449,10 @@ static void prv_info_slide_in(void) {
 static void prv_info_slide_out(void) {
   s_info_slide = 0; s_info_slide_dir = +1; s_info_slide_step = 0;
 }
+// Blink down to s_h_min and back up to s_target_h. Starts as a layout change; tick_handler marks it a
+// minute change (s_minute_anim) right after calling this.
 static void prv_start_fast_blink(void) {
+  s_minute_anim = false;
   s_going_down = true; s_anim_rep = 0; s_overshot = false; s_ease_idx = 0;
   s_blink_single = true; s_expand_no_overshoot = true;
   s_phase = PHASE_BLINK; schedule(ANIM_STEP_MS);
@@ -2450,7 +2480,7 @@ static void prv_start_split_v(int target_layout) {
   s_sv_top_dot_s = colon_start_top;  s_sv_top_dot_e = ub_top - COLON_OFFSCREEN;
   s_sv_bot_dot_s = colon_start_bot;  s_sv_bot_dot_e = ub_bot + COLON_OFFSCREEN;
   s_split_target_layout = target_layout;
-  s_anim_step = 0; s_phase = PHASE_SPLIT_V; schedule(SPLIT_MS);
+  s_minute_anim = false; s_anim_step = 0; s_phase = PHASE_SPLIT_V; schedule(SPLIT_MS);
 }
 static void prv_start_split_h(void) {
   Layer *root = window_get_root_layer(s_window);
@@ -2468,7 +2498,7 @@ static void prv_start_split_h(void) {
   s_sh_mn_tx_s = SLOT_M_TENS;  s_sh_mn_tx_e = stk_tens_x;
   int info_start = (tl == LAYOUT_STACK_L) ? SCREEN_W : (0 - col_w - UNIT);
   s_sh_col_s = info_start;  s_sh_col_e = col_x_final;
-  s_anim_step = 0; s_phase = PHASE_SPLIT_H; schedule(SPLIT_MS);
+  s_minute_anim = false; s_anim_step = 0; s_phase = PHASE_SPLIT_H; schedule(SPLIT_MS);
 }
 static void prv_start_merge_h(void) {
   Layer *root = window_get_root_layer(s_window);
@@ -2487,7 +2517,7 @@ static void prv_start_merge_h(void) {
   int info_end = (tl == LAYOUT_STACK_L) ? SCREEN_W : (0 - col_w - UNIT);
   s_sh_col_s = col_x_final;  s_sh_col_e = info_end;
   s_split_target_layout = tl;
-  s_anim_step = 0; s_phase = PHASE_MERGE_H; schedule(SPLIT_MS);
+  s_minute_anim = false; s_anim_step = 0; s_phase = PHASE_MERGE_H; schedule(SPLIT_MS);
 }
 static void prv_start_merge_v(void) {
   Layer *root = window_get_root_layer(s_window);
@@ -2509,7 +2539,7 @@ static void prv_start_merge_v(void) {
   int colon_end_bot = s_sv_cy + s_target_h/4 - 2;
   s_sv_top_dot_s = ub_top - COLON_OFFSCREEN;  s_sv_top_dot_e = colon_end_top;
   s_sv_bot_dot_s = ub_bot + COLON_OFFSCREEN;  s_sv_bot_dot_e = colon_end_bot;
-  s_anim_step = 0; s_phase = PHASE_MERGE_V; schedule(SPLIT_MS);
+  s_minute_anim = false; s_anim_step = 0; s_phase = PHASE_MERGE_V; schedule(SPLIT_MS);
 }
 
 static void prv_return_to_full(void);
@@ -2546,8 +2576,8 @@ static void timer_cb(void *data) {
       s_phase = PHASE_SQUISH; s_ease_idx = 0; s_h_min = H_MIN; schedule(ANIM_STEP_MS); break;
     case PHASE_BLINK:
       if (s_going_down) {
-        s_h -= BLINK_STEP; layer_mark_dirty(s_canvas_layer);
-        if (s_h<=s_h_min) { s_h=s_h_min; s_going_down=false; s_overshot=false; s_ease_idx=0;
+        bool at_floor = prv_move_step(s_h_min); layer_mark_dirty(s_canvas_layer);
+        if (at_floor) { s_going_down=false; s_overshot=false; s_ease_idx=0;
           // Digit swap at minimum -- applies to LAYOUT_INFO and both stacked layouts.
           if(s_digit_pending){s_hour=s_pending_hour;s_minute=s_pending_minute;s_digit_pending=false;} }
         schedule(ANIM_STEP_MS);
@@ -2559,7 +2589,7 @@ static void timer_cb(void *data) {
           if (++s_anim_rep < max_reps) {
             s_going_down=true; s_overshot=false; s_ease_idx=0; schedule(ANIM_STEP_MS);
           } else {
-            s_blink_single=false; s_expand_no_overshoot=false;
+            s_blink_single=false; s_expand_no_overshoot=false; s_minute_anim=false;
             s_phase=PHASE_DONE; layer_mark_dirty(s_canvas_layer);
           }
         }
@@ -2573,7 +2603,7 @@ static void timer_cb(void *data) {
     case PHASE_EXPAND: {
       bool d = s_expand_no_overshoot ? prv_ease_expand_step_clean() : prv_ease_expand_step();
       layer_mark_dirty(s_canvas_layer);
-      if(d){ s_expand_no_overshoot=false; s_phase=PHASE_DONE; layer_mark_dirty(s_canvas_layer); }
+      if(d){ s_expand_no_overshoot=false; s_minute_anim=false; s_phase=PHASE_DONE; layer_mark_dirty(s_canvas_layer); }
       break; }
     case PHASE_SPLIT_V:
       if (++s_anim_step < SPLIT_V_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
@@ -2768,7 +2798,7 @@ static void tick_handler(struct tm *t, TimeUnits units) {
       // When the wide digits already sit at (or under Quick View, below) H_MIN, a blink down to
       // H_MIN would barely move. Let it squish to H_ABSOLUTE_MIN so the minute change still shows.
       if (s_target_h <= H_MIN) s_h_min = H_ABSOLUTE_MIN;
-      prv_start_fast_blink();
+      prv_start_fast_blink(); s_minute_anim = true;
     } else if (s_layout == LAYOUT_STACK_L || s_layout == LAYOUT_STACK_R) {
       // Stacked blink: set s_h and s_target_h to per-pair height dh so the blink
       // animates dh -> H_ABSOLUTE_MIN -> dh (not full-screen height -> H_ABSOLUTE_MIN).
@@ -2780,9 +2810,9 @@ static void tick_handler(struct tm *t, TimeUnits units) {
       s_h = _dh;
       s_target_h = _dh;
       s_h_min = H_ABSOLUTE_MIN;  // deeper floor -> more visible animation on small digits
-      prv_start_fast_blink();
+      prv_start_fast_blink(); s_minute_anim = true;
     } else {
-      s_phase = PHASE_ANTICIPATE; schedule(ANTICIPATION_MS);
+      s_minute_anim = true; s_phase = PHASE_ANTICIPATE; schedule(ANTICIPATION_MS);
     }
   } else if (s_phase == PHASE_SQUISH) {
     s_pending_hour=t->tm_hour; s_pending_minute=t->tm_min; s_digit_pending=true;
@@ -2879,7 +2909,7 @@ static void window_load(Window *window) {
   unobstructed_area_service_subscribe((UnobstructedAreaHandlers){ .change = unobstructed_change }, NULL);
 #endif
   accel_tap_service_subscribe(accel_tap_handler);
-  s_phase = PHASE_DONE; s_overshot = false; s_ease_idx = 0;
+  s_phase = PHASE_DONE; s_overshot = false; s_ease_idx = 0; s_minute_anim = false;
   prv_launch_start(prv_always_on_layout());   // the face builds itself (see "LAUNCH ANIMATION")
   layer_mark_dirty(s_canvas_layer);
 }

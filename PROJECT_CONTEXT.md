@@ -446,7 +446,8 @@ LAYOUT_STACK_L = 3  // digits left, info column right (left-aligned text)
 Transitions to stacked: `PHASE_SPLIT_V` → `PHASE_SPLIT_H`
 Transitions to full: `PHASE_MERGE_H` → `PHASE_MERGE_V`
 
-Wide blink: fast linear drop/rise, no overshoot, single rep, digit swap at minimum.
+Wide blink: eased drop/rise, no overshoot, single rep, digit swap at minimum.
+Every height move takes a set number of steps on one ease curve (`prv_move_step`): minute change `MINUTE_MOVE_STEPS` (about 1 s down and up, from `MINUTE_CHANGE_MS`), layout change `LAYOUT_MOVE_STEPS` (about 0.4 s). On round, a minute change moves every column in the same time (`prv_round_col_h`, "same duration", Sterling 2026-12-08). Until 2026-12-09 steps were fixed pixels (`EASE` table, `BLINK_STEP`).
 Stacked blink: both stacked layouts fold toward the screen center (hour row's bottom edge pinned, minute row's top edge pinned). Until 2026-12-08 STACK_L squished each pair around its own center.
 
 On round, the stacked layouts and the split/merge phases do not use the shared `draw_pair` path; they use per-column rows (`prv_round_stacked_draw`, `prv_round_split_draw`) because the outer and inner columns have different heights. The rect path is untouched.

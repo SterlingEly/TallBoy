@@ -4,6 +4,12 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Minute change: about 1 s, every digit together (2026-12-09; built 7/7, emulator only)
+Sterling's call after side-by-side previews ("Duration all the way"). No version bump.
+- **Set steps, not pixels:** every height move now takes a set number of 16 ms steps on a smooth ease in and out, however far it goes (`prv_move_step`). A minute change is about 1 s down and back up on every watch and layout (`MINUTE_CHANGE_MS`, 31 steps each way); a layout change (shake, return to full, Always on after launch) is 12 steps each way, about 0.4 s. Before, the steps were fixed pixels (the `EASE` table and `BLINK_STEP`), so chalk, the 144 px rects and stacked finished well before gabbro's tall full digits, and long moves crawled at 4 px a step once the table ran out.
+- **Same duration on round:** during a minute change every digit column moves between the floor and its own rest height in the same time, so all digits start and land together and the tall middle ones move fastest (`prv_round_col_h`). Before, every column took min(animation height, its bound), so the tall ones moved first and the outer ones joined later. Layout changes keep the old capping, since their start and end heights differ.
+- Wide and stacked now ease down too (they used to drop at a steady 8 px a step). Full keeps its small rise before and bounce after.
+
 ### Stacked left folds to the center (2026-12-08; built 7/7, emulator only)
 Sterling's call after side-by-side previews. No version bump.
 - **Stacked minute change:** stacked left now folds toward the screen center like stacked right: the hour row keeps its bottom edge and the minute row its top edge as they shrink, so the time pulls together and springs back as one move. Before, stacked left squished each pair around its own center, which opened a gap in the middle. Rect and round.
