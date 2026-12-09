@@ -5,7 +5,9 @@
 // are siblings: the same card layout, controls, color picker and info line picker, in the same section order.
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
-//   Kit version: 3 (2026-12-09: an unknown platform is offered no heart rate; 2: 2026-12-04, THEMES)
+// Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
+//   Kit version: 4 (2026-12-09: swatches, presets, folding rows and the picker work from a keyboard)
+//   Earlier: 3 (2026-12-09: an unknown platform is offered no heart rate); 2 (2026-12-04, THEMES)
 //
 // Shared section order, where a face has the section:
 //   Info Display -> Info Lines (+ Units) -> Presets -> Colors (color watches) / Display (black & white watches)
@@ -214,8 +216,14 @@ function colorRow(label, key) {
 }
 
 // A color swatch that opens the picker for key (a key of the page's COLORS map, or of its CASCADE map).
+// Swatches, presets, folding rows and palette cells are <div>s styled as buttons, so each also carries
+// role="button" and tabindex="0": a keyboard (or switch control) can reach it with Tab and press it with Enter
+// or Space (the keydown handler in CLIENT), and a screen reader announces it as a button with its aria-label.
+// Before kit 4 (2026-12-09) they could only be tapped (BG2-LUM-02, C11).
 function swatch(key) {
-  return '<div class="swatch" id="sw-' + key + '" onclick="K.pick(\'' + key + '\');event.stopPropagation()"></div>';
+  return '<div class="swatch" id="sw-' + key + '" role="button" tabindex="0" aria-label="'
+       + esc(key.replace(/([a-z])([A-Z])/g, '$1 $2')) + ' color"'
+       + ' onclick="K.pick(\'' + key + '\');event.stopPropagation()"></div>';
 }
 
 // A color tree: rows that fold open, each with an optional swatch, as deep as needed (Radium uses four levels).
@@ -227,7 +235,8 @@ function tree(nodes, level) {
     var n = nodes[i];
     var sw = n.key ? swatch(n.key) : '';
     if (n.kids && n.kids.length) {
-      out += '<div class="tr l' + level + ' fold" onclick="K.tree(\'' + n.id + '\')"><label>' + esc(n.label) + '</label>'
+      out += '<div class="tr l' + level + ' fold" role="button" tabindex="0" aria-expanded="false" id="fd-' + n.id + '"'
+           + ' onclick="K.tree(\'' + n.id + '\')"><label>' + esc(n.label) + '</label>'
            + '<div class="right">' + sw + '<span class="xb" id="xb-' + n.id + '">+</span></div></div>'
            + '<div class="kids" id="kd-' + n.id + '">' + tree(n.kids, level + 1) + '</div>';
     } else {
@@ -247,7 +256,8 @@ function presetGrid(rows) {
     out += '<div class="preset-row">';
     for (var i = 0; i < rows[r].presets.length; i++, n++) {
       var p = rows[r].presets[i];
-      out += '<div class="preset" onclick="applyPreset(' + n + ')" style="background:' + p.bg + ';border-color:' + p.edge + '">'
+      out += '<div class="preset" role="button" tabindex="0" aria-label="' + esc(p.label) + ' preset"'
+           + ' onclick="applyPreset(' + n + ')" style="background:' + p.bg + ';border-color:' + p.edge + '">'
            + '<div class="preset-pip" style="background:' + p.pip + '"></div>'
            + '<div class="preset-label" style="color:' + p.text + '">' + esc(p.label) + '</div></div>';
     }
@@ -501,6 +511,8 @@ var CSS = ''
   + '.xb{font-size:18px;color:#555;line-height:1;width:22px;text-align:center;transition:transform .2s}'
   + '.xb.open{transform:rotate(45deg);color:var(--accent)}'
   + '.swatch{width:32px;height:24px;border-radius:4px;cursor:pointer;border:2px solid #333;flex-shrink:0}'
+  // A visible ring on whatever the keyboard has focused (focus-visible: not shown after a tap).
+  + '[role=button]:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}'
   // Presets
   + '.presets{padding:4px 14px 10px}'
   + '.preset-row-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#888;padding:8px 0 4px}'
@@ -537,20 +549,27 @@ var CLIENT = ''
   + 'var COLORS={},CASCADE={},LABELS={};'
   + 'var K={'
   + 'tree:function(id){var k=document.getElementById("kd-"+id),b=document.getElementById("xb-"+id);'
-  +   'var o=k.classList.toggle("open");b.classList.toggle("open",o);},'
+  +   'var o=k.classList.toggle("open");b.classList.toggle("open",o);'
+  +   'var f=document.getElementById("fd-"+id);if(f)f.setAttribute("aria-expanded",o?"true":"false");},'
   + 'paint:function(key){var e=document.getElementById("sw-"+key);if(e&&COLORS[key])e.style.background=COLORS[key];},'
   + 'paintAll:function(){for(var k in COLORS)K.paint(k);if(typeof onColors==="function")onColors();},'
   + 'setColor:function(key,hex){COLORS[key]=hex;K.paint(key);if(typeof onColors==="function")onColors();},'
-  + 'keys:null,'
+  + 'keys:null,opener:null,'
   + 'pick:function(key){K.keys=CASCADE[key]||[key];var cur=COLORS[key]||COLORS[K.keys[0]];'
+  +   'K.opener=document.getElementById("sw-"+key);'
   +   'document.getElementById("pk-title").textContent=LABELS[key]||key.replace(/([a-z])([A-Z])/g,"$1 $2");'
   +   'var g=document.getElementById("pk-grid");g.innerHTML="";'
+  +   'var first=null;'
   +   'PALETTE.forEach(function(hex){var d=document.createElement("div");d.className="pal"+(hex===cur?" sel":"");'
   +   'd.style.background=hex;d.title=PALETTE_NAMES[hex]||hex;'
+  +   'd.setAttribute("role","button");d.tabIndex=0;d.setAttribute("aria-label",d.title);'
+  +   'if(hex===cur||!first)first=d;'   // focus lands on the current color, else the first cell
   +   'd.onclick=function(){K.keys.forEach(function(k){COLORS[k]=hex;K.paint(k);});'
   +   'if(typeof onColors==="function")onColors();K.unpick();};g.appendChild(d);});'
-  +   'document.getElementById("pk").classList.add("open");},'
-  + 'unpick:function(){document.getElementById("pk").classList.remove("open");K.keys=null;},'
+  +   'document.getElementById("pk").classList.add("open");if(first)first.focus();},'
+  // Closing the picker hands focus back to the swatch that opened it, so a keyboard user carries on from there.
+  + 'unpick:function(){document.getElementById("pk").classList.remove("open");K.keys=null;'
+  +   'if(K.opener&&K.opener.focus)K.opener.focus();K.opener=null;},'
   + 'split:function(id,a,b){var e=document.getElementById("sw-"+id);'
   +   'if(e)e.style.background="linear-gradient(135deg,"+a+" 50%,"+b+" 50%)";},'
   + 'quad:function(id,a,b,c,d){var e=document.getElementById("sw-"+id);'
@@ -558,7 +577,13 @@ var CLIENT = ''
   + 'hex:function(n){var s=((n>>>0)&16777215).toString(16);while(s.length<6)s="0"+s;return "#"+s;},'
   + 'int:function(h){return parseInt(String(h).slice(1),16)||0;},'
   + 'close:function(o){window.location="pebblejs://close#"+encodeURIComponent(JSON.stringify(o));}'
-  + '};';
+  + '};'
+  // Keyboard: Enter or Space presses a focused <div role="button"> (real <button>s and inputs already do this);
+  // Escape closes the color picker.
+  + 'document.addEventListener("keydown",function(e){'
+  +   'if(e.key==="Escape"&&K.keys){K.unpick();return;}'
+  +   'var t=e.target;if((e.key==="Enter"||e.key===" ")&&t&&t.getAttribute&&t.getAttribute("role")==="button"'
+  +   '&&t.tagName!=="BUTTON"){e.preventDefault();t.click();}});';
 
 // The whole page. opts: { title, theme: { accent, ink, css }, body, script, colors: bool (include the picker) }.
 function page(opts) {

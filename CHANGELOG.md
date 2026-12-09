@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Settings page keyboard use, kit 4 (2026-12-09; page script parsed, not browser-tested)
+- **Every color control works from a keyboard:** presets, row swatches, fold rows and the 64 palette cells are now focusable buttons with labels. Enter or Space picks, Escape closes the picker, and focus goes back to the swatch that opened it. Fold rows report open or closed (BG2-LUM-02, C11).
+
 ### Cleanups (2026-12-09; built 7/7, emulator only)
 - **Digit 1's shadow** is now the same shape as the digit, moved down and right. Its diagonal flag used to be drawn half a unit shorter in the shadow pass, because the flag's length subtracted the shadow offset (ARLO-TAL-11).
 - **Dead code removed:** the second copy of the palette-index color helper (pace colors use the shared one) and `prv_info_slide_out()`, whose slide the full view never drew; returning to full now just stops any slide still running (TB-CD-08).

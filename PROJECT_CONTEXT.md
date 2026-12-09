@@ -214,7 +214,7 @@ Brought current in the 2026-12-09 docs pass. Each item names its review id; the 
 - **Round stacked under Quick View** (known since v3.70): the panel covers most of the minutes. **Settled (Sterling, 2026-12-09):** stays as is. Switching to the wide layout under the panel was considered and rejected, because it would break the Always on intent of the stacked layout.
 - **Medium pace yellow** (TB-LUM-06): white digits on `#AAAA00` are 2.48:1 by the numbers. Vivid (black digits) exists since 2026-12-09; check Medium on the Time 2 in daylight before changing it.
 - **aplite heap is tight:** about 1,720 B free on SDK 4.47.3 (1,140 B on 4.44). TB-CD-15 (one shared line pool) would free a few hundred bytes.
-- **Settings page keyboard focus** (shared kit, BG2-LUM-03): presets and swatches can't be reached by keyboard yet; planned for one later kit pass.
+- **Settings page keyboard focus** (shared kit, BG2-LUM-02): fixed in kit 4 (2026-12-09). Presets, swatches, fold rows and palette cells take Tab, Enter and Space, Escape closes the picker, and focus shows an outline. Checked by parsing the page only; not yet tried in a phone browser or screen reader.
 
 ### Unresolved questions
 - ~~STACK_L animation (symmetric squish) vs STACK_R animation (fold toward center)~~ Settled 2026-12-08: both fold toward the screen center (Sterling)
