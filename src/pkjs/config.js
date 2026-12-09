@@ -81,28 +81,31 @@ module.exports = {
                         { label: '1 min', value: 4 }, { label: 'Debug', value: 0 }], s.infoMode)
       + K.note('1 min shows the time alone at rest and the info lines for a minute after a shake. Shake toggles them. '
              + 'Debug steps through every view, one per shake.')
-      + K.caption('Layout')
+      + '<div id="layout-pick">' + K.caption('Layout')
       + K.radios('il', [{ label: 'Wide', value: 0 }, { label: 'Stacked Left', value: 1 }, { label: 'Stacked Right', value: 2 }],
-                 s.infoLayout);
+                 s.infoLayout) + '</div>';
 
     // ----------------------------------------------------------------
     // INFO LINES: six wide lines (combos fit there) and eight stacked lines, then units.
     // ----------------------------------------------------------------
     var roundN = ROUND_WIDE_LINES[platform] || 3;
     var wideLabels = ['Above 1', 'Above 2', 'Above 3', 'Below 1', 'Below 2', 'Below 3'];
-    var lines = K.caption('Wide layout')
+    // Each layout's lines sit in their own block, so the page script (relevance()) can show only the chosen one.
+    var lines = '<div id="wide-lines">' + K.caption('Wide layout')
       + K.note(roundN < 3 ? 'Up to ' + roundN + ' above the time and ' + roundN + ' below on this watch.'
                           : 'Three lines above the time, three below.');
     for (var i = 0; i < 6; i++) {
       lines += K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true }), (i % 3) >= roundN);
     }
+    lines += '</div>';
     var stackN = ROUND_STACK_LINES[platform];
-    lines += K.caption('Stacked layout')
+    lines += '<div id="stack-lines">' + K.caption('Stacked layout')
       + K.note('Shared by Stacked Left and Stacked Right.'
                + (stackN ? ' This watch shows up to ' + stackN + '; a line with no data makes room for the next.' : ''));
     for (var j = 0; j < 8; j++) {
       lines += K.field('Line ' + (j + 1), K.infoSelect('s' + j, s.stack[j], { platform: platform, combos: false }));
     }
+    lines += '</div>';
     lines += K.caption('Temperature')
       + K.radios('tu', [{ label: '°F', value: 0 }, { label: '°C', value: 1 }], s.tempUnit)
       + (K.hasHealth(platform)
@@ -141,7 +144,7 @@ module.exports = {
     var body = K.header('TallBoy')
       + K.section('Time', time)
       + K.section('Info Display', infoDisplay)
-      + K.section('Info Lines', lines)
+      + K.section('Info Lines', lines, 'info-lines')
       + look;
 
     // Page script. Values the page doesn't show (custom colors on a black & white watch, invert on a color one)
@@ -165,7 +168,15 @@ module.exports = {
       +   'colorMode:has("cm")?rad("cm"):SAVED.colorMode};'
       +   'for(var k in COLORS)o[k]=idx(COLORS[k]);'
       +   'K.close(o);}'
-      + 'showCustom();K.paintAll();';
+      // Hide what the current choices make irrelevant (Sterling, 2026-12-09: "options that are not relevant ... should
+      // be hidden"): with the info Off, the layout and every line; otherwise only the chosen layout's lines, except in
+      // Debug, which steps through every layout. Hidden controls keep their values and are still saved.
+      + 'function vis(id,on){var e=document.getElementById(id);if(e)e.style.display=on?"":"none";}'
+      + 'function relevance(){var m=rad("im"),l=rad("il"),on=m!==1,all=m===0;'
+      +   'vis("layout-pick",on);vis("info-lines",on);vis("wide-lines",all||l===0);vis("stack-lines",all||l!==0);}'
+      + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="im"],input[name="il"]\'),'
+      +   'function(e){e.addEventListener("change",relevance);});'
+      + 'relevance();showCustom();K.paintAll();';
 
     return K.dataUrl(K.page({
       title: 'TallBoy',

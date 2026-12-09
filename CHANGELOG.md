@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Settings that don't apply are hidden (2026-12-09; page script tested in jsdom)
+- **The settings page hides what can't show**, at Sterling's word: "options that are not relevant for a particular face should be hidden". With info lines Off, the layout picker and the Info Lines section hide; the wide layout shows only the wide lines and the stacked layouts only the stacked lines (Debug, which cycles through all of them, shows both). Hidden settings keep their values and are still saved.
+- **QA: wide line splits.** `tools/qa/tallboy_qa.py` has scenarios `split_A_B` (A lines above the digits, B below, 0 to 3 each) for checking how the wide layout spaces any mix.
+
 ### Fire & Ice preset (2026-12-09; built 7/7, page script tested)
 - **Fire & Ice replaces Prism** as the last preset in the Special row, at Sterling's request: orange hours and amber battery against cyan minutes and blue steps, white time, no purple. Prism was already red against cyan, so the two were merged into one. A preset only fills in colors, so anyone using Prism keeps their colors.
 

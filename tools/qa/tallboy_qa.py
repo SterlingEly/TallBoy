@@ -129,6 +129,18 @@ SCENARIOS = {
                     when=datetime.datetime(2026, 9, 30, 18, 30, tzinfo=TZ)),
 }
 
+# Wide layout with every split of lines above and below the digits, "split_<above>_<below>" (Sterling, 2026-12-09:
+# "2/2, 1/3, 3/1, 3/3, 1/1 etc"). Lines fill in reading order: above, day & date, then weather, then sun times;
+# below, steps, then pace, then battery. Round watches cap each block (chalk 1 line, gabbro 2), so the extra lines
+# drop there.
+SPLIT_ABOVE = [DAY_DATE, WEATHER, SUN_TIMES]
+SPLIT_BELOW = [STEPS, PACE, BATTERY]
+for _a in range(4):
+    for _b in range(4):
+        if _a or _b:
+            SCENARIOS["split_%d_%d" % (_a, _b)] = dict(
+                info=WIDE, wide=(SPLIT_ABOVE[:_a] + [EMPTY] * (3 - _a)) + (SPLIT_BELOW[:_b] + [EMPTY] * (3 - _b)))
+
 
 def header(s):
     def mins(hm):
