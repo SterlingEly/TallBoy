@@ -459,10 +459,12 @@ var THEMES = [
     l1:'#ffaaff',l2:'#aaffaa',l3:'#aaffaa',l4:'#ffaaff' },
   // Fire & Ice (2026-12-09) took Prism's place: Prism was already red against cyan, with lime and purple
   // for battery and steps. Fire & Ice keeps the two sides apart: warm hours and battery, cool minutes and steps,
-  // white time, and no purple.
+  // white time, and no purple. Later the same day, at Sterling's word that orange works better than red, it
+  // moved from red-orange against cyan to orange against azure (#ffaa00 / #00aaff, near complements); the
+  // dims follow Ember (orange) and Ocean (azure).
   { label:'Fire & Ice',    bg:'#000000',obg:'#000000',tt:'#ffffff',
-    lH:'#ff5500',lM:'#00ffff',lB:'#ffaa00',lS:'#00aaff',
-    dH:'#550000',dM:'#005555',dB:'#550000',dS:'#005555',
+    lH:'#ffaa00',lM:'#00aaff',lB:'#ff5500',lS:'#00ffff',
+    dH:'#555500',dM:'#000055',dB:'#550000',dS:'#005555',
     tH:'#ffffff',tM:'#ffffff',
     l1:'#aaffff',l2:'#ffaa55',l3:'#ffaa55',l4:'#aaffff' },
 ];
