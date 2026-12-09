@@ -35,10 +35,10 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ## Current Status
 
-### Current state and next steps (2026-12-04)
+### Current state and next steps (2026-12-09)
 
-- **Code:** `main.c` is v3.74 (the shared color rules: pace hues from Radium's ring, readable digits on every step, 32 presets for custom colors, 2026-12-04) on v3.73 (wide digits fit between three lines above and below on 144×168, 2026-12-04) on v3.72 ("1 min" default info mode and the shared settings kit, 2026-12-04) on v3.71 (info lines fit to their space) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.70 have only been seen in the emulator, not on a watch.
-- **Open bugs (2026-12-09):** the reviews of 2026-12-05/06 found real ones; most are fixed (emulator only, see `CHANGELOG.md`). Fixed 2026-12-09: settings Show/Layout apply at once (TB-LUM-03), the 1 min return no longer sticks when it lands mid-animation (TB-LUM-01), no Health data reads "--" instead of 0 (TB-LUM-08), and an old pulse expires after 20 minutes (TB-LUM-04). Still open: sunrise after midnight from a stale set (TB-LUM-02) and round stacked under Quick View (minutes covered; accepted as good enough unless a better idea comes). The 144 px truncation (v3.71) and the rect wide + Quick View overlap (2026-12-03) stay fixed.
+- **Code:** `main.c` is v3.74 (the shared color rules: pace hues from Radium's ring, readable digits on every step, 32 presets for custom colors, 2026-12-04) on v3.73 (wide digits fit between three lines above and below on 144×168, 2026-12-04) on v3.72 ("1 min" default info mode and the shared settings kit, 2026-12-04) on v3.71 (info lines fit to their space) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.74 and every fix since have only been seen in the emulator, not on a watch.
+- **Known issues:** the current list is under "Known issues (2026-12-09)" below. Everything the 2026-12-05/06 reviews found is fixed or settled except what that list names; fixes are emulator only (see `CHANGELOG.md`).
 - **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. The truncation fix is described in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) ("As built").
 - **Next:** (1) the color schemes are unified across the faces and the pace palettes refined (v3.74); check them on a watch, emery first (Sterling's "purest" TallBoy); Radium 2 shares the info-line catalog and the settings kit; (2) device-test v3.65–v3.71 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
 - **2026-12-07 design calls** (no version bump; `CHANGELOG.md` has the list): the pace floor after midnight, black above 1000%, 12/24h sun times, cached weather, the Bluetooth mark in the colon, heart rate only on HR watches, first-run lines. Emulator only. Pace palettes settled 2026-12-09 (Sterling's picks): Dark and Medium unchanged, Light now the softer pastels, and a fourth palette, Vivid (bold colors, black digits; value 5). See `CHANGELOG.md`.
@@ -75,7 +75,7 @@ Sterling (2026-12-04): colors start on Radium 2, then roll out to the other face
 
 ### v3.72 changes (2026-12-04) — sibling settings page, "1 min" default; built 7/7 (SDK 4.47.3), emulator only
 Sterling (2026-12-04): the faces' settings pages should share layout and options "like the siblings they are", themed per face; the default for all faces is "the '1 min' setting that defaults to the art/full time at rest and then pulls up the detailed info line views for 1 min upon a shake", with shake-to-cycle kept for debugging.
-1. **Settings kit.** `src/pkjs/settings_kit.js` is shared by Radium 2 and TallBoy (identical copies; kit version in its header). It holds the info-line catalog and picker (`INFO_GROUPS`, `INFO_OPTIONS`, `infoSelect`), the page building blocks (sections, radios, toggles, color rows, the color picker), and `page()` / `dataUrl()`. Change it in one face and copy it to the others.
+1. **Settings kit.** `src/pkjs/settings_kit.js` is shared by Radium 2, TallBoy, Bar Graph 2 and Monogram (identical copies; kit version in its header). It holds the info-line catalog and picker (`INFO_GROUPS`, `INFO_OPTIONS`, `infoSelect`), the page building blocks (sections, radios, toggles, color rows, the color picker), and `page()` / `dataUrl()`. Change it in one face and copy it to the others.
 2. **`config.js`.** TallBoy's own page: Info Display (Show, Layout), Info Lines (six wide, eight stacked, units), Colors (pace Dark / Medium / Vivid / Light or Custom; custom colors shown only for Custom) or Display (black & white). `index.js` calls `Config.buildUrl(loadSettings(), platform)`; the old page code in `index.js` is gone. Theme: TallBoy's teal (#44aa99) and a tall, tight title.
 3. **Show labels.** On / Off / Shake / 1 min / Debug, in Radium's order. Values are unchanged (`InfoMode`: 2 on, 1 off, 3 shake, 4 one minute, 0 debug).
 4. **Default.** `infoMode` 4 in `DEFAULT_SETTINGS` and `INFO_MODE_SHAKE1` in `main.c`, so a fresh install shows the time alone until a shake. This settles the 2026-12-03 ship-default note below for the mode; the layout default stays Stacked Left.
@@ -88,7 +88,7 @@ At Sterling's request (2026-12-04: "same or similar info line selection across t
 2. **No more wide-only text.** `prv_slot_text(..., wide)` and the `wide` parameter of `build_lines()` are gone. Steps, active calories, total calories and pace used to add a second value on wide lines; those are now the combos 31 (steps · distance), 32 (calories · heart), 33 (active · resting cal) and the existing 19 (typical · pace). Old wide settings are mapped by `prv_migrate_wide_slot()` and by `loadSettings()` in `index.js`, so existing layouts look the same. Combos now draw in the stacked column too (first value only when narrow), but the stacked picker doesn't offer them.
 3. **Persistence.** Slots are stored as a byte array (`PERSIST_CFG_SLOTS` 7, `CFG_VERSION` 7), because IDs above 31 do not fit the old 5-bit packing. v6 data is read once and the old keys 2-4 are deleted on save. Incoming slot values are range-checked (`prv_valid_slot`).
 4. **Smaller changes.** Day length reads "13h 59m daylight" when there is room; light left gets a "13h 59m" form between "left" and "13h59m"; sleep and night-time light left use a new moon icon; `prv_light_left()` replaces two copies of the same arithmetic. Wide line buffers shrank from 8 to 3 per side (only 3 are drawn) to pay for the forms on aplite.
-5. **Pickers (`index.js`).** One catalog (`INFO_OPTIONS`) in the approved groups; stacked hides combos; aplite hides health options; heart rate shows only on diorite, emery and gabbro; round watches show only the wide rows they draw; a saved choice the watch can't show stays selected and is marked; Debug is no longer offered. New default wide set: day & date, weather / steps · distance, sunrise · sunset, battery.
+5. **Pickers (`index.js`).** One catalog (`INFO_OPTIONS`) in the approved groups; stacked hides combos; aplite hides health options; heart rate shows only on diorite and emery (gabbro has no sensor; see the kit's platform notes); round watches show only the wide rows they draw; a saved choice the watch can't show stays selected and is marked; Debug is no longer offered. New default wide set: day & date, weather / steps · distance, sunrise · sunset, battery.
 6. **QA.** `tools/qa/tallboy_qa.py` gained four worst-case scenarios (`wide_worst`, `wide_worst2`, `stack_worst`, `stack_worst2`).
 
 ### 2026-12-02/03 build repair and emulator QA (no version bump; geometry unchanged)
@@ -208,10 +208,15 @@ Fix: gabbro slots moved to `H_TENS 42 | H_ONES 82 | colon 110 | M_TENS 138 | M_O
 1. **Gabbro split from chalk.** Gabbro (Pebble Round 2) is a 260×260 round screen; it had been sharing chalk's 180×180 geometry block (and was mislabeled "Pebble 2 HR"). It now has its own block: `UNIT=8` (same glyph scale as emery), slots centered on x=130 (positions superseded by v3.65, v3.68, v3.70 — see Architecture). Its round heights were scaled from chalk's proportions at the time; **v3.67 replaced them with measured values.**
 2. **Heart rate fixed.** `prv_update_health()` used `health_service_metric_accessible()` for `HealthMetricHeartRateBPM`, which always reports HR unavailable. It now uses `health_service_metric_aggregate_averaged_accessible(metric, now, now, HealthAggregationAvg, HealthServiceTimeScopeOnce)` — the same fix that made HR work in Radium 2.
 
-### Known active bugs
-Found in emulator screenshots with fake data, 2026-12-03 (see Known Bugs below for detail):
-- None known in the emulator (the 144 px rect and chalk truncation was fixed in v3.71)
-(v3.65 through v3.70 geometry is still unverified on hardware; the emulator only shows it renders.)
+### Known issues (2026-12-09)
+Brought current in the 2026-12-09 docs pass. Each item names its review id; the reviews themselves are at the end of this file.
+- **Not yet on a watch.** v3.65–v3.74 and every fix since 2026-12-03 have only run in the emulator. The wrist test is deferred until the review rounds settle.
+- **Round stacked under Quick View** (known since v3.70): the panel covers most of the minutes. **Settled (Sterling, 2026-12-09):** stays as is. Switching to the wide layout under the panel was considered and rejected, because it would break the Always on intent of the stacked layout.
+- **Medium pace yellow** (TB-LUM-06): white digits on `#AAAA00` are 2.48:1 by the numbers. Vivid (black digits) exists since 2026-12-09; check Medium on the Time 2 in daylight before changing it.
+- **Leftovers in `main.c`** (rest of TB-CD-08, TB-CD-09, ARLO-TAL-09, ARLO-TAL-11): the duplicate pace color helper, the no-op `prv_info_slide_out`, a few stale comments, and the digit 1 shadow's `- dx`. The countdown and shake-bounce phases are gone (2026-12-07).
+- **Two `#` image files** (TB-CD-13): `resources/images/tallboy_#-0.png` and `tallboy_#-0-l.png` are still tracked; CloudPebble can't take `#` in a file name and the `x` copies exist.
+- **aplite heap is tight:** about 1,720 B free on SDK 4.47.3 (1,140 B on 4.44). TB-CD-15 (one shared line pool) would free a few hundred bytes.
+- **Settings page keyboard focus** (shared kit, BG2-LUM-03): presets and swatches can't be reached by keyboard yet; planned for one later kit pass.
 
 ### Unresolved questions
 - ~~STACK_L animation (symmetric squish) vs STACK_R animation (fold toward center)~~ Settled 2026-12-08: both fold toward the screen center (Sterling)
@@ -244,44 +249,50 @@ Found in emulator screenshots with fake data, 2026-12-03 (see Known Bugs below f
 ```
 SterlingEly/TallBoy  (branch: main)
 ├── src/
-│   ├── main.c              ← entire watchface (~115KB); single-file architecture
+│   ├── main.c              ← entire watchface (about 3,000 lines, 160 KB); single-file architecture
 │   └── pkjs/
-│       └── index.js        ← PebbleKit JS: weather/UV/solar/AQI fetch + config page
+│       ├── index.js        ← PebbleKit JS: weather/UV/solar/AQI fetch, settings send and replay
+│       ├── config.js       ← TallBoy's settings page (sections, theme, save)
+│       └── settings_kit.js ← settings kit shared by four faces (copy unchanged; version in its header)
 ├── appinfo.json            ← app metadata, message keys, target platforms
 ├── PROJECT_CONTEXT.md      ← this file
 ├── README.md               ← human-facing overview
 ├── STORE_LISTING.md        ← store listing (unpublished: the file is the listing; added 2026-10-24)
-├── CHANGELOG.md            ← fixes and cleanup from handoff passes (Unreleased)
+├── CHANGELOG.md            ← fixes and cleanup that don't bump the version
+├── LICENSE                 ← GPL-3.0 for code, CC BY-SA 4.0 for images and docs
 ├── tests/
 │   └── weather.test.cjs    ← node test for the JS weather parsing (2026-12-02)
 ├── docs/
 │   ├── history.md                  ← founding brief, v0.1–v3.61 history, rejected approaches
-│   ├── images/                     ← design and test images with an index (2026-04 vector workshop, 2026-10-14 round sizing mockups)
-│   └── info-line-overflow-plan.md  ← measured widths, TallBoy slack tables, overflow/ellipsis plan, forms, picker plan (2026-11)
+│   ├── design-history.md           ← design decisions with their reasons (pace colors, palettes, layouts)
+│   ├── images/                     ← design and test images with an index
+│   ├── info-line-overflow-plan.md  ← measured widths, fit cascade, forms, picker plan (2026-11)
+│   └── review/                     ← screenshots cited by the 2026-12-05 reviews
+├── resources/images/       ← retired raster digits (history only; not in the build since v3.55)
 ├── tools/qa/
 │   └── tallboy_qa.py       ← emulator screenshot harness with fake data (2026-12-03)
+├── .gitignore
 └── wscript                 ← Waf build script (standard pbl_program/pbl_bundle form since 9e95b76; edit only to fix builds)
 ```
 
-The repo contains only the files above (plus `resources/`). The old dead/scratch files were deleted on 2026-09-28.
+The repo contains only the files above. The old dead/scratch files were deleted on 2026-09-28.
 
 ## Code map
 
-`src/main.c` is a single file, in this order (line numbers as of the 2026-12-03 Quick View fit, approximate):
+`src/main.c` is a single file, in this order (line numbers as of 2026-12-09, approximate; search for the `// ====` section headers):
 
 | Lines | Section | Key functions |
 |---|---|---|
-| 1–57 | Header: version notes, QA hook | — |
-| 58–645 | Platform constants, geometry, slot IDs, state, config load/save, pace colors, health refresh | `prv_load_config`, `prv_save_config`, `prv_pace_color`, `prv_pace_mode_needs_dark_fg`, `prv_update_health` |
-| 648–892 | Icons drawn with primitives (16 px, 12 px low-res) | `icon_steps`, `icon_sun`, `icon_weather`, `icon_haze`, … |
-| 893–1013 | Vector digits and colon; full, round and stacked digit passes | `fill_arc`, `draw_digit_vec`, `draw_colon_vec`, `draw_digits_full`, `draw_digits_full_round`, `prv_round_fit` |
-| 1014–1093 | Info-line drawing and number formatting | `draw_info_line`, `prv_fmt_steps` |
-| 1094–1777 | Slot text and icons, line building, layout geometry, round chord math, stacked info column | `prv_slot_text`, `build_lines`, `prv_wide_fit`, `prv_compute_target_h`, `prv_stacked_geom`, `prv_round_chord_half`, `prv_draw_stacked_info` |
-| 1778–2040 | The draw callback | `draw_layer` |
-| 2041–2287 | Animation phases and timers (blink, split/merge, info slide, return to full) | `timer_cb`, `prv_start_split_v`, `prv_start_merge_h`, `prv_return_to_full` |
-| 2288–2495 | Events (Quick View, shake, tick, battery, Bluetooth, AppMessage inbox), window, init/deinit | `unobstructed_change`, `accel_tap_handler`, `tick_handler`, `inbox_received`, `init` |
+| 1–75 | Header: version notes, QA hook | — |
+| 76–808 | Platform constants, geometry, slot IDs, state, config load/save, pace colors, health refresh | `prv_load_config`, `prv_save_config`, `prv_pace_color`, `prv_update_health` |
+| 809–1053 | Icons drawn with primitives (16 px, 12 px low-res) | `icon_steps`, `icon_sun`, `icon_weather`, … |
+| 1054–1245 | Vector digits and colon, the 8:04 option, full and round digit passes | `fill_arc`, `draw_digit_vec`, `draw_colon_vec`, `draw_digits_full` |
+| 1246–2146 | Info-line drawing, text forms, line building, layout geometry, round chord math, stacked info column | `draw_info_line`, `prv_slot_forms`, `build_lines`, `prv_round_chord_half`, `prv_draw_stacked_info` |
+| 2147–2423 | The draw callback | `draw_layer` |
+| 2424–2666 | Animation phases and timers (blink, split/merge, info slide, return to full) | `timer_cb`, `prv_move_step`, `prv_return_to_full` |
+| 2667–3038 | Events (Quick View, shake, tick, battery, Bluetooth, AppMessage inbox), launch animation, window, init/deinit | `unobstructed_change`, `prv_launch_start`, `tick_handler`, `inbox_received`, `init` |
 
-`src/pkjs/index.js` fetches weather, UV, sunrise/sunset (Open-Meteo forecast) and AQI (Open-Meteo air quality) and serves the inline config page; message keys are in `appinfo.json` and listed under Critical Constants below. `tests/weather.test.cjs` tests the JS parsing (`node tests/weather.test.cjs`). `tools/qa/tallboy_qa.py` drives the emulator with fake data. `resources/images/` holds the retired raster digit PNGs (not in the build since v3.55; kept as history).
+`src/pkjs/index.js` fetches weather, UV, sunrise/sunset (Open-Meteo forecast) and AQI (Open-Meteo air quality), and opens the settings page that `src/pkjs/config.js` builds with the shared `settings_kit.js`; message keys are in `appinfo.json` and listed under Critical Constants below. `tests/weather.test.cjs` tests the JS parsing (`node tests/weather.test.cjs`). `tools/qa/tallboy_qa.py` drives the emulator with fake data. `resources/images/` holds the retired raster digit PNGs (not in the build since v3.55; kept as history).
 
 ---
 
@@ -554,14 +565,14 @@ Every option draws on every line: combos fall back to their first value when the
 
 The full table for v0.1–v3.61 is in [`docs/history.md`](docs/history.md) §6 (with reasons), in brief: hybrid raster + vector drawing, digit 2 variant 2A, `#` in resource filenames, size-0 squish bitmaps (128-resource limit), a crossbar in the 8, raster digits, integer size steps, overshoot on layout changes, cycling every layout on shake, a drawn border, corner-radius evaluation on buttons/touch, touch input (until re-checked), a clock-format setting, the health event handler, placeholder health values, the countdown boot animation (disabled, code kept) and the Clay config framework.
 
-Since v3.62: a uniform digit-to-colon pitch on round (v3.65/v3.66: the colon gap follows emery's 3.5U pitch instead); round column heights scaled from chalk instead of measured (v3.64 → measured in v3.67/v3.68); 2U digit spacing on gabbro (v3.68/v3.69 → 1.5U in v3.70, stacked digits looked crunched); moving digits on round wide/stacked for Quick View (v3.70 ignores the peek there; under review, see Known active bugs). Details are in the version sections above and in Known traps below.
+Since v3.62: a uniform digit-to-colon pitch on round (v3.65/v3.66: the colon gap follows emery's 3.5U pitch instead); round column heights scaled from chalk instead of measured (v3.64 → measured in v3.67/v3.68); 2U digit spacing on gabbro (v3.68/v3.69 → 1.5U in v3.70, stacked digits looked crunched); moving digits on round wide/stacked for Quick View (v3.70 ignored the peek there; wide now lets the panel cover its bottom lines; for stacked, switching to wide under the panel was rejected on 2026-12-09, see Known issues). Details are in the version sections above and in Known traps below.
 
 ---
 
 ## Known Bugs / Known Traps
 
 ### Active bugs
-None known. The 2026-12-03 emulator QA found truncated lines on 144 px rect and chalk (long date, steps · typical, active · resting, the stacked weekday); v3.71 fixed them by drawing the longest form that fits (`wide_worst`, `wide_worst2`, `stack_worst`, `stack_worst2` scenarios, all 7 platforms). Aplite has no health or Quick View, so its health lines and peek scenarios are not exercised.
+See "Known issues (2026-12-09)" under Current Status; that list is kept current. The 2026-12-03 emulator QA found truncated lines on 144 px rect and chalk (long date, steps · typical, active · resting, the stacked weekday); v3.71 fixed them by drawing the longest form that fits (`wide_worst`, `wide_worst2`, `stack_worst`, `stack_worst2` scenarios, all 7 platforms). Aplite has no health or Quick View, so its health lines and peek scenarios are not exercised.
 
 ### Known traps — do not repeat
 
@@ -606,12 +617,12 @@ None known. The 2026-12-03 emulator QA found truncated lines on 144 px rect and 
 - Device-test the v3.62 changes still unconfirmed: pace palettes, colon color, sun icon, Temp+UV+AQI combo (AQI itself is confirmed working)
 - Decide the default pace palette (code default: medium)
 - **Ship defaults (Sterling, 2026-12-03):** the release default "will be the 1 min setting, loading the time on left layout on shake". In the code that reads as info mode Shake — 1 min (`INFO_MODE_SHAKE1`: shake shows the info layout, which returns to full after a minute) with the Stacked Left layout (`INFO_LAYOUT_STACK_L`, already the code default); confirm with Sterling when setting it. The Debug mode (shake cycles every layout) can stay as an option, but not as the default; hiding it is still open. The code default became "1 min" in v3.72 (Sterling, 2026-12-04)
-- Decide STACK_L vs STACK_R animation preference after device comparison
+- Stacked minute change: decided 2026-12-08 (both stacked layouts fold to the screen center, like stacked right); confirm on a watch
 
 ### Near-term
 - Lower-resolution platform tuning (basalt/aplite/diorite/flint) — layout math scales with UNIT; needs device testing
-- Config page — exists in `src/pkjs/index.js`; further polish as needed (consider noting that round wide shows short lines only)
-- Attribution: the CAMS/Open-Meteo acknowledgement is in the `STORE_LISTING.md` credits; keep it in the shipped store copy and add it to the README before any public release
+- Settings page — `src/pkjs/config.js` on the shared kit; on round it says how many wide and stacked lines the watch shows (2026-12-09)
+- Attribution: the CAMS/Open-Meteo acknowledgement is in the `STORE_LISTING.md` credits and the README; keep both in the shipped copy
 - Finish `STORE_LISTING.md` (unpublished, so it is the listing itself; original-work framing in place; first-release number, screenshots and banner still to do). After publication, further edits become update drafts
 - Pebble Plugins preview: **future-only** (Sterling, 2026-10-24). No work planned; existing `index.js` fetching stays. Do not publish a plugin-using build while the API is in preview
 
@@ -670,6 +681,8 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ---
 
 ## Last Updated
+
+2026-12-09 — docs pass and fixes (Claude, cloud thread, at Sterling's request): known issues brought current ("Known issues (2026-12-09)"), round stacked under Quick View settled as is, repo tree and code map refreshed, settings page round stacked line count, settings kit v3. Earlier the same day: live settings, the 1 min return, no-data health, old pulse, Vivid and softer Light palettes, the 1 s minute change. No version bump. Built 7/7; emulator only. See `CHANGELOG.md`.
 
 2026-12-08 — launch animation (Claude, cloud thread, Sterling's design): the face builds itself on full time at launch; with Info on Always on it holds a short beat, then shifts into its layout like a shake. No version bump. Built 7/7; emulator only. See `CHANGELOG.md` ("Launch animation").
 

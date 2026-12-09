@@ -47,7 +47,7 @@ All three layouts work on every platform. On the round watches (chalk, gabbro) t
 
 - **Wide:** lines are inset to fit the bezel (Pebble Round 2: 2 lines above and 2 below; Pebble Time Round: 1 and 1), and each shows the longest version of its text that fits.
 - **Stacked:** the top digits' tops and the bottom digits' bottoms stretch to the same bounds as the full view, and the other ends meet at the middle; the info column is clamped to the bezel.
-- **Quick View (round):** in full-time mode the digit tops stay put and only the bottoms are shortened to clear the panel; in wide and stacked modes Quick View is ignored and the layout does not move. (Rect watches fit the whole face to the unobstructed area as before.)
+- **Quick View (round):** in full-time mode the digit tops stay put and only the bottoms are shortened to clear the panel; in wide mode the panel covers the bottom info lines first and the digits shorten only once it reaches them. In stacked mode the layout stays put and the panel covers part of the minutes; this is on purpose, so the info column stays always on. (Rect watches fit the whole face to the unobstructed area.)
 
 Chalk and gabbro have separate geometry because their screens differ (180×180 vs 260×260).
 

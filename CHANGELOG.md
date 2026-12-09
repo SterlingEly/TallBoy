@@ -4,6 +4,13 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Docs pass and settings notes (2026-12-09)
+On Sterling's go-ahead for a full docs pass. No version bump.
+- **Known issues brought current:** `PROJECT_CONTEXT.md` replaces "Known active bugs: None known" with the real list (not yet on a watch, round stacked under Quick View, Medium yellow, `main.c` leftovers, the two `#` image files, aplite heap, settings keyboard focus). Repo tree and code map now match the files and line numbers; README and store listing fixed (round Quick View, magenta, v3.74).
+- **Round stacked under Quick View is settled:** it stays as is. A wide switch under the panel was considered and rejected, since it would break the stacked layout's Always on intent.
+- **Settings page, round:** the stacked layout note now says how many lines the watch shows (Pebble Time Round 5, Pebble Round 2 6), like the wide note does.
+- **Settings kit v3** (shared with Radium 2, Bar Graph 2 and Monogram): a platform the page doesn't recognize is no longer offered heart rate; it is still offered color and Health. diorite stays a heart-rate platform on purpose, since the phone can't tell a Pebble 2 HR from a Pebble 2 SE.
+
 ### Live settings, 1 min return, no-data health (2026-12-09; built 7/7, emulator only)
 Fixes from the 2026-12-05 review, on Sterling's go-ahead. No version bump.
 - **Settings apply at once (TB-LUM-03):** changing Info's Show or Layout on the phone now replays the launch, so the face lands on the new view straight away instead of only after it is reopened (`prv_relaunch`). Other settings (colors, units, lines) already redrew in place. Checked on emery: full, then Always on wide, stacked right, 1 min and off, each from the phone.

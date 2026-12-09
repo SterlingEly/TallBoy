@@ -5,7 +5,7 @@
 // are siblings: the same card layout, controls, color picker and info line picker, in the same section order.
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
-//   Kit version: 2 (2026-12-04: THEMES, the shared color schemes)
+//   Kit version: 3 (2026-12-09: an unknown platform is offered no heart rate; 2: 2026-12-04, THEMES)
 //
 // Shared section order, where a face has the section:
 //   Info Display -> Info Lines (+ Units) -> Presets -> Colors (color watches) / Display (black & white watches)
@@ -22,17 +22,21 @@
 // ============================================================
 
 // ------------------------------------------------------------
-// Watch platforms (SDK names). An unknown platform ('' or undefined) is offered everything, so a page opened in a
-// browser or on a new watch never hides options it might need.
-//   aplite: Pebble / Pebble Steel (black & white, no Health)    diorite: Pebble 2 (black & white, heart rate)
+// Watch platforms (SDK names). An unknown platform ('' or undefined) is offered color and Health, so a page opened
+// in a browser or on a new watch never hides options it might need. Heart rate is the exception: most watches have
+// no sensor, so an unknown one is offered none rather than a line that would most likely stay empty.
+//   aplite: Pebble / Pebble Steel (black & white, no Health)    diorite: Pebble 2 (black & white, see below)
 //   flint: Pebble 2 Duo (black & white)    basalt: Pebble Time    chalk: Pebble Time Round
 //   emery: Pebble Time 2 (heart rate)      gabbro: Pebble Round 2
+// diorite counts as a heart-rate watch on purpose: the Pebble 2 HR and the Pebble 2 SE (no sensor) share that
+// platform name, and the phone can't tell them apart. On an SE the heart-rate line has no reading to show, so
+// offering it costs SE owners one option they won't use; the watch side handles the missing sensor.
 // ------------------------------------------------------------
 var COLOR_PLATFORMS = ['basalt', 'chalk', 'emery', 'gabbro'];
 var HR_PLATFORMS = ['diorite', 'emery'];
 function isColor(p) { return !p || COLOR_PLATFORMS.indexOf(p) >= 0; }
 function hasHealth(p) { return p !== 'aplite'; }
-function hasHR(p) { return !p || HR_PLATFORMS.indexOf(p) >= 0; }
+function hasHR(p) { return HR_PLATFORMS.indexOf(p) >= 0; }
 
 // ------------------------------------------------------------
 // The Pebble 64-color palette, in spectrum order for the picker, with the SDK's names (shown as tooltips).

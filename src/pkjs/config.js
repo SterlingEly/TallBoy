@@ -16,6 +16,10 @@ var K = require('./settings_kit');
 // Wide lines drawn on round watches, above and below the digits (ROUND_WIDE_LINES in src/main.c). The rows the
 // watch can't draw are hidden on the page but keep their values.
 var ROUND_WIDE_LINES = { chalk: 1, gabbro: 2 };
+// Most lines the stacked column draws on round watches (ROUND_STACK_LINES in src/main.c); rect watches draw all
+// eight. The page still offers eight on round, because a line with no data (weather before the first fetch, say)
+// gives its place to the next one down.
+var ROUND_STACK_LINES = { chalk: 5, gabbro: 6 };
 
 // The custom ("Static") colors. TallBoy stores each as a 6-bit GColor value (0 = black, 63 = white).
 var CUSTOM_COLORS = [
@@ -92,7 +96,10 @@ module.exports = {
     for (var i = 0; i < 6; i++) {
       lines += K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true }), (i % 3) >= roundN);
     }
-    lines += K.caption('Stacked layout') + K.note('Shared by Stacked Left and Stacked Right.');
+    var stackN = ROUND_STACK_LINES[platform];
+    lines += K.caption('Stacked layout')
+      + K.note('Shared by Stacked Left and Stacked Right.'
+               + (stackN ? ' This watch shows up to ' + stackN + '; a line with no data makes room for the next.' : ''));
     for (var j = 0; j < 8; j++) {
       lines += K.field('Line ' + (j + 1), K.infoSelect('s' + j, s.stack[j], { platform: platform, combos: false }));
     }
