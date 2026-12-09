@@ -47,6 +47,20 @@ Written 2026-12-04 for anyone polishing TallBoy (and its sibling Radium 2) who h
 
 White on the dark tier: 6.4:1 to 13:1. White on medium: 3:1 or more except yellow (2.5:1; no palette yellow does better with white). Black on light: 5.4:1 to 19:1.
 
+**Palettes (2026-12-09).** After two rounds of trial builds on emery (light, bold and dark candidates, with dithered yellows tried for the dark tier), Sterling picked: "Medium now looks good, Vivid looks good, Dark now looks good, Bold swap is good colors but does the flip that's questionable, Light soft probably better than now", and olive for dark yellow. So Dark and Medium stay as above, Light becomes the softer pastels, and Vivid joins as a fourth tier: bold colors like the old bold candidates, but black digits on every step, so no flip.
+
+| Pace ≤ | Vivid (black text) | Light (black text) |
+|---|---|---|
+| 30 % | 48 `#FF0000` | 58 `#FFAAAA` |
+| 60 % | 52 `#FF5500` | 57 `#FFAA55` |
+| 90 % | 60 `#FFFF00` | 61 `#FFFF55` |
+| 200 % | 28 `#55FF00` | 46 `#AAFFAA` |
+| 400 % | 11 `#00AAFF` | 27 `#55AAFF` |
+| 700 % | 39 `#AA55FF` | 43 `#AAAAFF` |
+| 1000 % | 51 `#FF00FF` | 59 `#FFAAFF` |
+
+Black on vivid: 5.3:1 or more. Black on the new light: 8.6:1 or more. Settings value 5 is Vivid (added after Light's 4).
+
 - **Color names:** the table Claude produced in the session used some wrong Pebble color names (it called index 32 "Melon"; in the SDK, Melon is `#FFAAAA`). **Trust the index and hex, not names from those notes.**
 - **On a real watch:** Sterling said he'd try the v3.62 palettes before deciding; **the notes don't record a device verdict (unsure).** Treat the palettes as emulator- and phone-checked only.
 - **Sterling on customization (about 2026-06-04):** "We may allow customization of that too at some point, but for now think we're good to have our own lil black box + basic customization." He considered a user-editable pace mapping and deferred it.

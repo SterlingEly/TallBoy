@@ -35,7 +35,7 @@ STEPS_DIST, CAL_HEART, CAL_SPLIT = range(31, 34)
 # Settings enums
 INFO_ALWAYS = 2
 WIDE, STACK_L, STACK_R = 0, 1, 2
-DYNAMIC, STATIC, PACE_DARK, PACE_MED, PACE_LIGHT = range(5)
+DYNAMIC, STATIC, PACE_DARK, PACE_MED, PACE_LIGHT, PACE_VIVID = range(6)
 
 # A typical mid-morning: on pace, mild weather, moderate UV/AQI.
 BASE = dict(

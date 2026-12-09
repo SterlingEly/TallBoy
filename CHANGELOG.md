@@ -4,6 +4,12 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Pace colors: Vivid joins, Light softens (2026-12-09; built 7/7, emulator only)
+Sterling's picks from the pace trials. No version bump.
+- **Vivid:** a fourth pace palette, the boldest colors with black digits on every step, so nothing flips mid-day: #FF0000 #FF5500 #FFFF00 #55FF00 #00AAFF #AA55FF #FF00FF (black 5.3:1 or more). Settings value 5; the page lists Dark, Medium, Vivid, Light, Custom.
+- **Light:** now the softer pastels: #FFAAAA #FFAA55 #FFFF55 #AAFFAA #55AAFF #AAAAFF #FFAAFF (black 8.6:1 or more). Before, red, green, violet and magenta were a step stronger.
+- **Medium** (still the default) and **Dark** are unchanged; Dark keeps olive #555500 for yellow, the only solid yellow-ish color that keeps white digits readable.
+
 ### Minute change: about 1 s, every digit together (2026-12-09; built 7/7, emulator only)
 Sterling's call after side-by-side previews ("Duration all the way"). No version bump.
 - **Set steps, not pixels:** every height move now takes a set number of 16 ms steps on a smooth ease in and out, however far it goes (`prv_move_step`). A minute change is about 1 s down and back up on every watch and layout (`MINUTE_CHANGE_MS`, 31 steps each way); a layout change (shake, return to full, Always on after launch) is 12 steps each way, about 0.4 s. Before, the steps were fixed pixels (the `EASE` table and `BLINK_STEP`), so chalk, the 144 px rects and stacked finished well before gabbro's tall full digits, and long moves crawled at 4 px a step once the table ran out.

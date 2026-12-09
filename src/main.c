@@ -384,12 +384,14 @@ static GColor prv_color_from_idx(uint8_t idx) {
 // STATIC (1)       — fully custom colors from picker
 // PACE_DARK (2)    — pace palette using dark colors (#AA max channel); always white fg
 // PACE_MEDIUM (3)  — pace palette using saturated mid-brightness; always white fg
-// PACE_LIGHT (4)   — pace palette using light colors (#55 min channel); always black fg
+// PACE_LIGHT (4)   — pace palette using soft pastels; always black fg
+// PACE_VIVID (5)   — pace palette using the boldest colors; always black fg (added after Light, so its value is 5)
 #define COLOR_MODE_DYNAMIC    0
 #define COLOR_MODE_STATIC     1
 #define COLOR_MODE_PACE_DARK  2
 #define COLOR_MODE_PACE_MED   3
 #define COLOR_MODE_PACE_LIGHT 4
+#define COLOR_MODE_PACE_VIVID 5
 
 // Default custom color scheme: dark red background, black shadow, white digits
 #define COLOR_DEFAULT_BG     32   // #AA0000 dark red
@@ -521,7 +523,7 @@ static int s_split_target_layout;
 // A color mode from the phone or from flash, or the default (medium pace palette) when it is out of range.
 // 0 (DYNAMIC, the pre-v3.6 name for medium) stays valid: older settings still send it.
 static int prv_valid_color_mode(int mode) {
-  return (mode >= COLOR_MODE_DYNAMIC && mode <= COLOR_MODE_PACE_LIGHT) ? mode : COLOR_MODE_PACE_MED;
+  return (mode >= COLOR_MODE_DYNAMIC && mode <= COLOR_MODE_PACE_VIVID) ? mode : COLOR_MODE_PACE_MED;
 }
 
 static void prv_save_config(void) {
@@ -675,8 +677,12 @@ static int prv_pace_pct(void) {
 //   DARK   -- deep shades; white digits at 6:1 contrast or more, the safest for e-paper
 //   MEDIUM -- the default; the brightest colors that keep white digits at 3:1 or more, except yellow, which
 //             can't (#AAAA00 at 2.5:1 is the closest; it was #FFAA00 at 1.9:1 before v3.74)
-//   LIGHT  -- pastels; black digits at 5:1 contrast or more
+//   VIVID  -- the boldest colors; black digits on every step (5:1 or more), so bright yellow and green work
+//   LIGHT  -- soft pastels; black digits at 8:1 contrast or more
 // DYNAMIC mode uses MEDIUM for backward compatibility.
+// 2026-12-09 (Sterling's picks from the pace trials): Light became the softer pastels (red, green, violet and
+// magenta a step paler), and Vivid joined as a fourth tier. Dark keeps olive #555500 for yellow, the only solid
+// yellow-ish color that keeps white digits readable.
 // v3.74 (2026-12-04, the shared color rules): the hues now match Radium's ring (violet and magenta were dim
 // purples; medium blue is #0055FF), and dark yellow and green are deeper so white reads on them.
 static GColor prv_pace_color_from_idx(int idx) {
@@ -692,13 +698,16 @@ static GColor prv_pace_color(int pct, int mode) {
   // Palette indices for 7 pace steps (index = r*16 + g*4 + b, each channel 0-3 for 00/55/AA/FF)
   // Dark:   #AA0000 #AA5500 #555500 #005500 #0000AA #5500AA #AA00AA   (white digits 6.4:1 to 13:1)
   // Medium: #FF0000 #FF5500 #AAAA00 #00AA00 #0055FF #AA00FF #FF00FF   (white digits 2.5:1 to 5.6:1)
-  // Light:  #FF5555 #FFAA55 #FFFF55 #AAFF55 #55AAFF #AA55FF #FF55FF   (black digits 5.4:1 to 19:1)
+  // Vivid:  #FF0000 #FF5500 #FFFF00 #55FF00 #00AAFF #AA55FF #FF00FF   (black digits 5.3:1 to 19:1)
+  // Light:  #FFAAAA #FFAA55 #FFFF55 #AAFFAA #55AAFF #AAAAFF #FFAAFF   (black digits 8.6:1 to 19:1)
   static const int dark_pal[7]   = { 32, 36, 20,  4,  2, 18, 34 };
   static const int medium_pal[7] = { 48, 52, 40,  8,  7, 35, 51 };
-  static const int light_pal[7]  = { 53, 57, 61, 45, 27, 39, 55 };
+  static const int vivid_pal[7]  = { 48, 52, 60, 28, 11, 39, 51 };
+  static const int light_pal[7]  = { 58, 57, 61, 46, 27, 43, 59 };
 
   const int *pal = (mode == COLOR_MODE_PACE_DARK)  ? dark_pal  :
-                   (mode == COLOR_MODE_PACE_LIGHT)  ? light_pal : medium_pal;
+                   (mode == COLOR_MODE_PACE_VIVID) ? vivid_pal :
+                   (mode == COLOR_MODE_PACE_LIGHT) ? light_pal : medium_pal;
 
   int step = (pct <= 30)   ? 0 :
              (pct <= 60)   ? 1 :
@@ -711,8 +720,8 @@ static GColor prv_pace_color(int pct, int mode) {
 }
 
 static bool prv_pace_mode_needs_dark_fg(int mode) {
-  // Light tier always has dark (black) fg; dark and medium always white
-  return (mode == COLOR_MODE_PACE_LIGHT);
+  // Light and Vivid always have black digits; Dark and Medium always white
+  return (mode == COLOR_MODE_PACE_LIGHT || mode == COLOR_MODE_PACE_VIVID);
 }
 #endif
 
@@ -2135,7 +2144,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     s_fg_colon   = prv_color_from_idx(s_cfg_col_colon);
     s_shadow_col = prv_color_from_idx(s_cfg_col_shadow);
   } else {
-    // Pace-based modes: DYNAMIC (compat), PACE_DARK, PACE_MED, PACE_LIGHT
+    // Pace-based modes: DYNAMIC (compat), PACE_DARK, PACE_MED, PACE_VIVID, PACE_LIGHT
     int pace_mode = s_cfg_color_mode;  // all non-STATIC modes use pace palette
 #if defined(PBL_HEALTH)
     bg = prv_pace_color(prv_pace_pct(), pace_mode);
@@ -2143,7 +2152,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     bg = GColorBlack;
 #endif
     // No pace yet, rounded-to-zero pace and pace above 1000% all use a black background in every palette.
-    // The Light palette must keep white digits on black.
+    // The Light and Vivid palettes must keep white digits on black.
     bool dark = prv_pace_mode_needs_dark_fg(pace_mode) && !gcolor_equal(bg, GColorBlack);
     s_fg = dark ? GColorBlack : GColorWhite;
     s_fg_hr = s_fg; s_fg_mn = s_fg; s_fg_colon = s_fg;

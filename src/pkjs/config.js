@@ -104,7 +104,7 @@ module.exports = {
 
     // ----------------------------------------------------------------
     // COLORS (color watches): the background follows your step pace, or custom colors.
-    // Color mode values: 2 pace dark, 3 pace medium (default), 4 pace light, 1 custom ("static"); 0 is an old alias
+    // Color mode values: 2 pace dark, 3 pace medium (default), 5 pace vivid, 4 pace light, 1 custom ("static"); 0 is an old alias
     // for medium and is not offered. On black & white watches, Display offers the two themes instead.
     // ----------------------------------------------------------------
     var colors = {};
@@ -112,10 +112,12 @@ module.exports = {
     var look = color
       ? K.section('Colors',
           K.caption('Background')
+          // Listed darkest to lightest; Vivid's value is 5 because it was added after Light.
           + K.radios('cm', [{ label: 'Pace Dark', value: 2 }, { label: 'Pace Medium', value: 3 },
-                            { label: 'Pace Light', value: 4 }, { label: 'Custom', value: 1 }], s.colorMode)
+                            { label: 'Pace Vivid', value: 5 }, { label: 'Pace Light', value: 4 },
+                            { label: 'Custom', value: 1 }], s.colorMode)
           + K.note('Pace colors the background by how your steps so far compare with a typical day. '
-                 + 'Dark and Medium use white digits, Light uses black.')
+                 + 'Dark and Medium use white digits, Vivid and Light use black.')
           + '<div id="custom-colors">'
           + K.caption('Presets') + K.presetGrid(K.THEME_ROWS.map(function(label, r) {
               return { label: label, presets: PRESETS.slice(r * 8, r * 8 + 8).map(function(p) {

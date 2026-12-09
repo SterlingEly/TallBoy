@@ -28,7 +28,8 @@ var STORAGE_KEY = 'tallboy_settings_v362';
 //   1 = STATIC  (custom color picker)
 //   2 = PACE_DARK   (dark palette, white fg)
 //   3 = PACE_MED    (medium palette, white fg)  <- default
-//   4 = PACE_LIGHT  (light palette, black fg)
+//   4 = PACE_LIGHT  (soft pastel palette, black fg)
+//   5 = PACE_VIVID  (boldest palette, black fg)
 
 var DEFAULT_SETTINGS = {
   v: 2,   // settings format: 2 = v3.71 slot IDs (see loadSettings)
@@ -95,7 +96,7 @@ function fillSlots(saved, defaults) {
 // See the color mode list above: 0 becomes 3, 1-4 stay, anything else takes the default.
 function normalizeColorMode(mode, dflt) {
   if (mode === 0) return 3;
-  return (mode === 1 || mode === 2 || mode === 3 || mode === 4) ? mode : dflt;
+  return (mode >= 1 && mode <= 5) ? mode : dflt;
 }
 
 function saveSettings(s) {
