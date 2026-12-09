@@ -7,6 +7,7 @@
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
 // Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
 //   Kit version: 4 (2026-12-09: swatches, presets, folding rows and the picker work from a keyboard)
+//                (and the same day: the Fire & Ice preset replaces Prism, last in the Special row)
 //   Earlier: 3 (2026-12-09: an unknown platform is offered no heart rate); 2 (2026-12-04, THEMES)
 //
 // Shared section order, where a face has the section:
@@ -456,11 +457,14 @@ var THEMES = [
     dH:'#005500',dM:'#550055',dB:'#005500',dS:'#550055',
     tH:'#ffffff',tM:'#ffffff',
     l1:'#ffaaff',l2:'#aaffaa',l3:'#aaffaa',l4:'#ffaaff' },
-  { label:'Prism',         bg:'#000000',obg:'#000000',tt:'#ffffff',
-    lH:'#ff0000',lM:'#00ffff',lB:'#aaff00',lS:'#aa00ff',
+  // Fire & Ice (2026-12-09) took Prism's place: Prism was already red against cyan, with lime and purple
+  // for battery and steps. Fire & Ice keeps the two sides apart: warm hours and battery, cool minutes and steps,
+  // white time, and no purple.
+  { label:'Fire & Ice',    bg:'#000000',obg:'#000000',tt:'#ffffff',
+    lH:'#ff5500',lM:'#00ffff',lB:'#ffaa00',lS:'#00aaff',
     dH:'#550000',dM:'#005555',dB:'#550000',dS:'#005555',
     tH:'#ffffff',tM:'#ffffff',
-    l1:'#aaffff',l2:'#ffaaaa',l3:'#ffaaaa',l4:'#aaffff' },
+    l1:'#aaffff',l2:'#ffaa55',l3:'#ffaa55',l4:'#aaffff' },
 ];
 
 // ------------------------------------------------------------
