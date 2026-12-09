@@ -93,6 +93,10 @@ SCENARIOS = {
     # No step data on the Light pace palette: background falls back to black, digits must stay white.
     "nodata_light": dict(color=PACE_LIGHT, steps=0, expected=-1, typical_day=-1, distance_m=0,
                          cal_active=0, cal_resting=0, hr=0, sleep_s=-1),
+    # Health can't give numbers (permission off): -1 everywhere. Lines read "--", never a made-up 0 (2026-12-09).
+    "nodata_health": dict(info=WIDE, wide=[DAY_DATE, STEPS_DIST, CALORIES, CAL_HEART, CALORIES_TOT, BATTERY],
+                          steps=-1, expected=-1, typical_day=-1, distance_m=-1,
+                          cal_active=-1, cal_resting=-1, hr=0, sleep_s=-1),
     # Light pace palette with data (light background, black digits), stacked.
     "light_stack": dict(info=STACK_R, color=PACE_LIGHT),
     # Worst-case widths (v3.71 fit-to-space check): the longest value of every option, so each line

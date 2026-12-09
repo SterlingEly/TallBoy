@@ -4,6 +4,14 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Live settings, 1 min return, no-data health (2026-12-09; built 7/7, emulator only)
+Fixes from the 2026-12-05 review, on Sterling's go-ahead. No version bump.
+- **Settings apply at once (TB-LUM-03):** changing Info's Show or Layout on the phone now replays the launch, so the face lands on the new view straight away instead of only after it is reopened (`prv_relaunch`). Other settings (colors, units, lines) already redrew in place. Checked on emery: full, then Always on wide, stacked right, 1 min and off, each from the phone.
+- **1 min return (TB-LUM-01):** when the 1 min timer ran out during an animation, most often the minute blink, the return was dropped and the info layout stayed up until the next shake. It now tries again every 0.25 s until the animation ends. Reproduced on emery with a shortened timer: the old code stayed on wide past the minute, the new code returns to full.
+- **No Health data (TB-LUM-08):** steps, distance and calories read "--" when Health can't give them (permission off), instead of a made-up 0; a real 0 still reads 0. Totals and splits that would be half-known hide. Pace already hid without data.
+- **Old pulse (TB-LUM-04):** a heart rate shows only while it is under 20 minutes old (the watch measures about every 10 minutes when worn), then reads "-- bpm" until a fresh one arrives. Before, the last good reading stayed up all day.
+- QA: new `nodata_health` scenario in `tools/qa/tallboy_qa.py` (basalt, diorite, emery, chalk checked).
+
 ### Pace colors: Vivid joins, Light softens (2026-12-09; built 7/7, emulator only)
 Sterling's picks from the pace trials. No version bump.
 - **Vivid:** a fourth pace palette, the boldest colors with black digits on every step, so nothing flips mid-day: #FF0000 #FF5500 #FFFF00 #55FF00 #00AAFF #AA55FF #FF00FF (black 5.3:1 or more). Settings value 5; the page lists Dark, Medium, Vivid, Light, Custom.

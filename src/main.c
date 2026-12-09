@@ -441,8 +441,11 @@ static int        s_stk_h_start = 0;  // digit height at start of stacked blink 
 static int        s_battery_pct = 100;
 static bool       s_charging = false, s_bt_connected = true;
 #if defined(PBL_HEALTH)
+// Today's totals. -1 means Health can't give that number right now (permission off, or no data yet), which the
+// info lines show as "--" rather than as a real reading of 0 (TB-LUM-08, 2026-12-09). A measured 0 stays 0.
 static int        s_steps = 0, s_distance_m = 0, s_calories = 0, s_calories_resting = 0, s_heart_rate = 0;
 static bool       s_heart_rate_valid = false;
+static time_t     s_heart_rate_ts = 0;   // when the last good BPM was read (see HR_MAX_AGE)
 // Whether this watch has a heart-rate sensor: every Pebble Time 2 (emery) and the HR model of the Pebble 2 (diorite);
 // no other Pebble has one. Set in init. Without a sensor the heart line hides instead of reading "-- bpm" forever,
 // so the default line list can include heart rate on every watch (2026-12-07). A real reading ever arriving also
@@ -659,7 +662,7 @@ static int prv_info_layout_for_shake(void) {
 // pace info lines, so the color and the number always agree. Health watches only (aplite has no step data).
 #if defined(PBL_HEALTH)
 static int prv_pace_pct(void) {
-  if (s_steps_expected <= 0) return -1;
+  if (s_steps_expected <= 0 || s_steps < 0) return -1;
   if (s_steps_expected < PACE_MIN_EXPECTED && s_steps < PACE_MIN_EXPECTED) return -1;
   int yardstick = (s_steps_expected < PACE_MIN_EXPECTED) ? PACE_MIN_EXPECTED : s_steps_expected;
   return (s_steps * 100) / yardstick;
@@ -731,6 +734,10 @@ static bool prv_pace_mode_needs_dark_fg(int mode) {
 // up to 4 weeks of history. This gives "typical Tuesday" not "typical day",
 // which is more accurate since schedules vary by day of week.
 // The SDK handles averaging and zero-day exclusion automatically.
+// The watch measures heart rate about every 10 minutes when it is worn, so a BPM older than this means the sensor
+// has stopped reporting.
+#define HR_MAX_AGE (20 * SECONDS_PER_MINUTE)
+
 static void prv_update_health(void) {
   HealthServiceAccessibilityMask mask;
   time_t today_start = time_start_of_today();
@@ -738,19 +745,19 @@ static void prv_update_health(void) {
 
   mask = health_service_metric_accessible(HealthMetricStepCount, today_start, now_t);
   s_steps = (mask & HealthServiceAccessibilityMaskAvailable)
-    ? (int)health_service_sum_today(HealthMetricStepCount) : 0;
+    ? (int)health_service_sum_today(HealthMetricStepCount) : -1;
 
   mask = health_service_metric_accessible(HealthMetricWalkedDistanceMeters, today_start, now_t);
   s_distance_m = (mask & HealthServiceAccessibilityMaskAvailable)
-    ? (int)health_service_sum_today(HealthMetricWalkedDistanceMeters) : 0;
+    ? (int)health_service_sum_today(HealthMetricWalkedDistanceMeters) : -1;
 
   mask = health_service_metric_accessible(HealthMetricActiveKCalories, today_start, now_t);
   s_calories = (mask & HealthServiceAccessibilityMaskAvailable)
-    ? (int)health_service_sum_today(HealthMetricActiveKCalories) : 0;
+    ? (int)health_service_sum_today(HealthMetricActiveKCalories) : -1;
 
   mask = health_service_metric_accessible(HealthMetricRestingKCalories, today_start, now_t);
   s_calories_resting = (mask & HealthServiceAccessibilityMaskAvailable)
-    ? (int)health_service_sum_today(HealthMetricRestingKCalories) : 0;
+    ? (int)health_service_sum_today(HealthMetricRestingKCalories) : -1;
 
   // Heart rate. SDK quirk: health_service_metric_accessible() ALWAYS reports
   // HealthMetricHeartRateBPM as unavailable, so the cumulative-metric check used above can never
@@ -762,8 +769,12 @@ static void prv_update_health(void) {
            HealthAggregationAvg, HealthServiceTimeScopeOnce);
   if (mask & HealthServiceAccessibilityMaskAvailable) {
     int bpm = (int)health_service_peek_current_value(HealthMetricHeartRateBPM);
-    if (bpm > 0) { s_heart_rate = bpm; s_heart_rate_valid = true; s_has_hr = true; }
+    if (bpm > 0) { s_heart_rate = bpm; s_heart_rate_valid = true; s_has_hr = true; s_heart_rate_ts = now_t; }
   }
+  // A reading is only shown while it is recent. Without this, one good BPM followed by the sensor going quiet
+  // (watch off the wrist, sensor paused) would keep showing that old pulse as current for the rest of the day
+  // (TB-LUM-04, 2026-12-09). Past HR_MAX_AGE the line goes back to "-- bpm" until a fresh reading arrives.
+  if (s_heart_rate_valid && (now_t - s_heart_rate_ts) > HR_MAX_AGE) { s_heart_rate = 0; s_heart_rate_valid = false; }
 
   // Typical steps at current time of day (same-day-of-week, up to 4 past weeks)
   mask = health_service_metric_averaged_accessible(HealthMetricStepCount, today_start, now_t,
@@ -1337,12 +1348,14 @@ static void prv_form_add(FormBuf *fb, const char *text) {
 
 #if defined(PBL_HEALTH)
 static void prv_fmt_dist(char *buf, int len) {
+  if (s_distance_m < 0) { snprintf(buf, len, s_cfg_dist_mi ? "--mi" : "--km"); return; }   // no data
   if (s_cfg_dist_mi) { int mx=(s_distance_m*10)/1609; snprintf(buf,len,"%d.%dmi",mx/10,mx%10); }
   else               { int kx=(s_distance_m*10)/1000; snprintf(buf,len,"%d.%dkm",kx/10,kx%10); }
 }
-// 12345 -> "12,345"
+// 12345 -> "12,345"; no data (-1) -> "--"
 static void prv_fmt_steps(char *buf, int len, int steps) {
-  if (steps>=1000) snprintf(buf,len,"%d,%03d",steps/1000,steps%1000);
+  if (steps < 0) snprintf(buf, len, "--");
+  else if (steps>=1000) snprintf(buf,len,"%d,%03d",steps/1000,steps%1000);
   else snprintf(buf,len,"%d",steps);
 }
 // Compact count for the shortest forms: 950 -> "950", 4210 -> "4.2k", 12345 -> "12k".
@@ -1630,11 +1643,13 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       break; }
 
     case SLOT_CALORIES:     // active calories
+      if (s_calories < 0) { FORM(fb, "-- cal"); FORM(fb, "--"); break; }   // no data
       FORM(fb, "%d cal", s_calories);
       FORM(fb, "%d", s_calories);
       break;
 
     case SLOT_CALORIES_TOT: { // active + resting (resting is usually 4-5x active)
+      if (s_calories < 0 || s_calories_resting < 0) return false;   // half a total would mislead
       int total = s_calories + s_calories_resting;
       if (total <= 0) return false;
       FORM(fb, "%d cal", total);
@@ -1698,6 +1713,11 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       break; }
 
     case SLOT_CAL_HEART:    // active calories · heart rate
+      if (s_calories < 0) {   // no calorie data: the heart rate alone, or "--" if there is none either
+        if (s_heart_rate > 0) { FORM(fb, "%d bpm", s_heart_rate); FORM(fb, "%d", s_heart_rate); }
+        else { FORM(fb, "-- cal"); FORM(fb, "--"); }
+        break;
+      }
       if (s_heart_rate > 0) {
         FORM(fb, "%d cal" DOT "%d bpm", s_calories, s_heart_rate);
         FORM(fb, "%d" DOT "%d bpm",     s_calories, s_heart_rate);
@@ -1706,6 +1726,7 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       break;
 
     case SLOT_CAL_SPLIT: {  // active · resting calories
+      if (s_calories < 0 || s_calories_resting < 0) return false;   // half a split would mislead
       int total = s_calories + s_calories_resting;
       if (total <= 0) return false;
       if (s_calories_resting > 0) {
@@ -2552,9 +2573,18 @@ static void prv_start_merge_v(void) {
 }
 
 static void prv_return_to_full(void);
+// How long the 1 min return waits before trying again when it lands mid-animation (see shake1_timer_cb).
+#define SHAKE1_RETRY_MS 250
+
+// The 1 min timer is up: go back to the full-time view. If an animation is still running (most often the minute
+// blink, which can start at the very moment the minute runs out), starting the return now would fight it, so
+// try again shortly rather than dropping the return and leaving the info layout up until the next shake
+// (TB-LUM-01, fixed 2026-12-09). A shake or a settings change in between cancels the retry like any 1 min timer.
 static void shake1_timer_cb(void *data) {
   s_shake1_timer = NULL;
-  if (s_layout != LAYOUT_FULL && s_phase == PHASE_DONE) prv_return_to_full();
+  if (s_layout == LAYOUT_FULL) return;           // already back (or on the way back)
+  if (s_phase == PHASE_DONE) prv_return_to_full();
+  else s_shake1_timer = app_timer_register(SHAKE1_RETRY_MS, shake1_timer_cb, NULL);
 }
 static void prv_schedule_shake1(void) {
   if (s_shake1_timer) app_timer_cancel(s_shake1_timer);
@@ -2736,6 +2766,24 @@ static void prv_launch_stop(void) {
   if (s_launch_timer) { app_timer_cancel(s_launch_timer); s_launch_timer = NULL; }
 }
 
+// Settings changed which view the face rests on (Info's Show or Layout): replay the launch so the new choice
+// shows at once, exactly as it would after reopening the face, rather than only at the next launch (TB-LUM-03,
+// fixed 2026-12-09). Whatever was running stops first: any animation, the 1 min timer and an earlier launch.
+// The digits are read fresh, since a minute change cut short may not have swapped them yet.
+static void prv_relaunch(void) {
+  prv_launch_stop();
+  prv_cancel_shake1();
+  if (s_timer) { app_timer_cancel(s_timer); s_timer = NULL; }
+  s_info_slide_dir = 0; s_info_slide_step = 0;
+  s_minute_anim = false; s_overshot = false; s_ease_idx = 0; s_anim_step = 0;
+  s_digit_pending = false;
+  time_t now = time(NULL);
+  struct tm *lt = localtime(&now);
+  s_hour = lt->tm_hour; s_minute = lt->tm_min;
+  s_h_min = H_MIN;
+  prv_launch_start(prv_always_on_layout());
+}
+
 static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
   if (s_phase != PHASE_DONE) return;
   if (s_cfg_info_mode == INFO_MODE_OFF || s_cfg_info_mode == INFO_MODE_ALWAYS) return;
@@ -2865,6 +2913,10 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   // shipping default rather than Debug, and the config is written to flash only when a settings key arrived,
   // never on the half-hourly weather update.
   bool cfg_changed = false;
+  // Show and Layout decide which view the face rests on, so a real change to either replays the launch below.
+  // The page sends every key on each save, so compare against the old values rather than reacting to arrival.
+  const InfoMode   old_mode   = s_cfg_info_mode;
+  const InfoLayout old_layout = s_cfg_info_layout;
   t = dict_find(iter, MESSAGE_KEY_CfgInfoMode);
   if(t) { int m = (int)t->value->int32;
           s_cfg_info_mode = (m >= INFO_MODE_DEBUG && m <= INFO_MODE_SHAKE1) ? (InfoMode)m : INFO_MODE_SHAKE1;
@@ -2873,6 +2925,7 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   if(t) { int l = (int)t->value->int32;
           s_cfg_info_layout = (l >= INFO_LAYOUT_WIDE && l <= INFO_LAYOUT_STACK_R) ? (InfoLayout)l : INFO_LAYOUT_STACK_L;
           cfg_changed = true; }
+  const bool view_changed = (s_cfg_info_mode != old_mode || s_cfg_info_layout != old_layout);
   t = dict_find(iter, MESSAGE_KEY_CfgTempUnit);
   if(t) { s_cfg_temp_f = (t->value->int32 == 0); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgDistUnit);
@@ -2905,7 +2958,9 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
     if(t) { s_cfg_stack[i] = prv_valid_slot((int)t->value->int32); cfg_changed = true; }
   }
   if (cfg_changed) prv_save_config();
-  prv_update_targets(); layer_mark_dirty(s_canvas_layer);
+  if (view_changed) prv_relaunch();
+  else prv_update_targets();
+  layer_mark_dirty(s_canvas_layer);
 }
 static void window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
