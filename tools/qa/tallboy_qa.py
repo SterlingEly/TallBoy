@@ -111,7 +111,8 @@ SCENARIOS = {
     "nozero_stack_l": dict(lead_zero=False, info=STACK_L, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
     "nozero_stack_r": dict(lead_zero=False, info=STACK_R, when=datetime.datetime(2026, 9, 30, 8, 4, tzinfo=TZ)),
     # 2026-12-07 fixes.
-    # Phone lost at rest: the Bluetooth rune in the colon (health platforms; BT can only be faked there).
+    # Phone lost at rest: since 2026-12-10 nothing should show (no standalone mark); a Bluetooth line says "no bt".
+    # Health platforms only (BT can only be faked there).
     "lost_full": dict(bt=False),
     # The first-run lines, stacked: heart rate shows only where the watch has a sensor; the phone is lost.
     "defaults_stack": dict(info=STACK_L, stack=[DAY_DATE, STEPS, PACE, HEART, WEATHER, BATTERY, BLUETOOTH, EMPTY],
@@ -129,8 +130,8 @@ SCENARIOS = {
     "combos_worst": dict(WORST, info=WIDE, wide=[DAY_DATE_TEMP, PACE, EMPTY, STEPS_PACE, EMPTY, EMPTY]),
     # The combos on the inner lines, where a round watch has the most room.
     "combos_inner": dict(info=WIDE, wide=[PACE, DAY_DATE_TEMP, EMPTY, STEPS_PACE, BATTERY, EMPTY]),
-    # 2026-12-10: the lost-phone rune moved from the colon to the bottom-right corner; it shows when no bottom
-    # lines are drawn (full view, or wide with lines above only).
+    # Phone lost with no bottom lines (wide, lines above only; full view at 10:22). The corner rune once showed here;
+    # since 2026-12-10 (dropped) the face should look exactly as with the phone connected.
     "lost_wide_top": dict(info=WIDE, wide=[DAY_DATE, WEATHER, EMPTY, EMPTY, EMPTY, EMPTY], bt=False),
     "lost_flat2": dict(bt=False, when=datetime.datetime(2026, 9, 30, 10, 22, tzinfo=TZ)),
     # Aplite's own default lines (main.c PBL_PLATFORM_APLITE s_cfg_wide / s_cfg_stack).

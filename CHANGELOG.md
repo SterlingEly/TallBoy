@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Lost-phone mark dropped (2026-12-10; built 7/7, emulator only)
+- **No standalone lost-phone mark any more**, at Sterling's word: "Drop from all. Looks ugly floating alone and BT disconnects a lot in my experience. Folks can add an info line or keep wondering". `prv_draw_lost_phone()` and `draw_bt_rune()` are gone; a lost phone shows only as "no bt" on a Bluetooth or Battery · Bluetooth line (both in the first-run lines). Aplite gains the bytes back (heap 288 from 16).
+- QA scenarios `lost_full`, `lost_flat2` and `lost_wide_top` stay, now to check that nothing shows.
+
 ### "Day/night left" (2026-12-10)
 - **"Light left" is now "Day/night left"** in the info line pickers (and "UV · day/night left"), at Sterling's word: after sunset the line counts the time to sunrise. Settings kit 7; the line itself draws as before ("daylight left" by day, "til sunrise" by night).
 
