@@ -129,6 +129,13 @@ SCENARIOS = {
     "combos_worst": dict(WORST, info=WIDE, wide=[DAY_DATE_TEMP, PACE, EMPTY, STEPS_PACE, EMPTY, EMPTY]),
     # The combos on the inner lines, where a round watch has the most room.
     "combos_inner": dict(info=WIDE, wide=[PACE, DAY_DATE_TEMP, EMPTY, STEPS_PACE, BATTERY, EMPTY]),
+    # 2026-12-10: the lost-phone rune moved from the colon to the bottom-right corner; it shows when no bottom
+    # lines are drawn (full view, or wide with lines above only).
+    "lost_wide_top": dict(info=WIDE, wide=[DAY_DATE, WEATHER, EMPTY, EMPTY, EMPTY, EMPTY], bt=False),
+    "lost_flat2": dict(bt=False, when=datetime.datetime(2026, 9, 30, 10, 22, tzinfo=TZ)),
+    # Aplite's own default lines (main.c PBL_PLATFORM_APLITE s_cfg_wide / s_cfg_stack).
+    "aplite_wide": dict(info=WIDE, wide=[DAY_DATE, WEATHER, EMPTY, SUN_TIMES, BAT_BT, EMPTY]),
+    "aplite_stack": dict(info=STACK_L, stack=[DAY, DATE, WEATHER, SUNRISE, SUNSET, BATTERY, BLUETOOTH, EMPTY]),
     # Sun times follow a 24h watch.
     "sun_24h": dict(info=STACK_R, clock="24h", stack=[DAY_DATE, SUN_TIMES, SUNRISE, SUNSET, WEATHER, EMPTY, EMPTY, EMPTY],
                     when=datetime.datetime(2026, 9, 30, 18, 30, tzinfo=TZ)),

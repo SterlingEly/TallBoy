@@ -492,8 +492,17 @@ static InfoLine s_col_lines[INFO_LINES_MAX];
 // with nothing to show hide (heart rate without a sensor, pace before there is one, health on aplite), and short
 // screens drop lines from the bottom. 2026-12-07: the stack had both Day and Day & date, and wide had no lost-phone
 // line. Sterling will set the shipping defaults himself; these are a sensible start.
+// Aplite has no Pebble Health, so the health lines above would hide and leave its column half empty. Its own
+// start (2026-12-10, Sterling: "pick some good aplite defaults... good to have a starting point"):
+// wide: day & date, weather / sun times, battery (· "no bt");
+// stacked: day, date, weather, sunrise, sunset, battery, and "no bt" when the phone is lost.
+#if defined(PBL_PLATFORM_APLITE)
+static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 17, 20, 0 };
+static int  s_cfg_stack[STACK_SLOTS] = { 1, 2, 5, 12, 13, 15, 16, 0 };
+#else
 static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 31, 17, 20 };
 static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 9, 11, 5, 15, 16, 0 };
+#endif
 static bool s_cfg_temp_f    = true;
 static bool s_cfg_dist_mi   = true;
 static bool s_cfg_invert    = false;
@@ -1178,10 +1187,8 @@ static void draw_colon_dot(GContext *ctx, int slot_x, int cy, int dx, int dy,
   graphics_fill_radial(ctx, GRect(ddx - r, dot_y - r, r * 2, r * 2),
     GOvalScaleModeFitCircle, (uint16_t)r, 0, DEG_TO_TRIGANGLE(360));
 }
-// Lost phone at rest (2026-12-07): with the info lines hidden, the face had no sign that the phone was gone. A
-// small Bluetooth rune now sits in the colon, between its two dots, in the colon's color (and with its shadow).
-// The colon column is the one free space in the full-time view (about 3 UNITs between the glyphs); the rune is
-// one UNIT wide and up to two tall. It goes as soon as the phone is back. Drawn in the current stroke color.
+// The Bluetooth rune for a lost phone: a stem with two arrowheads, about one UNIT wide and h tall, centred on
+// (x, cy). Drawn in the current stroke color. prv_draw_lost_phone() places it (bottom right of the screen).
 static void draw_bt_rune(GContext *ctx, int x, int cy, int h) {
   int w = UNIT / 2;               // half-width: the arrowheads reach this far either side of the stem
   int t = cy - h / 2, b = t + h;  // top and bottom of the stem
@@ -1197,21 +1204,45 @@ static void draw_bt_rune(GContext *ctx, int x, int cy, int h) {
   }
 }
 
-// The full-height colon (full and wide views) in col; with the lost-phone rune between the dots when needed.
+// The full-height colon (full and wide views) in col.
 static void draw_colon_vec(GContext *ctx, int slot_x, int cy, int h, int dx, int dy,
                             int ub_top, int ub_bot, GColor col) {
   graphics_context_set_fill_color(ctx, col);
   draw_colon_dot(ctx, slot_x, cy - h/4 + 2, dx, dy, ub_top, ub_bot);
   draw_colon_dot(ctx, slot_x, cy + h/4 - 2, dx, dy, ub_top, ub_bot);
-  if (!s_bt_connected) {
-    // Room between the dots, less a UNIT of air above and below; skipped mid-squish when it gets too small.
-    int room = (h / 2 - 4) - UNIT - 2 * UNIT;
-    int rh = (room < 2 * UNIT) ? room : 2 * UNIT;
-    if (rh >= UNIT) {
-      graphics_context_set_stroke_color(ctx, col);
-      draw_bt_rune(ctx, slot_x + SLOT_W / 2 + dx - 1, cy + dy, rh);
-    }
-  }
+}
+
+// LOST PHONE AT REST. With the info lines hidden (full view, or a wide view with no bottom lines) the face would
+// give no sign that the phone is gone, so a small Bluetooth rune shows in the bottom-right corner until it comes
+// back. History: 2026-12-07 it sat in the colon between the two dots; 2026-12-10 Sterling asked for it out of the
+// centre ("kill the Bluetooth icon in the center. (Maybe bottom right?)"). With info lines showing, the Bluetooth
+// and Battery · Bluetooth lines say "no bt" instead (both in the default lines).
+// Rect: tucked into the corner, half a UNIT plus two pixels in from each edge. Round: on the bezel's inner edge,
+// a little below the 45-degree point, where the minutes' last digit curves away. The rune sits on a small patch
+// of background, so it stays readable when a digit (a flat-bottomed 2, say) reaches the corner; it bites at most
+// a corner of that digit. Drawn with the colon's color and shadow, after the digits.
+static void prv_draw_lost_phone(GContext *ctx, GColor bg) {
+  if (s_bt_connected) return;
+  int w = UNIT / 2;                  // the rune's half-width (see draw_bt_rune)
+  int h = UNIT + HALF_UNIT;          // 12 px on emery and gabbro, 9 on the 144 px rects and chalk
+#if defined(PBL_ROUND)
+  int r  = SCREEN_W / 2;
+  int x  = r + (r * 55) / 100;       // about 53 degrees below the horizontal: (0.55, 0.72) of the radius
+  int cy = r + (r * 72) / 100;
+#else
+  int pad = HALF_UNIT + 2;
+  int x  = SCREEN_W - pad - w - 2;   // the rune's right arrowheads end at x + w + 1
+  int cy = SCREEN_H - pad - h / 2;
+#endif
+  // The patch covers the rune and its shadow, with a pixel to spare all round.
+  graphics_context_set_fill_color(ctx, bg);
+  graphics_fill_rect(ctx, GRect(x - w - 2, cy - h / 2 - 2, 2 * w + 4 + SHADOW_DX, h + 4 + SHADOW_DY), 2, GCornersAll);
+#if !defined(PBL_PLATFORM_APLITE)   // aplite is out of memory for the shadow pass; the plain rune reads fine there
+  graphics_context_set_stroke_color(ctx, s_shadow_col);
+  draw_bt_rune(ctx, x + SHADOW_DX, cy + SHADOW_DY, h);
+#endif
+  graphics_context_set_stroke_color(ctx, s_fg_colon);
+  draw_bt_rune(ctx, x, cy, h);
 }
 static void draw_colon_split(GContext *ctx, int slot_x,
                               int top_cy, int bot_cy, int dx, int dy,
@@ -2378,6 +2409,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, s_shadow_col, s_shadow_col, s_shadow_col);
     draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, 0, 0, ub_top, ub_bot, s_fg_hr, s_fg_mn, s_fg_colon);
 #endif
+    prv_draw_lost_phone(ctx, bg);
 
   } else if (s_layout == LAYOUT_INFO) {
     int above_s[3], below_s[3];
@@ -2419,6 +2451,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     }
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, s_shadow_col, s_shadow_col, s_shadow_col);
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, s_fg_hr, s_fg_mn, s_fg_colon);
+    if (bn == 0) prv_draw_lost_phone(ctx, bg);   // the corner is free only with no bottom lines
 #else
     int an = build_lines(s_above_lines, WIDE_LINES, above_s, 3, tm_now);
     int bn = build_lines(s_below_lines, WIDE_LINES, below_s, 3, tm_now);
@@ -2470,6 +2503,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
       int gy = below_top + i * INFO_LINE_STEP_WIDE;
       draw_info_line(ctx, &s_below_lines[i], gy + slide, col_x, col_w, GTextAlignmentCenter);
     }
+    if (bn_visible == 0) prv_draw_lost_phone(ctx, bg);   // the corner is free only with no bottom lines
 
 #endif
 

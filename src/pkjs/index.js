@@ -43,11 +43,28 @@ var DEFAULT_SETTINGS = {
   colBg: 32, colDigH: 63, colDigM: 63, colShadow: 0, colInfo: 63, colColon: 63
 };
 
+// Aplite's own first-run lines (no Pebble Health there); must match the PBL_PLATFORM_APLITE s_cfg_wide /
+// s_cfg_stack in src/main.c. Wide: day & date, weather / sun times, battery · Bluetooth. Stacked: day, date,
+// weather, sunrise, sunset, battery, Bluetooth (only when the phone is lost).
+var APLITE_LINES = { wide: [3, 5, 0, 17, 20, 0], stack: [1, 2, 5, 12, 13, 15, 16, 0] };
+
+// The SDK platform name of the connected watch ('aplite', 'basalt', ...), or '' if the phone can't say.
+function watchPlatform() {
+  try { return Pebble.getActiveWatchInfo().platform || ''; } catch (e) { return ''; }
+}
+
+// The defaults for this watch: DEFAULT_SETTINGS, with aplite's own lines on an aplite watch.
+function defaultSettings() {
+  var d = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  if (watchPlatform() === 'aplite') { d.wide = APLITE_LINES.wide.slice(); d.stack = APLITE_LINES.stack.slice(); }
+  return d;
+}
+
 function loadSettings() {
   try {
     var saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
-      var p = JSON.parse(saved), d = DEFAULT_SETTINGS;
+      var p = JSON.parse(saved), d = defaultSettings();
       // Before v3.71 four options drew more on wide lines than in the stacked column. Those wide
       // forms are combos of their own now; move saved wide lines to the combo that draws the same.
       if (p.v !== 2 && p.wide) {
@@ -76,7 +93,7 @@ function loadSettings() {
       };
     }
   } catch(e) {}
-  return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  return defaultSettings();
 }
 
 // A saved slot list, made the full length with valid numbers. Lists saved by older pages can be shorter (fewer
@@ -281,9 +298,7 @@ Pebble.addEventListener('ready', function() {
 });
 
 Pebble.addEventListener('showConfiguration', function() {
-  var p = '';
-  try { p = Pebble.getActiveWatchInfo().platform; } catch(e) {}
-  Pebble.openURL(Config.buildUrl(loadSettings(), p));
+  Pebble.openURL(Config.buildUrl(loadSettings(), watchPlatform()));
 });
 
 Pebble.addEventListener('webviewclosed', function(e) {
