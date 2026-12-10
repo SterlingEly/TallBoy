@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### "Day/night left" (2026-12-10)
+- **"Light left" is now "Day/night left"** in the info line pickers (and "UV · day/night left"), at Sterling's word: after sunset the line counts the time to sunrise. Settings kit 7; the line itself draws as before ("daylight left" by day, "til sunrise" by night).
+
 ### Lost-phone rune moves to the corner, aplite defaults, picker headings (2026-12-10; built 7/7, emulator only)
 - **The Bluetooth rune left the colon**, at Sterling's word: "kill the Bluetooth icon in the center. (Maybe bottom right?)". `prv_draw_lost_phone()` draws it in the bottom-right corner (on round, on the bezel's inner edge a little below 45 degrees), on a small patch of background so it reads over a digit that reaches the corner. It shows when no bottom lines are drawn: full view, or wide with lines above only. With lines showing, the Bluetooth and Battery · Bluetooth lines say "no bt". Aplite draws it without the shadow (out of memory).
 - **Aplite has its own first-run lines**, at Sterling's word ("pick some good aplite defaults"), since its health lines always hide: wide day & date, weather / sun times, battery · Bluetooth; stacked day, date, weather, sunrise, sunset, battery, Bluetooth. `main.c` and `index.js` (`APLITE_LINES`) hold the same lists.

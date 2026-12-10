@@ -6,7 +6,8 @@
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
 // Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
-//   Kit version: 6 (2026-12-10: info line pickers head each group with a greyed, unselectable line)
+//   Kit version: 7 (2026-12-10: "Light left" is now "Day/night left", since after sunset it counts to sunrise)
+//   Earlier: 6 (2026-12-10: info line pickers head each group with a greyed, unselectable line)
 //   Earlier: 4 (2026-12-09: swatches, presets, folding rows and the picker work from a keyboard)
 //                (and the same day: the Fire & Ice preset replaces Prism, last in the Special row)
 //   Earlier: 3 (2026-12-09: an unknown platform is offered no heart rate); 2 (2026-12-04, THEMES)
@@ -118,7 +119,7 @@ var INFO_OPTIONS = [
   { v: 12, g: 4, n: 'Sunrise' },
   { v: 13, g: 4, n: 'Sunset' },
   { v: 14, g: 4, n: 'Day length' },
-  { v: 23, g: 4, n: 'Light left' },
+  { v: 23, g: 4, n: 'Day/night left' },        // daylight left by day, time to sunrise by night
   { v: 34, g: 5, n: 'Day & date · temp', combo: 1 },
   { v: 31, g: 5, n: 'Steps · distance', health: 1, combo: 1 },
   { v: 35, g: 5, n: 'Steps · pace', health: 1, combo: 1 },
@@ -129,7 +130,7 @@ var INFO_OPTIONS = [
   { v: 25, g: 5, n: 'Temp · UV', combo: 1 },
   { v: 30, g: 5, n: 'Temp · UV · AQI', combo: 1 },
   { v: 17, g: 5, n: 'Sunrise · sunset', combo: 1 },
-  { v: 24, g: 5, n: 'UV · light left', combo: 1 },
+  { v: 24, g: 5, n: 'UV · day/night left', combo: 1 },
   { v: 15, g: 6, n: 'Battery' },
   { v: 16, g: 6, n: 'Bluetooth' },
   { v: 20, g: 6, n: 'Battery · Bluetooth', combo: 1 }
@@ -620,7 +621,7 @@ function page(opts) {
 function dataUrl(html) { return 'data:text/html;charset=utf-8,' + encodeURIComponent(html); }
 
 module.exports = {
-  KIT_VERSION: 2,
+  KIT_VERSION: 7,   // keep in step with "Kit version" in the header
   THEMES: THEMES, THEME_ROWS: THEME_ROWS,
   isColor: isColor, hasHealth: hasHealth, hasHR: hasHR,
   PALETTE: PALETTE, PALETTE_NAMES: PALETTE_NAMES,
