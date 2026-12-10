@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Round wide digits stay inside the bezel (2026-12-09; built 7/7, emulator only, gabbro and chalk checked)
+- **Uneven info blocks no longer push the digits off the screen.** Each round digit column's height bound is measured for a digit centred on the screen, but the wide layout centres the digits between its info blocks, which is off the middle when the blocks differ. With lines above and none below, the digit bottoms ran past the bezel (gabbro 1/0, 2/0, 3/0); with none above, the tops touched it. `prv_round_bezel_clamp()` now keeps each column's height up to the safe band and trims only the end that leaves it. Full mode, centred on the screen, is unchanged.
+- **QA commands time out** after 3 minutes, so a hung emulator install no longer stalls a whole run.
+
 ### Settings that don't apply are hidden (2026-12-09; page script tested in jsdom)
 - **The settings page hides what can't show**, at Sterling's word: "options that are not relevant for a particular face should be hidden". With info lines Off, the layout picker and the Info Lines section hide; the wide layout shows only the wide lines and the stacked layouts only the stacked lines (Debug, which cycles through all of them, shows both). Hidden settings keep their values and are still saved.
 - **QA: wide line splits.** `tools/qa/tallboy_qa.py` has scenarios `split_A_B` (A lines above the digits, B below, 0 to 3 each) for checking how the wide layout spaces any mix.

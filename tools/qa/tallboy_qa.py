@@ -183,11 +183,17 @@ def _drop_objects():
                 os.remove(os.path.join(root, f))
 
 
-def run(cmd, log, check=True):
+def run(cmd, log, check=True, timeout=180):
     with open(log, "a") as f:
         f.write("$ %s\n" % " ".join(cmd))
         f.flush()
-        r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        # The emulator occasionally stops answering (seen with emu-bt-connection), and a command then
+        # waits forever. A time limit turns that into an ordinary failure the caller can retry.
+        try:
+            r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            f.write("timed out after %d s\n" % timeout)
+            r = subprocess.CompletedProcess(cmd, 124)
     if check and r.returncode:
         sys.exit("failed (%d): %s -- see %s" % (r.returncode, " ".join(cmd), log))
     return r.returncode

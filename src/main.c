@@ -1206,6 +1206,23 @@ static int prv_round_col_h(int h, int bound, int rest) {
   if (!s_minute_anim || bound >= rest || rest <= s_h_min) return (h < bound) ? h : bound;
   return s_h_min + (h - s_h_min) * (bound - s_h_min) / (rest - s_h_min);
 }
+// A column's bound is measured for a digit centred on the screen: the column may use the band
+// [mid - bound/2, mid + bound/2] and stay inside the bezel. Wide mode centres the digits between its info
+// blocks, which is off the middle whenever the two blocks differ (most of all with lines on one side only),
+// and a full-bound column then ran past the bezel at the far end (2026-12-09, gabbro 1 above / 0 below: the
+// digit bottoms were cut off by the screen edge). Here the column keeps its height up to the band and is
+// trimmed only at the end that leaves it, so the near end still lines up with the info block. At the
+// screen's middle (full mode) nothing changes.
+static void prv_round_bezel_clamp(int bound, int h_col, int cy, int *h_out, int *cy_out) {
+  int mid = SCREEN_H / 2;
+  int top = cy - h_col / 2, bot = top + h_col;
+  int band_top = mid - bound / 2, band_bot = mid + bound / 2;
+  if (top < band_top) top = band_top;
+  if (bot > band_bot) bot = band_bot;
+  int h = (bot - top) & ~1;
+  if (h < 2) h = 2;
+  *h_out = h; *cy_out = top + h / 2;
+}
 static void draw_digits_full_round(GContext *ctx, int h_tens, int h_ones, int m_tens, int m_ones,
                                     int h, int cy, int dx, int dy,
                                     int ub_top, int ub_bot, int obs_bot,
@@ -1214,13 +1231,16 @@ static void draw_digits_full_round(GContext *ctx, int h_tens, int h_ones, int m_
   for (int d = 0; d < 4; d++) {
     int x, bound, hc, cc;
     prv_round_full_col(d, &x, &bound);
-    prv_round_fit(prv_round_col_h(h, bound, s_target_h), cy, obs_bot, &hc, &cc);
+    int hb, cb;
+    prv_round_bezel_clamp(bound, prv_round_col_h(h, bound, s_target_h), cy, &hb, &cb);
+    prv_round_fit(hb, cb, obs_bot, &hc, &cc);
     graphics_context_set_fill_color(ctx, d < 2 ? col_h : col_m);
     draw_digit_vec(ctx, dv[d], x, cc, hc, dx, dy);
   }
   // The colon takes the inner columns' height, as before.
-  int hi, ci;
-  prv_round_fit(prv_round_col_h(h, ROUND_INNER_H, s_target_h), cy, obs_bot, &hi, &ci);
+  int hi, ci, hb, cb;
+  prv_round_bezel_clamp(ROUND_INNER_H, prv_round_col_h(h, ROUND_INNER_H, s_target_h), cy, &hb, &cb);
+  prv_round_fit(hb, cb, obs_bot, &hi, &ci);
   draw_colon_vec(ctx, COLON_SLOT_X - prv_lz_row_shift(), ci, hi, dx, dy, ub_top, ub_bot, col_colon);
 }
 #endif
