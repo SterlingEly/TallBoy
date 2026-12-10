@@ -4,6 +4,13 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Wide lines capped per watch, two new combos, a pace icon (2026-12-10; built 7/7, emulator only)
+- **Each watch draws only the wide lines that fit**, at Sterling's word: "emery can do the full 3/3, gabbro gets 2/2, all low res rects get 2/2, and chalk gets 1/1". `WIDE_LINES` in `main.c` replaces the round-only `ROUND_WIDE_LINES`; on 144 px rects a third line above or below now drops instead of squeezing the digits. The settings page hides the rows past the cap (they keep their values).
+- **Quick View still slides over the bottom lines** and squishes the digits only once it reaches them, checked under the new caps on emery, diorite, gabbro and chalk.
+- **New combos** for the wide lines, at Sterling's word ("include appropriate combos that will fit"): "Day & date · temp" (`Wed, Sep 30 · 72 F`) and "Steps · pace" (`6,234 steps · 115%`), IDs 34 and 35, shared with Radium. Each falls back to its first value where the line is too narrow, or when there is no temperature or pace yet. Aplite has no memory left for "Day & date · temp", so it is compiled out there and its settings page doesn't offer it. Chalk's one short line never fits either combo, so its picker doesn't offer them; gabbro keeps them, since both fit on its inner lines (its outer lines fall back).
+- **Pace has its own icon**, a small gauge, instead of the steps footprints. Combos keep the icon of their first value.
+- QA: scenarios `combos_wide`, `combos_worst` and `combos_inner` in `tools/qa/tallboy_qa.py`. If the emulator keeps refusing connections after a crashed run, `pebble wipe` resets its flash.
+
 ### Round wide digits stay inside the bezel (2026-12-09; built 7/7, emulator only, gabbro and chalk checked)
 - **Uneven info blocks no longer push the digits off the screen.** Each round digit column's height bound is measured for a digit centred on the screen, but the wide layout centres the digits between its info blocks, which is off the middle when the blocks differ. With lines above and none below, the digit bottoms ran past the bezel (gabbro 1/0, 2/0, 3/0); with none above, the tops touched it. `prv_round_bezel_clamp()` now keeps each column's height up to the safe band and trims only the end that leaves it. Full mode, centred on the screen, is unchanged.
 - **QA commands time out** after 3 minutes, so a hung emulator install no longer stalls a whole run.

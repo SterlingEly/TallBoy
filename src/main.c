@@ -120,7 +120,9 @@ typedef enum {
   SLOT_STEPS_DIST   = 31,  // combo: steps · distance (was the wide form of SLOT_STEPS before v3.71)
   SLOT_CAL_HEART    = 32,  // combo: active calories · heart rate (was the wide form of SLOT_CALORIES)
   SLOT_CAL_SPLIT    = 33,  // combo: active · resting calories (was the wide form of SLOT_CALORIES_TOT)
-  SLOT_ID_COUNT     = 34   // one past the last ID; anything at or above it is treated as empty
+  SLOT_DAY_DATE_TEMP = 34, // combo: day & date · temperature (Sterling, 2026-12-10)
+  SLOT_STEPS_PACE   = 35,  // combo: steps · pace % (Sterling, 2026-12-10)
+  SLOT_ID_COUNT     = 36   // one past the last ID; anything at or above it is treated as empty
 } SlotType;
 
 #define LAYOUT_FULL    0
@@ -204,7 +206,6 @@ typedef enum {
   #define ROUND_STACK_INFO_H  ROUND_OUTER_H // chalk: info column spans the outer columns' extent
   // Round wide mode: info lines are inset so each fits the bezel chord; short-format text only.
   #define ROUND_INFO_INSET    11            // px from the top/bottom of the unobstructed area
-  #define ROUND_WIDE_LINES    1             // lines above and below the digits
   #define ROUND_STACK_LINES   5             // max lines in the stacked info column
 #elif defined(PBL_PLATFORM_GABBRO)
   // gabbro (Pebble Round 2, Core Devices 2026): 260x260 round color. NO heart-rate sensor.
@@ -248,7 +249,6 @@ typedef enum {
   // The stacked info column is independent of the digit columns: it keeps the v3.67 vertical extent.
   #define ROUND_STACK_INFO_H  (UNIT * 22)   // 176px
   #define ROUND_INFO_INSET    13
-  #define ROUND_WIDE_LINES    2
   #define ROUND_STACK_LINES   6
 #else
   #define SCREEN_W           144
@@ -270,6 +270,19 @@ typedef enum {
   #define UNIT                 6
   #define ICON_W              12
   #define ICON_V_ADJUST        0
+#endif
+
+// Most info lines the wide layout draws above the digits, and the most below (Sterling, 2026-12-10: "emery can do
+// the full 3/3, gabbro gets 2/2, all low res rects get 2/2, and chalk gets 1/1"). Three lines a side crowded the
+// digits on the 144x168 rects. The six slots stay in the settings either way: a slot with no data (weather before
+// the first fetch, say) gives its place to the next one on its side. src/pkjs/config.js hides the slots past
+// the limit (WIDE_LINES there must match).
+#if defined(PBL_PLATFORM_EMERY)
+  #define WIDE_LINES  3
+#elif defined(PBL_PLATFORM_CHALK)
+  #define WIDE_LINES  1
+#else
+  #define WIDE_LINES  2   // gabbro, and aplite, basalt, diorite and flint
 #endif
 
 #define ICON_LARGE       (ICON_W == 16)
@@ -824,6 +837,51 @@ static void icon_steps(GContext *ctx, int ox, int oy, GColor col, bool large) {
     icon_footprint(ctx, ox+0, oy+3, col, false);
   }
 }
+#if defined(PBL_HEALTH)   // pace needs step data, so aplite (no Pebble Health, little memory) leaves the icon out
+// Pace: a small gauge with its needle past the middle (Sterling asked for an icon of its own, 2026-12-10; until then
+// pace borrowed the steps footprints). Drawn from pixel rows, '#' = ink, so the shape can be read straight off the
+// source. Shared with Radium 2, which draws the same rows.
+static const char *const s_pace_rows_small[] = {
+  "....####....",
+  "..##....##..",
+  ".#........#.",
+  ".#......#.#.",
+  "#......#...#",
+  "#.....#....#",
+  "#...##.....#",
+  "#...##.....#",
+};
+static const char *const s_pace_rows_large[] = {
+  "....########....",
+  "..##........##..",
+  ".#............#.",
+  ".#..........#.#.",
+  "#..........#...#",
+  "#.........#....#",
+  "#........#.....#",
+  "#.......#......#",
+  "#.....###......#",
+  "#.....###......#",
+  "#.....###......#",
+};
+// Fills each run of '#' in the rows as one rectangle.
+static void prv_draw_rows(GContext *ctx, int ox, int oy, const char *const *rows, int n_rows) {
+  for (int y = 0; y < n_rows; y++) {
+    const char *r = rows[y];
+    for (int x = 0; r[x]; ) {
+      if (r[x] != '#') { x++; continue; }
+      int x0 = x;
+      while (r[x] == '#') x++;
+      graphics_fill_rect(ctx, GRect(ox + x0, oy + y, x - x0, 1), 0, GCornerNone);
+    }
+  }
+}
+static void icon_pace(GContext *ctx, int ox, int oy, GColor col, bool large) {
+  graphics_context_set_fill_color(ctx, col);
+  if (large) prv_draw_rows(ctx, ox, oy + 3, s_pace_rows_large, ARRAY_LENGTH(s_pace_rows_large));
+  else       prv_draw_rows(ctx, ox, oy + 2, s_pace_rows_small, ARRAY_LENGTH(s_pace_rows_small));
+}
+#endif
 static void icon_battery(GContext *ctx, int ox, int oy, GColor col, int pct, bool large) {
   graphics_context_set_fill_color(ctx, col);
   if (s_charging) {
@@ -1507,6 +1565,18 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       FORM(fb, "%s %d",     s_day_short[t->tm_wday], t->tm_mday);
       break;
 
+#if !defined(PBL_PLATFORM_APLITE)   // aplite is out of memory for it; its settings page doesn't offer it
+    case SLOT_DAY_DATE_TEMP:  // day & date · temperature; the day & date alone without a reading
+      if (!t) return false;
+      if (have_temp) {
+        FORM(fb, "%s, %s %d" DOT "%d %c", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday, tu, u);
+        FORM(fb, "%s %d" DOT "%d %c",     s_day_short[t->tm_wday], t->tm_mday, tu, u);
+      }
+      FORM(fb, "%s, %s %d", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
+      FORM(fb, "%s %d",     s_day_short[t->tm_wday], t->tm_mday);
+      break;
+#endif
+
     // ---- Weather & air ----
     case SLOT_TEMP:
       if (!have_temp) return false;
@@ -1698,6 +1768,16 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       FORM(fb, "%s", sb);
       break; }
 
+    case SLOT_STEPS_PACE: { // steps · pace %; the steps alone until there is a pace
+      char sb[16]; prv_fmt_steps(sb, sizeof(sb), s_steps);
+      int pct = prv_pace_pct();
+      if (pct >= 0) {
+        FORM(fb, "%s steps" DOT "%d%%", sb, pct);
+        FORM(fb, "%s" DOT "%d%%", sb, pct);
+      }
+      FORM(fb, "%s", sb);
+      break; }
+
     case SLOT_STEPS_EXP: {  // steps · typical by now
       char sb[16]; prv_fmt_steps(sb, sizeof(sb), s_steps);
       if (s_steps_expected > 0) {
@@ -1775,9 +1855,12 @@ static void icon_moon(GContext *ctx, int ox, int oy, GColor col, bool large) {
 static IconFn prv_slot_icon(SlotType slot, bool *is_battery, bool *is_weather, bool *is_debug_sq, int *extra) {
   *is_battery=false; *is_weather=false; *is_debug_sq=false; *extra=0;
   switch(slot) {
-    case SLOT_STEPS: case SLOT_DISTANCE: case SLOT_EXP_STEPS: case SLOT_PACE:
+    case SLOT_STEPS: case SLOT_DISTANCE: case SLOT_EXP_STEPS: case SLOT_STEPS_PACE:
     case SLOT_STEPS_EXP: case SLOT_EXP_PACE: case SLOT_TYPICAL_DAY: case SLOT_STEPS_DIST:
-      return icon_steps;
+      return icon_steps;   // a combo takes the icon of its first value
+#if defined(PBL_HEALTH)
+    case SLOT_PACE: return icon_pace;
+#endif
     case SLOT_CALORIES: case SLOT_CALORIES_TOT: case SLOT_CAL_SPLIT: return icon_calories;
     case SLOT_HEART: case SLOT_CAL_HEART: return icon_heart;
     case SLOT_SUNRISE: case SLOT_SUNSET: case SLOT_DAYLIGHT: case SLOT_SUN_TIMES: return icon_sun;
@@ -1984,16 +2067,16 @@ static int prv_compute_target_h(int ub_h, int layout) {
   // Outer columns cap themselves independently in draw_digits_full_round().
   if (layout == LAYOUT_INFO) {
     int na = 0, nb = 0;
-    for (int i = 0; i < 3 && na < ROUND_WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) na++;
-    for (int i = 3; i < 6 && nb < ROUND_WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) nb++;
+    for (int i = 0; i < 3 && na < WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) na++;
+    for (int i = 3; i < 6 && nb < WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) nb++;
     return prv_round_wide_h(ub_h, na, nb);
   }
   return ROUND_INNER_H;   // stacked layouts use prv_compute_stacked_h
 #endif
   if (layout != LAYOUT_INFO) return ub_h - MARGIN_OUTER - BOTTOM_MARGIN(ub_h);
   int n_above = 0, n_below = 0;
-  for (int i = 0; i < 3; i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_above++;
-  for (int i = 3; i < 6; i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_below++;
+  for (int i = 0; i < 3 && n_above < WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_above++;
+  for (int i = 3; i < 6 && n_below < WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_below++;
   return prv_wide_fit(ub_h, n_above, n_below).h;
 }
 
@@ -2301,10 +2384,10 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     for (int i = 0; i < 3; i++) above_s[i] = s_cfg_wide[i];
     for (int i = 0; i < 3; i++) below_s[i] = s_cfg_wide[3+i];
 #if defined(PBL_ROUND)
-    // Round: short-format lines only (wide=false), capped at ROUND_WIDE_LINES per side, inset so each
+    // Round: short-format lines only (wide=false), capped at WIDE_LINES per side, inset so each
     // line fits the bezel chord. Digits fill the zone between the blocks (columns cap themselves).
-    int an = build_lines(s_above_lines, ROUND_WIDE_LINES, above_s, 3, tm_now);
-    int bn = build_lines(s_below_lines, ROUND_WIDE_LINES, below_s, 3, tm_now);
+    int an = build_lines(s_above_lines, WIDE_LINES, above_s, 3, tm_now);
+    int bn = build_lines(s_below_lines, WIDE_LINES, below_s, 3, tm_now);
     int above_start = ub_top + ROUND_INFO_INSET;
     int above_end   = above_start + prv_info_block_h(an, INFO_LINE_STEP_WIDE);
     int below_end   = ub_bot - ROUND_INFO_INSET;
@@ -2337,8 +2420,8 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, s_shadow_col, s_shadow_col, s_shadow_col);
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
-    int an = build_lines(s_above_lines, 3, above_s, 3, tm_now);
-    int bn = build_lines(s_below_lines, 3, below_s, 3, tm_now);
+    int an = build_lines(s_above_lines, WIDE_LINES, above_s, 3, tm_now);
+    int bn = build_lines(s_below_lines, WIDE_LINES, below_s, 3, tm_now);
 
     // Compute digit height from actual rendered counts, not configured counts.
     // Slots that hide (no data available) collapse to nothing -- digits expand to fill.

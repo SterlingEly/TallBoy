@@ -6,7 +6,8 @@
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
 // Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
-//   Kit version: 4 (2026-12-09: swatches, presets, folding rows and the picker work from a keyboard)
+//   Kit version: 5 (2026-12-10: the Day & date · temp and Steps · pace combos, IDs 34 and 35; o.skip in infoSelect)
+//   Earlier: 4 (2026-12-09: swatches, presets, folding rows and the picker work from a keyboard)
 //                (and the same day: the Fire & Ice preset replaces Prism, last in the Special row)
 //   Earlier: 3 (2026-12-09: an unknown platform is offered no heart rate); 2 (2026-12-04, THEMES)
 //
@@ -118,7 +119,9 @@ var INFO_OPTIONS = [
   { v: 13, g: 4, n: 'Sunset' },
   { v: 14, g: 4, n: 'Day length' },
   { v: 23, g: 4, n: 'Light left' },
+  { v: 34, g: 5, n: 'Day & date · temp', combo: 1 },
   { v: 31, g: 5, n: 'Steps · distance', health: 1, combo: 1 },
+  { v: 35, g: 5, n: 'Steps · pace', health: 1, combo: 1 },
   { v: 18, g: 5, n: 'Steps · typical', health: 1, combo: 1 },
   { v: 19, g: 5, n: 'Typical · pace', health: 1, combo: 1 },
   { v: 32, g: 5, n: 'Calories · heart', health: 1, hr: 1, combo: 1 },
@@ -140,6 +143,7 @@ function esc(s) {
 // One info line picker, grouped. Options this watch or line can't show are left out; a saved choice that would be
 // left out stays selected, marked "(not on this watch)" or "(too wide here)", so opening Settings never changes it.
 //   id: the select's id    cur: the saved field ID    o.platform: SDK platform name    o.combos: offer combos here
+//   o.skip: field IDs this face can't draw on this watch (optional; e.g. TallBoy on aplite, short of memory)
 function infoSelect(id, cur, o) {
   var health = hasHealth(o.platform), hr = hasHR(o.platform);
   var out = '<select id="' + id + '"><option value="0"' + (cur === 0 ? ' selected' : '') + '>None</option>';
@@ -148,7 +152,8 @@ function infoSelect(id, cur, o) {
     for (var i = 0; i < INFO_OPTIONS.length; i++) {
       var opt = INFO_OPTIONS[i];
       if (opt.g !== g) continue;
-      var why = (opt.health && !health) || (opt.hr && !hr) ? ' (not on this watch)'
+      var why = (opt.health && !health) || (opt.hr && !hr) || (o.skip && o.skip.indexOf(opt.v) >= 0)
+                ? ' (not on this watch)'
               : (opt.combo && !o.combos) ? ' (too wide here)' : '';
       if (why && opt.v !== cur) continue;
       opts += '<option value="' + opt.v + '"' + (opt.v === cur ? ' selected' : '') + '>' + esc(opt.n + why) + '</option>';

@@ -13,9 +13,10 @@
 // ============================================================
 var K = require('./settings_kit');
 
-// Wide lines drawn on round watches, above and below the digits (ROUND_WIDE_LINES in src/main.c). The rows the
-// watch can't draw are hidden on the page but keep their values.
-var ROUND_WIDE_LINES = { chalk: 1, gabbro: 2 };
+// Most wide lines each watch draws above the digits, and the most below (WIDE_LINES in src/main.c; Sterling,
+// 2026-12-10): emery 3, chalk 1, every other watch 2. The rows past the limit are hidden on the page but keep their
+// values. A platform the page doesn't know gets all three.
+var WIDE_LINES = { aplite: 2, basalt: 2, diorite: 2, flint: 2, chalk: 1, gabbro: 2, emery: 3 };
 // Most lines the stacked column draws on round watches (ROUND_STACK_LINES in src/main.c); rect watches draw all
 // eight. The page still offers eight on round, because a line with no data (weather before the first fetch, say)
 // gives its place to the next one down.
@@ -88,14 +89,18 @@ module.exports = {
     // ----------------------------------------------------------------
     // INFO LINES: six wide lines (combos fit there) and eight stacked lines, then units.
     // ----------------------------------------------------------------
-    var roundN = ROUND_WIDE_LINES[platform] || 3;
+    var wideN = WIDE_LINES[platform] || 3;
+    // Options this watch can't draw: aplite has too little memory for "Day & date · temp" (34), so main.c leaves
+    // it out there. Chalk's one short line never fits either combo (34, 35); they would always fall back to their
+    // first value, so the picker doesn't offer them. (Gabbro keeps them: both fit on its inner lines.)
+    var skip = platform === 'aplite' ? [34] : platform === 'chalk' ? [34, 35] : [];
     var wideLabels = ['Above 1', 'Above 2', 'Above 3', 'Below 1', 'Below 2', 'Below 3'];
     // Each layout's lines sit in their own block, so the page script (relevance()) can show only the chosen one.
     var lines = '<div id="wide-lines">' + K.caption('Wide layout')
-      + K.note(roundN < 3 ? 'Up to ' + roundN + ' above the time and ' + roundN + ' below on this watch.'
+      + K.note(wideN < 3 ? 'Up to ' + wideN + ' above the time and ' + wideN + ' below on this watch.'
                           : 'Three lines above the time, three below.');
     for (var i = 0; i < 6; i++) {
-      lines += K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true }), (i % 3) >= roundN);
+      lines += K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true, skip: skip }), (i % 3) >= wideN);
     }
     lines += '</div>';
     var stackN = ROUND_STACK_LINES[platform];
@@ -103,7 +108,7 @@ module.exports = {
       + K.note('Shared by Stacked Left and Stacked Right.'
                + (stackN ? ' This watch shows up to ' + stackN + '; a line with no data makes room for the next.' : ''));
     for (var j = 0; j < 8; j++) {
-      lines += K.field('Line ' + (j + 1), K.infoSelect('s' + j, s.stack[j], { platform: platform, combos: false }));
+      lines += K.field('Line ' + (j + 1), K.infoSelect('s' + j, s.stack[j], { platform: platform, combos: false, skip: skip }));
     }
     lines += '</div>';
     lines += K.caption('Temperature')

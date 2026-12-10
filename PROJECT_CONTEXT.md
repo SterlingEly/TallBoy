@@ -56,7 +56,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 - Separately colorable colon (`CfgColorColon`, v3.62); default custom background dark red #AA0000
 - Weather, UV index, and solar time fetch via PebbleKit JS (Open-Meteo API, no key required)
 - Air quality (v3.63): US AQI from the Open-Meteo air-quality API (`current=us_aqi`), fetched on connect and every 30 min; hidden after 3 h without an update like weather/UV; stacked slot reads "AQI ##"; uses `icon_haze`. **Device-confirmed working by Sterling, 2026-10-13.**
-- All info slot types (IDs 0–30) working, including sleep, calories (active + resting), typical steps, AQI (29) and the wide-only Temp + UV + AQI combo (30)
+- All info slot types (IDs 0–35) working, including sleep, calories (active + resting), typical steps, AQI (29), the wide-only Temp + UV + AQI combo (30), and the 2026-12-10 combos Day & date · temp (34, not on aplite) and Steps · pace (35, neither offered on chalk, whose one short line never fits them). Pace draws its own gauge icon (`icon_pace()`, pixel rows shared with Radium).
 - Sun icon redrawn (v3.62: filled disc + thin rays; v3.63: longer rays with correct diagonal directions)
 - Round platform support: per-column digit heights follow circular bezel geometry; center point aligned at unobstructed midpoint. **chalk (180×180) and gabbro (260×260) have separate geometry blocks (v3.64).** Wide and stacked L/R layouts work on round since v3.67.
 - Background: black base → colored rounded-rect (radius UNIT×2 = 16px on emery); plain fill on round (OS clips to circle automatically)
@@ -184,7 +184,7 @@ Requested by Sterling: "what I would like to see is the wide & left/right stacke
 
 Chalk: `ROUND_OUTER_H 108`, `ROUND_INNER_H 150` (UNIT×25). Gabbro (v3.67 values at 1U spacing; later superseded: v3.68 136 / 216 at 2U, v3.70 158 / 224 at 1.5U): `ROUND_OUTER_H 176` (UNIT×22), `ROUND_INNER_H 224` (UNIT×28). Sterling chose the "slightly taller" gabbro option (inner 224, not 216). Rule of thumb used: ≥1U clearance at the glyph corners.
 
-**2. Wide on round.** Short-format lines only (`build_lines(..., wide=false)`), like Radium. Capped at `ROUND_WIDE_LINES` per side (**gabbro 2, chalk 1** — Sterling: "def 2 lines max, maybe even 1 for chalk"). Lines are inset `ROUND_INFO_INSET` (chalk 11, gabbro 13) from the view top/bottom and each is centred and clamped to the bezel chord (`prv_round_chord_half(y, y+INFO_GLYPH_H) - UNIT`). Digit height comes from `prv_round_wide_h(ub_h, an, bn)` (capped at `ROUND_INNER_H`, floor `H_MIN`); columns still cap themselves (`draw_digits_full_round`). Slots that return false when `!wide` simply disappear on round (EXP_PACE, BAT_BT, UV_LIGHT, WEATHER_UV, TEMP_UV_AQI, STEPS_EXP).
+**2. Wide on round.** Short-format lines only (`build_lines(..., wide=false)`), like Radium. Capped at `WIDE_LINES` per side (**gabbro 2, chalk 1** — Sterling: "def 2 lines max, maybe even 1 for chalk"). Since 2026-12-10 `WIDE_LINES` covers rects too: emery 3, the 144x168 rects 2. Lines are inset `ROUND_INFO_INSET` (chalk 11, gabbro 13) from the view top/bottom and each is centred and clamped to the bezel chord (`prv_round_chord_half(y, y+INFO_GLYPH_H) - UNIT`). Digit height comes from `prv_round_wide_h(ub_h, an, bn)` (capped at `ROUND_INNER_H`, floor `H_MIN`); columns still cap themselves (`draw_digits_full_round`). Slots that return false when `!wide` simply disappear on round (EXP_PACE, BAT_BT, UV_LIGHT, WEATHER_UV, TEMP_UV_AQI, STEPS_EXP).
 
 **3. Stacked L/R on round.** Per-column rows, drawn by `prv_round_stacked_draw`. Sterling's spec: "tops of top digits and bottoms of bottom digits stretch to unstacked bounds while the other ends meet in the middle as usual." So each column's top row top / bottom row bottom sits at that column's full-view bound; the inner ends sit `HALF_UNIT` either side of the vertical centre (UNIT gap). Row height = `(bound/2 - HALF_UNIT) & ~1` (forced even because `draw_digit_vec` uses `h/2` on both sides, so a column whose bound leaves an odd row height starts 1px inside its bound). The info column uses `ROUND_STACK_LINES` (chalk 5, gabbro 6) spread over the outer-column extent, each line clamped to the chord with a 1U margin; it draws at `lx + (col_x - col_x_final)` so it still slides in during the split. STACK_R blink keeps the fold (drift applied per row). Chalk stacked rows: outer 50 / inner 72.
 
@@ -397,7 +397,7 @@ Digit slot → colon slot pitch = 21px (3.5 UNIT). Glyphs: H_TENS 27..51, H_ONES
 Colon center = 75 + 15 = 90 = exact screen center ✓; glyph span 27..153 is centered ✓
 ROUND_OUTER_H = UNIT*18 = 108px  — H_TENS and M_ONES columns (glyph far edge dx=63 from center)
 ROUND_INNER_H = UNIT*25 = 150px  — H_ONES and M_TENS columns (v3.67; was 144)
-ROUND_INFO_INSET = 11, ROUND_WIDE_LINES = 1, ROUND_STACK_LINES = 5
+ROUND_INFO_INSET = 11, WIDE_LINES = 1, ROUND_STACK_LINES = 5
 Stacked rows: outer column 50px, inner column 72px
 cy on round   = ub_top + ub_h/2  — NOT MARGIN_OUTER + s_target_h/2 (6px off-center)
 Superseded (pre-v3.66, uniform 30px pitch, dot 2.5 UNIT from glyphs): 15 / 45 / colon 75 / 105 / 135, SIDE_MARGIN 15
@@ -416,7 +416,7 @@ Outer glyph edge dx=92 from center; inner dx=48
 ROUND_OUTER_H = 158px  — H_TENS and M_ONES columns, full view and wide   (v3.70; was 136 at 2U, 176 at 1U)
 ROUND_INNER_H = UNIT*28 = 224px  — H_ONES and M_TENS columns, full view and wide   (v3.70; was 216 at 2U)
 ROUND_STACK_OUTER_H = ROUND_OUTER_H (158), ROUND_STACK_INNER_H = ROUND_INNER_H (224); ROUND_STACK_INFO_H = UNIT*22 = 176 for the info column
-ROUND_INFO_INSET = 13, ROUND_WIDE_LINES = 2, ROUND_STACK_LINES = 6
+ROUND_INFO_INSET = 13, WIDE_LINES = 2, ROUND_STACK_LINES = 6
 Stacked rows (same bounds as full view): outer column 74px, inner column 108px; info column x = ones_x + 48
 Heights are measured against the bezel (tb/gapscan.py, not in this repo; ≥1U corner clearance), not scaled.
 Quick Look (v3.70): full mode pins the tops and shortens the bottoms via prv_round_fit; wide (2026-12-03) hides the bottom lines and stops the digit bottoms above the peek; stacked and transitions use the full-screen bounds (prv_view_bounds) and are simply covered

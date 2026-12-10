@@ -30,7 +30,7 @@ TZ = ZoneInfo("America/New_York")
 EMPTY, DAY, DATE, DAY_DATE, TEMP, WEATHER, STEPS, DISTANCE, EXP_STEPS, PACE, CALORIES, HEART = range(12)
 SUNRISE, SUNSET, DAYLIGHT, BATTERY, BLUETOOTH, SUN_TIMES, STEPS_EXP, EXP_PACE, BAT_BT = range(12, 21)
 UV, LIGHT_REM, UV_LIGHT, WEATHER_UV, TYPICAL_DAY, CALORIES_TOT, SLEEP, AQI, TEMP_UV_AQI = range(22, 31)
-STEPS_DIST, CAL_HEART, CAL_SPLIT = range(31, 34)
+STEPS_DIST, CAL_HEART, CAL_SPLIT, DAY_DATE_TEMP, STEPS_PACE = range(31, 36)
 
 # Settings enums
 INFO_ALWAYS = 2
@@ -124,6 +124,11 @@ SCENARIOS = {
                        steps=900, expected=40, when=datetime.datetime(2026, 9, 30, 6, 10, tzinfo=TZ)),
     # Past 1000% the face goes black again, with white digits even on the Light palette.
     "pace_black": dict(color=PACE_LIGHT, steps=45000, expected=4000),
+    # 2026-12-10: the two new combos (day & date · temp, steps · pace) and pace's own gauge icon.
+    "combos_wide": dict(info=WIDE, wide=[DAY_DATE_TEMP, PACE, EMPTY, STEPS_PACE, EMPTY, EMPTY]),
+    "combos_worst": dict(WORST, info=WIDE, wide=[DAY_DATE_TEMP, PACE, EMPTY, STEPS_PACE, EMPTY, EMPTY]),
+    # The combos on the inner lines, where a round watch has the most room.
+    "combos_inner": dict(info=WIDE, wide=[PACE, DAY_DATE_TEMP, EMPTY, STEPS_PACE, BATTERY, EMPTY]),
     # Sun times follow a 24h watch.
     "sun_24h": dict(info=STACK_R, clock="24h", stack=[DAY_DATE, SUN_TIMES, SUNRISE, SUNSET, WEATHER, EMPTY, EMPTY, EMPTY],
                     when=datetime.datetime(2026, 9, 30, 18, 30, tzinfo=TZ)),
@@ -131,8 +136,9 @@ SCENARIOS = {
 
 # Wide layout with every split of lines above and below the digits, "split_<above>_<below>" (Sterling, 2026-12-09:
 # "2/2, 1/3, 3/1, 3/3, 1/1 etc"). Lines fill in reading order: above, day & date, then weather, then sun times;
-# below, steps, then pace, then battery. Round watches cap each block (chalk 1 line, gabbro 2), so the extra lines
-# drop there.
+# below, steps, then pace, then battery. Each watch caps each block (WIDE_LINES in src/main.c: emery 3, chalk 1,
+# every other watch 2, Sterling 2026-12-10), so the extra lines drop there. The "_peek" variants raise Quick View,
+# which should slide over the bottom lines and squish the digits only once it reaches them.
 SPLIT_ABOVE = [DAY_DATE, WEATHER, SUN_TIMES]
 SPLIT_BELOW = [STEPS, PACE, BATTERY]
 for _a in range(4):
@@ -140,6 +146,8 @@ for _a in range(4):
         if _a or _b:
             SCENARIOS["split_%d_%d" % (_a, _b)] = dict(
                 info=WIDE, wide=(SPLIT_ABOVE[:_a] + [EMPTY] * (3 - _a)) + (SPLIT_BELOW[:_b] + [EMPTY] * (3 - _b)))
+SCENARIOS["split_2_2_peek"] = dict(SCENARIOS["split_2_2"], peek=True)
+SCENARIOS["split_3_3_peek"] = dict(SCENARIOS["split_3_3"], peek=True)
 
 
 def header(s):
