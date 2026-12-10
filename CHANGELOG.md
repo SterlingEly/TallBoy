@@ -4,6 +4,12 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Double buzz on Bluetooth loss (2026-12-10; built 7/7, emulator only)
+- **TallBoy now double-buzzes when the phone disconnects**, like Radium, with a switch in a new Alerts section ("Buzz on Bluetooth loss", on by default), at Sterling's word: "Let's give them all the same double buzz on BT loss. (Maybe that should be an option?)" Skipped during Quiet Time, and never at launch (init only peeks at the connection). Saved as bit 9 of the flags key ("no buzz"), so saved settings read as buzz on; new appKey `CfgBtBuzz` (35). Aplite heap 156 bytes free (from 288). The buzz itself can't be felt in the emulator: check it on the wrist.
+
+### Shake is the default info mode (2026-12-10; built 7/7, emulator only)
+- **The default is Shake, not 1 min**, at Sterling's word: "the latter reads as a bug if you don't know what's up". The face opens on the full time after the launch and a shake toggles the info layout; On still moves into the info layout after the launch. 1 min stays an option. `main.c` and `index.js` hold the same default; saved settings carry over, so only new installs (or a reset) see the change.
+
 ### Lost-phone mark dropped (2026-12-10; built 7/7, emulator only)
 - **No standalone lost-phone mark any more**, at Sterling's word: "Drop from all. Looks ugly floating alone and BT disconnects a lot in my experience. Folks can add an info line or keep wondering". `prv_draw_lost_phone()` and `draw_bt_rune()` are gone; a lost phone shows only as "no bt" on a Bluetooth or Battery · Bluetooth line (both in the first-run lines). Aplite gains the bytes back (heap 288 from 16).
 - QA scenarios `lost_full`, `lost_flat2` and `lost_wide_top` stay, now to check that nothing shows.

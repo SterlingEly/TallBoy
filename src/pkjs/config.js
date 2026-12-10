@@ -63,11 +63,12 @@ module.exports = {
     var color = K.isColor(platform);
 
     // ----------------------------------------------------------------
-    // INFO DISPLAY: when the info lines show, and where.
-    // Mode values match InfoMode in main.c: 2 always on, 1 always off, 3 shake toggles, 4 shake shows them for
-    // a minute ("1 min", the default from v3.72), 0 debug (each shake cycles the views). The order and names match
-    // Radium's page; Debug is TallBoy's extra. Layout values match InfoLayout: 0 wide, 1 stacked left, 2 right.
+    // ALERTS: the double buzz when the phone disconnects (on by default; skipped in Quiet Time). Same switch, same
+    // place, on Radium and Bar Graph.
     // ----------------------------------------------------------------
+    var alerts = K.toggle('bb', 'Buzz on Bluetooth loss', s.btBuzz !== undefined ? s.btBuzz : 1)
+      + K.note('Two short buzzes when your phone disconnects. Never during Quiet Time.');
+
     // ----------------------------------------------------------------
     // TIME: the hour on a 12-hour clock. LeadingZero 1 keeps "08:04" (the default), 0 drops the zero and the
     // digits recenter. Same control as Radium's page.
@@ -77,6 +78,13 @@ module.exports = {
                  s.leadingZero !== undefined ? s.leadingZero : 1)
       + K.note('The clock follows your Pebble\'s 12/24-hour setting. 24-hour time always shows two digits.');
 
+    // ----------------------------------------------------------------
+    // INFO DISPLAY: when the info lines show, and where.
+    // Mode values match InfoMode in main.c: 2 always on, 1 always off, 3 shake toggles, 4 shake shows them for
+    // a minute ("1 min", the default from v3.72 until "Shake" took over on 2026-12-10), 0 debug (each shake cycles
+    // the views). The order and names match Radium's page; Debug is TallBoy's extra.
+    // Layout values match InfoLayout: 0 wide, 1 stacked left, 2 right.
+    // ----------------------------------------------------------------
     var infoDisplay = K.caption('Show')
       + K.radios('im', [{ label: 'On', value: 2 }, { label: 'Off', value: 1 }, { label: 'Shake', value: 3 },
                         { label: '1 min', value: 4 }, { label: 'Debug', value: 0 }], s.infoMode)
@@ -150,7 +158,8 @@ module.exports = {
       + K.section('Time', time)
       + K.section('Info Display', infoDisplay)
       + K.section('Info Lines', lines, 'info-lines')
-      + look;
+      + look
+      + K.section('Alerts', alerts);
 
     // Page script. Values the page doesn't show (custom colors on a black & white watch, invert on a color one)
     // are sent back as they were saved.
@@ -169,7 +178,7 @@ module.exports = {
       + 'function save(){var wide=[],stack=[],i;'
       +   'for(i=0;i<6;i++)wide.push(sel("w"+i));for(i=0;i<8;i++)stack.push(sel("s"+i));'
       +   'var o={v:2,infoMode:rad("im"),infoLayout:rad("il"),wide:wide,stack:stack,tempUnit:rad("tu"),'
-      +   'distUnit:has("du")?rad("du"):SAVED.distUnit,leadingZero:rad("lz"),invert:has("inv")?rad("inv"):SAVED.invert,'
+      +   'distUnit:has("du")?rad("du"):SAVED.distUnit,leadingZero:rad("lz"),btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
       +   'colorMode:has("cm")?rad("cm"):SAVED.colorMode};'
       +   'for(var k in COLORS)o[k]=idx(COLORS[k]);'
       +   'K.close(o);}'

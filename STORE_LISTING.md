@@ -12,7 +12,7 @@ Huge vector-drawn digits that fill your screen, squish on every minute, and sit 
 
 TallBoy is a watchface that makes the time as big as the screen allows.
 
-The digits are drawn as vectors, not fonts, so they stretch to use all the height there is. Every minute they anticipate, squish and expand into the new time. Choose a full-screen time, a wide layout with info lines above and below, or a stacked layout with the time on one side and a column of info on the other. All three layouts work on round watches too. By default the time has the screen to itself, and a shake of the wrist brings up your info lines for a minute; you can also keep them always on, or toggle them with each shake.
+The digits are drawn as vectors, not fonts, so they stretch to use all the height there is. Every minute they anticipate, squish and expand into the new time. Choose a full-screen time, a wide layout with info lines above and below, or a stacked layout with the time on one side and a column of info on the other. All three layouts work on round watches too. By default the time has the screen to itself and a shake of the wrist toggles your info lines; you can also keep them always on, or have a shake show them for a minute.
 
 Behind the digits, the background color is a pace indicator: it compares your steps so far today with what you typically have done by this time of day, and shifts from red through the spectrum to magenta as you fall behind or pull ahead. Color is mood, not a number. The watch is the barometer; the phone is the app.
 
@@ -24,7 +24,7 @@ TallBoy is an original design by Sterling Ely.
 FEATURES:
 - Oversized vector-drawn digits that fill the available height and animate on every minute change
 - Three layouts: full-screen time, wide (info lines above and below), and stacked left/right (time on one side, info column on the other), on every platform including round
-- Shake to see your info lines for a minute, or keep them always on
+- Shake to show or hide your info lines, show them for a minute, or keep them always on
 - Pace-based background color: today's steps compared with your typical steps at this time of day, shown as a color spectrum
 - Four pace palettes (dark, medium, vivid, light), or your own colors, starting from 32 presets
 - Separately colorable colon, and independent color choices for digits, info text and background
@@ -35,6 +35,7 @@ FEATURES:
 - Info lines fit their space: each shows the longest version of its text that fits, never cut off
 - Round-screen geometry measured against the bezel for Pebble Time Round and Pebble Round 2
 - Responds to Quick Look (the notification peek)
+- Double buzz when your phone disconnects (can be switched off; never during Quiet Time)
 
 PLATFORMS:
 Pebble Classic/Steel · Pebble Time/Steel · Pebble Time Round · Pebble 2 · Pebble Time 2 · Pebble 2 Duo · Pebble Round 2

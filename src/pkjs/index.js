@@ -33,12 +33,13 @@ var STORAGE_KEY = 'tallboy_settings_v362';
 
 var DEFAULT_SETTINGS = {
   v: 2,   // settings format: 2 = v3.71 slot IDs (see loadSettings)
-  infoMode:   4, infoLayout: 1,   // 4 = "1 min" (default from v3.72; was 0 = debug)
+  infoMode:   3, infoLayout: 1,   // 3 = "Shake" (default since 2026-12-10; "1 min" (4) from v3.72, debug (0) before)
   // First-run lines; must match s_cfg_wide / s_cfg_stack in src/main.c (see there for what each is).
   wide:    [3, 5, 0, 31, 17, 20],
   stack:   [3, 6, 9, 11, 5, 15, 16, 0],
   tempUnit: 0, distUnit: 0, invert: 0,
   leadingZero: 1,   // 12-hour clock: 1 shows 08:04, 0 shows 8:04
+  btBuzz: 1,        // 1 double-buzzes when the phone disconnects, 0 stays quiet
   colorMode: 3,
   colBg: 32, colDigH: 63, colDigM: 63, colShadow: 0, colInfo: 63, colColon: 63
 };
@@ -81,6 +82,7 @@ function loadSettings() {
         distUnit:   p.distUnit   !== undefined ? p.distUnit   : d.distUnit,
         invert:     p.invert     !== undefined ? p.invert     : d.invert,
         leadingZero: p.leadingZero !== undefined ? p.leadingZero : d.leadingZero,
+        btBuzz:     p.btBuzz     !== undefined ? p.btBuzz     : d.btBuzz,
         // 0 (DYNAMIC) is the pre-v3.6 name for the medium palette; the page has no button for it, so show and send
         // it as 3 (PACE_MED), which the watch draws the same way. Anything else out of range gets the default.
         colorMode:  normalizeColorMode(p.colorMode, d.colorMode),
@@ -126,6 +128,7 @@ function sendSettings(s) {
     CfgTempUnit: s.tempUnit, CfgDistUnit: s.distUnit,
     CfgInvert: s.invert, CfgColorMode: s.colorMode,
     CfgLeadingZero: s.leadingZero !== undefined ? s.leadingZero : 1,
+    CfgBtBuzz: s.btBuzz !== undefined ? s.btBuzz : 1,
     CfgColorBg: s.colBg, CfgColorDigH: s.colDigH,
     CfgColorDigM: s.colDigM, CfgColorShadow: s.colShadow,
     CfgColorInfo: s.colInfo, CfgColorColon: s.colColon

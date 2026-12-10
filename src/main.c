@@ -63,7 +63,8 @@
 //        to typical · pace (19). Settings persist as bytes (key 7, CFG_VERSION 7; v6 is converted).
 //        Moon icon for sleep and night-time light left. See docs/info-line-overflow-plan.md.
 // v3.72: the default info mode is "1 min" (time alone at rest, info lines for a minute after a shake;
-//        Debug was the default before). The settings page moved to src/pkjs/config.js, built on the
+//        Debug was the default before; since 2026-12-10 the default is "Shake", at Sterling's word: "1 min" reads
+//        as a bug if you don't know what's up). The settings page moved to src/pkjs/config.js, built on the
 //        settings kit Radium 2 shares; Debug is offered there again, last.
 // v3.73: rect wide mode at full screen lets the digits shrink below H_MIN to fit between the info
 //        blocks, so three lines above and three below on a 168 px screen no longer touch the digits.
@@ -510,7 +511,12 @@ static bool s_cfg_invert    = false;
 // The remaining digits recenter (see LEADING ZERO below). Saved as bit 8 of the flags key, so
 // settings saved before this option read it as 0: the zero stays.
 static bool s_cfg_no_lead_zero = false;
-static InfoMode   s_cfg_info_mode   = INFO_MODE_SHAKE1;   // "1 min" until the phone sends settings (v3.72; was debug)
+// Double-buzz when the phone disconnects (on by default; skipped during Quiet Time). Saved inverted, as bit 9
+// ("no buzz") of the flags key, so settings saved before this option read it as 0: the buzz is on. The same switch
+// as Radium's and Bar Graph's (Sterling, 2026-12-10: "Let's give them all the same double buzz on BT loss. (Maybe
+// that should be an option?)").
+static bool s_cfg_bt_buzz = true;
+static InfoMode   s_cfg_info_mode   = INFO_MODE_SHAKE;    // "Shake" until the phone sends settings (2026-12-10; was "1 min")
 static InfoLayout s_cfg_info_layout = INFO_LAYOUT_STACK_L;
 
 static int s_debug_next = 0;
@@ -555,7 +561,8 @@ static void prv_save_config(void) {
                 | ((int)s_cfg_info_mode   << 2)
                 | ((int)s_cfg_info_layout << 5)
                 | (s_cfg_invert           ? (1 << 7) : 0)
-                | (s_cfg_no_lead_zero     ? (1 << 8) : 0);
+                | (s_cfg_no_lead_zero     ? (1 << 8) : 0)
+                | (s_cfg_bt_buzz          ? 0 : (1 << 9));
   persist_write_int(PERSIST_CFG_FLAGS, flags);
   uint8_t slots[WIDE_SLOTS + STACK_SLOTS];
   for (int i = 0; i < WIDE_SLOTS;  i++) slots[i] = (uint8_t)s_cfg_wide[i];
@@ -601,8 +608,9 @@ static void prv_load_config(void) {
     int layout = (flags >> 5) & 0x3;
     s_cfg_invert       = (flags & (1 << 7)) != 0;
     s_cfg_no_lead_zero = (flags & (1 << 8)) != 0;
-    // A damaged value falls back to the shipping default ("1 min"), never to Debug.
-    s_cfg_info_mode   = (mode   < 5) ? (InfoMode)mode     : INFO_MODE_SHAKE1;
+    s_cfg_bt_buzz      = (flags & (1 << 9)) == 0;
+    // A damaged value falls back to the shipping default ("Shake"), never to Debug.
+    s_cfg_info_mode   = (mode   < 5) ? (InfoMode)mode     : INFO_MODE_SHAKE;
     s_cfg_info_layout = (layout < 3) ? (InfoLayout)layout : INFO_LAYOUT_STACK_L;
   }
   if (version == CFG_VERSION && persist_exists(PERSIST_CFG_SLOTS)) {
@@ -2961,8 +2969,14 @@ static void tick_handler(struct tm *t, TimeUnits units) {
 static void battery_handler(BatteryChargeState state) {
   s_battery_pct=state.charge_percent; s_charging=state.is_charging; layer_mark_dirty(s_canvas_layer);
 }
+// Phone connection changes. On a disconnect the watch double-buzzes, unless "Buzz on Bluetooth loss" is off or Quiet
+// Time (the watch's do-not-disturb) is on, as the system's own alerts do: a phone that drops off overnight shouldn't
+// wake anyone. A Bluetooth info line, if one is chosen, shows "no bt" either way. Not called at launch: init only
+// peeks at the connection, so opening the face never buzzes.
 static void bt_handler(bool connected) {
-  s_bt_connected=connected; layer_mark_dirty(s_canvas_layer);
+  s_bt_connected = connected;
+  if (!connected && s_cfg_bt_buzz && !quiet_time_is_active()) vibes_double_pulse();
+  layer_mark_dirty(s_canvas_layer);
 }
 static void inbox_received(DictionaryIterator *iter, void *context) {
 #ifdef QA_SETUP
@@ -2998,7 +3012,7 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   const InfoLayout old_layout = s_cfg_info_layout;
   t = dict_find(iter, MESSAGE_KEY_CfgInfoMode);
   if(t) { int m = (int)t->value->int32;
-          s_cfg_info_mode = (m >= INFO_MODE_DEBUG && m <= INFO_MODE_SHAKE1) ? (InfoMode)m : INFO_MODE_SHAKE1;
+          s_cfg_info_mode = (m >= INFO_MODE_DEBUG && m <= INFO_MODE_SHAKE1) ? (InfoMode)m : INFO_MODE_SHAKE;
           cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgInfoLayout);
   if(t) { int l = (int)t->value->int32;
@@ -3014,6 +3028,9 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   // CfgLeadingZero: 1 keeps "08:04" (the default), 0 shows "8:04".
   t = dict_find(iter, MESSAGE_KEY_CfgLeadingZero);
   if(t) { s_cfg_no_lead_zero = (t->value->int32 == 0); cfg_changed = true; }
+  // CfgBtBuzz: 1 double-buzzes when the phone disconnects (the default), 0 stays quiet.
+  t = dict_find(iter, MESSAGE_KEY_CfgBtBuzz);
+  if(t) { s_cfg_bt_buzz = (t->value->int32 != 0); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorMode);
   if(t) { s_cfg_color_mode = prv_valid_color_mode((int)t->value->int32); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorBg);

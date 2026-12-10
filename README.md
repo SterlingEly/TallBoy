@@ -35,13 +35,15 @@ Digits 1, 2, and 7 use diagonal strokes via `gpath_create` — these allocate an
 
 ## Layouts
 
-Three display modes. By default ("1 min") the face shows the full time and a shake brings up the info layout for a minute; the settings page also offers info always on or off, shake to toggle, and Debug (each shake steps through every layout):
+Three display modes. By default ("Shake", since 2026-12-10; "1 min" from v3.72) the face opens on the full time and a shake toggles the info layout; the settings page also offers info always on or off, 1 min (a shake shows the info for a minute), and Debug (each shake steps through every layout):
 
 | Layout | Description |
 |--------|-------------|
 | Full | Full-screen time; anticipate → squish → expand animation each minute |
 | Wide | Up to 3 info slots above + 3 below time; digits fill remaining space; empty slots collapse |
 | Stacked L / R | Stacked hour/minute digits on one side, up to 8 info slots in a column on the other |
+
+When the phone disconnects the watch double-buzzes (Alerts > "Buzz on Bluetooth loss", on by default; never during Quiet Time). A Bluetooth info line, if chosen, shows "no bt".
 
 All three layouts work on every platform. On the round watches (chalk, gabbro) the digit columns follow the circular bezel — outer columns shorter, inner columns taller, no clipping — and the info layouts adapt to the circle:
 

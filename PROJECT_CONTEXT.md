@@ -614,7 +614,7 @@ See "Known issues (2026-12-09)" under Current Status; that list is kept current.
 - Confirm heart rate shows a real BPM on emery (v3.64 fix)
 - Device-test the v3.62 changes still unconfirmed: pace palettes, colon color, sun icon, Temp+UV+AQI combo (AQI itself is confirmed working)
 - Decide the default pace palette (code default: medium)
-- **Ship defaults (Sterling, 2026-12-03):** the release default "will be the 1 min setting, loading the time on left layout on shake". In the code that reads as info mode Shake — 1 min (`INFO_MODE_SHAKE1`: shake shows the info layout, which returns to full after a minute) with the Stacked Left layout (`INFO_LAYOUT_STACK_L`, already the code default); confirm with Sterling when setting it. The Debug mode (shake cycles every layout) can stay as an option, but not as the default; hiding it is still open. The code default became "1 min" in v3.72 (Sterling, 2026-12-04)
+- **Ship defaults (Sterling, 2026-12-03):** the release default "will be the 1 min setting, loading the time on left layout on shake". In the code that reads as info mode Shake — 1 min (`INFO_MODE_SHAKE1`: shake shows the info layout, which returns to full after a minute) with the Stacked Left layout (`INFO_LAYOUT_STACK_L`, already the code default); confirm with Sterling when setting it. The Debug mode (shake cycles every layout) can stay as an option, but not as the default; hiding it is still open. The code default became "1 min" in v3.72 (Sterling, 2026-12-04), then Shake on 2026-12-10 (Sterling: "1 min" "reads as a bug if you don't know what's up")
 - Stacked minute change: decided 2026-12-08 (both stacked layouts fold to the screen center, like stacked right); confirm on a watch
 
 ### Near-term
