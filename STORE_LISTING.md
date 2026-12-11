@@ -27,6 +27,8 @@ FEATURES:
 - Shake to show or hide your info lines, show them for a minute, or keep them always on
 - Pace-based background color: today's steps compared with your typical steps at this time of day, shown as a color spectrum
 - Four pace palettes (dark, medium, vivid, light), or your own colors, starting from 32 presets
+- Opens with a quick grow-and-settle of the digits, and every move takes the same time on every Pebble
+- "08:04" or "8:04" for 12-hour time (hidden when the watch is set to 24-hour)
 - Separately colorable colon, and independent color choices for digits, info text and background
 - Weather, UV index and air quality from Open-Meteo (no account or API key needed)
 - Steps, distance, active and total calories, sleep, and heart rate on supported models
