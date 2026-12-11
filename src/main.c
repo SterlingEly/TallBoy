@@ -522,19 +522,22 @@ static InfoLine s_col_lines[INFO_LINES_MAX];
 // Stacked: day & date, steps, distance, pace, active calories, weather, day/night left, battery. Every one of them
 // shows on every health watch (heart rate would hide on watches without a sensor and leave seven), and all eight
 // fit at full screen on every rect watch, the 144 px ones included.
-// Wide (rect): day & date, weather / steps · distance, sun times, battery · Bluetooth. Round: day & date / steps ·
-// distance (the stacked column there holds only 5 lines on chalk and 6 on gabbro; see ROUND_STACK_LINES).
+// Wide, two lines above the digits and two below (Sterling: "Rect wide mode should be 2/2 default with 3/3 possible
+// on emery"; "try 2/2 for gabbro default... Just cause you have the lines doesn't mean you need to use them all"):
+// day & date, weather / steps · distance, sun times. Chalk fits one each way: day & date / steps · distance. Round
+// watches default to the wide view because their stacked column holds only 5 lines on chalk and 6 on gabbro (see
+// ROUND_STACK_LINES).
 // Aplite has no Pebble Health, so its own eight (2026-12-10, Sterling: "pick some good aplite defaults... good to
 // have a starting point"; filled to eight 2026-12-11): day, date, weather, UV, sunrise, sunset, day/night left,
 // battery. Wide: day & date, weather / sun times, battery · Bluetooth.
 #if defined(PBL_PLATFORM_APLITE)
 static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 17, 20, 0 };
 static int  s_cfg_stack[STACK_SLOTS] = { 1, 2, 5, 22, 12, 13, 23, 15 };
-#elif defined(PBL_ROUND)
+#elif defined(PBL_PLATFORM_CHALK)
 static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 0, 0, 31, 0, 0 };
 static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 7, 9, 10, 5, 23, 15 };
 #else
-static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 31, 17, 20 };
+static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 31, 17, 0 };
 static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 7, 9, 10, 5, 23, 15 };
 #endif
 static bool s_cfg_temp_f    = true;

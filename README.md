@@ -35,7 +35,7 @@ Digits 1, 2, and 7 use diagonal strokes via `gpath_create` — these allocate an
 
 ## Layouts
 
-Three display modes. By default ("Shake", since 2026-12-10; "1 min" from v3.72) the face opens on the full time and a shake toggles the info layout (Stacked Left with eight lines on rect watches, Wide with one line above and one below on round, since 2026-12-11); the settings page also offers info always on or off, 1 min (a shake shows the info for a minute), and Debug (each shake steps through every layout):
+Three display modes. By default ("Shake", since 2026-12-10; "1 min" from v3.72) the face opens on the full time and a shake toggles the info layout (Stacked Left with eight lines on rect watches, Wide on round watches, since 2026-12-11); the settings page also offers info always on or off, 1 min (a shake shows the info for a minute), and Debug (each shake steps through every layout):
 
 | Layout | Description |
 |--------|-------------|
