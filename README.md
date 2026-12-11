@@ -43,6 +43,10 @@ Three display modes. By default ("Shake", since 2026-12-10; "1 min" from v3.72) 
 | Wide | Up to 3 info slots above + 3 below time; digits fill remaining space; empty slots collapse |
 | Stacked L / R | Stacked hour/minute digits on one side, up to 8 info slots in a column on the other |
 
+The face opens with a short launch: the digits grow past their size, dip and settle (0.6 s). Every move, the launch, the minute change, the layout changes and the split into stacked, takes a set time measured by the clock, so it looks the same on every Pebble however far the digits travel.
+
+For 12-hour time the settings page offers "08:04" (the default) or "8:04"; the choice is hidden when the watch is set to 24-hour.
+
 When the phone disconnects the watch double-buzzes (Alerts > "Buzz on Bluetooth loss", on by default; never during Quiet Time). A Bluetooth info line, if chosen, shows "no bt".
 
 All three layouts work on every platform. On the round watches (chalk, gabbro) the digit columns follow the circular bezel — outer columns shorter, inner columns taller, no clipping — and the info layouts adapt to the circle:
