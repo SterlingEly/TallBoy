@@ -324,11 +324,20 @@ typedef enum {
 #define SHADOW_DX  HALF_UNIT
 #define SHADOW_DY  HALF_UNIT
 
+// Split and merge (full <-> stacked) run in two parts: vertical (the digits part up and down and the colon
+// leaves) then horizontal (the pairs move to their column and the info column slides in). Each part is a set
+// number of frames over a set time, so it takes the same time on every watch however far things move. The
+// frames are only the smoothness; the time is what the eye sees (see ANIMATION CLOCK below). The times match
+// what the 2026-12-09 split previews showed at 20 ms a frame.
 #define SPLIT_V_FRAMES  24
 #define SPLIT_H_FRAMES  14
-#define SPLIT_MS        10
+#define SPLIT_V_MS      480
+#define SPLIT_H_MS      280
+#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 20 ms: the timer between split frames
 
+// The wide info lines slide in over a set time while the digits blink down to the wide size.
 #define INFO_SLIDE_FRAMES  12
+#define INFO_SLIDE_MS      192    // the same time as one way of a layout move (LAYOUT_MOVE_STEPS * ANIM_STEP_MS)
 #define INFO_SLIDE_DIST    (UNIT * 4)
 
 static int prv_lerp_v(int a, int b, int step) {
@@ -348,7 +357,7 @@ static int prv_lerp_h(int a, int b, int step) {
 // the 144 px rects and the shorter stacked rows all finished well before gabbro's tall full digits.
 #define MINUTE_CHANGE_MS  1000                                       // a minute change, down and back up
 #define MINUTE_MOVE_STEPS ((MINUTE_CHANGE_MS / 2) / ANIM_STEP_MS)    // 31 steps each way
-#define LAYOUT_MOVE_STEPS 12                                         // a layout change (shake, return): ~0.4 s
+#define LAYOUT_MOVE_STEPS 12                                         // a layout change (shake, return): 12 steps each way, ~0.4 s
 #define ANIM_SNAP_MS      80
 #define ANIM_OVERSHOOT    UNIT
 #define ANTICIPATION_PX   HALF_UNIT
@@ -950,6 +959,7 @@ static void icon_bt(GContext *ctx, int ox, int oy, GColor col, bool large) {
     graphics_draw_pixel(ctx, GPoint(ox+7,oy+10)); graphics_draw_pixel(ctx, GPoint(ox+6,oy+11));
   }
 }
+#if defined(PBL_HEALTH)   // heart rate and calories need Pebble Health; aplite has none and needs the memory
 static void icon_heart(GContext *ctx, int ox, int oy, GColor col, bool large) {
   graphics_context_set_fill_color(ctx, col);
   if (large) {
@@ -984,6 +994,7 @@ static void icon_calories(GContext *ctx, int ox, int oy, GColor col, bool large)
     graphics_fill_rect(ctx,GRect(ox+5,oy+1,1,2),0,GCornerNone);
   }
 }
+#endif  // PBL_HEALTH (icon_heart, icon_calories)
 static void icon_sun(GContext *ctx, int ox, int oy, GColor col, bool large) {
   int sz  = large ? 16 : 12;
   int icx = ox + sz/2, icy = oy + sz/2;
@@ -1520,9 +1531,14 @@ static const char *prv_weather_word(int code) {
   return NULL;
 }
 
+// Date text comes in two styles, like Radium's. Long forms spell the names out in
+// title case with the plain day number ("Wednesday, September 30", "Wednesday, Sep 30",
+// the month shortened first). Short forms are all caps with a two-digit day
+// ("WED SEP 30", "WED 08", "DEC 08"), the same as Radium's. The title-case "Sep" is
+// printed as the first three letters of the long name ("%.3s"), so it needs no table.
 static const char *s_day_names[]        = {"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"};
-static const char *s_day_short[]        = {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
-static const char *s_month_names[]      = {"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+static const char *s_day_short[]        = {"SUN","MON","TUE","WED","THU","FRI","SAT"};
+static const char *s_month_names[]      = {"JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"};
 static const char *s_month_names_long[] = {"January","February","March","April","May","June",
                                            "July","August","September","October","November","December"};
 
@@ -1547,26 +1563,26 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
     case SLOT_DATE:
       if (!t) return false;
       FORM(fb, "%s %d", s_month_names_long[t->tm_mon], t->tm_mday);
-      FORM(fb, "%s %d", s_month_names[t->tm_mon], t->tm_mday);
+      FORM(fb, "%s %02d", s_month_names[t->tm_mon], t->tm_mday);
       break;
 
     case SLOT_DAY_DATE:
       if (!t) return false;
       FORM(fb, "%s, %s %d", s_day_names[t->tm_wday], s_month_names_long[t->tm_mon], t->tm_mday);
-      FORM(fb, "%s, %s %d", s_day_names[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
-      FORM(fb, "%s, %s %d", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
-      FORM(fb, "%s %d",     s_day_short[t->tm_wday], t->tm_mday);
+      FORM(fb, "%s, %.3s %d", s_day_names[t->tm_wday], s_month_names_long[t->tm_mon], t->tm_mday);  // "Wednesday, Sep 30"
+      FORM(fb, "%s %s %02d", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
+      FORM(fb, "%s %02d",    s_day_short[t->tm_wday], t->tm_mday);
       break;
 
 #if !defined(PBL_PLATFORM_APLITE)   // aplite is out of memory for it; its settings page doesn't offer it
     case SLOT_DAY_DATE_TEMP:  // day & date · temperature; the day & date alone without a reading
       if (!t) return false;
       if (have_temp) {
-        FORM(fb, "%s, %s %d" DOT "%d %c", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday, tu, u);
-        FORM(fb, "%s %d" DOT "%d %c",     s_day_short[t->tm_wday], t->tm_mday, tu, u);
+        FORM(fb, "%s %s %02d" DOT "%d %c", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday, tu, u);
+        FORM(fb, "%s %02d" DOT "%d %c",    s_day_short[t->tm_wday], t->tm_mday, tu, u);
       }
-      FORM(fb, "%s, %s %d", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
-      FORM(fb, "%s %d",     s_day_short[t->tm_wday], t->tm_mday);
+      FORM(fb, "%s %s %02d", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
+      FORM(fb, "%s %02d",    s_day_short[t->tm_wday], t->tm_mday);
       break;
 #endif
 
@@ -1853,9 +1869,9 @@ static IconFn prv_slot_icon(SlotType slot, bool *is_battery, bool *is_weather, b
       return icon_steps;   // a combo takes the icon of its first value
 #if defined(PBL_HEALTH)
     case SLOT_PACE: return icon_pace;
-#endif
     case SLOT_CALORIES: case SLOT_CALORIES_TOT: case SLOT_CAL_SPLIT: return icon_calories;
     case SLOT_HEART: case SLOT_CAL_HEART: return icon_heart;
+#endif
     case SLOT_SUNRISE: case SLOT_SUNSET: case SLOT_DAYLIGHT: case SLOT_SUN_TIMES: return icon_sun;
     case SLOT_LIGHT_REM: { int rem; bool day = true; prv_light_left(&rem, &day); return day ? icon_sun : icon_moon; }
     case SLOT_SLEEP: return icon_moon;
@@ -2512,6 +2528,29 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 // ============================================================
 // ANIMATION
 // ============================================================
+// ANIMATION CLOCK. Every move counts frames, but the frame it shows comes from the clock: a move of n frames
+// meant to take T ms shows frame (time since it started) / (T / n), and never fewer than one more frame than
+// last time. A watch that draws fast enough shows every frame; one that is slower, or busy, skips frames and
+// still lands on time. So the same move takes the same time on every watch, and how far it goes (pixels) only
+// changes how fast it moves, never how long it takes (Sterling, 2026-12-11: "time and percentage based, not
+// pixel based"). Each running move keeps its own start, since the wide info slide runs alongside the blink.
+typedef struct { time_t sec; uint16_t ms; } AnimClock;
+static AnimClock s_move_clock;    // prv_move_step: minute changes and layout moves
+static AnimClock s_split_clock;   // split and merge parts
+static AnimClock s_slide_clock;   // the wide info slide
+
+static void __attribute__((noinline)) prv_clock_start(AnimClock *c) { time_ms(&c->sec, &c->ms); }
+
+// The frame a move should show now: at least `frame + 1`, more if the clock says the watch has fallen behind.
+// period_ms is the move's time over its frame count. 32-bit safe: a move lasts at most a few seconds.
+static int __attribute__((noinline)) prv_clock_frame(const AnimClock *c, int frame, int period_ms) {
+  time_t sec; uint16_t ms;
+  time_ms(&sec, &ms);
+  int elapsed = (int)(sec - c->sec) * 1000 + (int)ms - (int)c->ms;
+  int due = elapsed / period_ms;
+  return due > frame + 1 ? due : frame + 1;
+}
+
 static void timer_cb(void *data);
 static void schedule(uint32_t ms) {
   if (s_timer) app_timer_cancel(s_timer);
@@ -2524,11 +2563,12 @@ static int prv_ease_share(int k, int n) {
   return t * t / 1000 * (3000 - 2 * t) / 1000;
 }
 // One step of a move of s_h toward `to`. A move starts when s_ease_idx is 0 and always takes the same
-// number of steps (MINUTE_MOVE_STEPS or LAYOUT_MOVE_STEPS), so a short move is simply slower. True on the last step.
+// time (MINUTE_MOVE_STEPS or LAYOUT_MOVE_STEPS frames of ANIM_STEP_MS, on the animation clock), so a short move
+// is simply slower. True on the last step.
 static bool prv_move_step(int to) {
   int n = s_minute_anim ? MINUTE_MOVE_STEPS : LAYOUT_MOVE_STEPS;
-  if (s_ease_idx == 0) s_move_from = s_h;
-  s_ease_idx++;
+  if (s_ease_idx == 0) { s_move_from = s_h; prv_clock_start(&s_move_clock); }
+  s_ease_idx = prv_clock_frame(&s_move_clock, s_ease_idx, ANIM_STEP_MS);
   if (s_ease_idx >= n) { s_h = to; return true; }
   s_h = s_move_from + (to - s_move_from) * prv_ease_share(s_ease_idx, n) / 1000;
   return false;
@@ -2550,7 +2590,7 @@ static bool prv_ease_shrink_step(void) {
 }
 static bool prv_info_slide_step_fn(void) {
   if (s_info_slide_dir == 0) return true;
-  s_info_slide_step++;
+  s_info_slide_step = prv_clock_frame(&s_slide_clock, s_info_slide_step, INFO_SLIDE_MS / INFO_SLIDE_FRAMES);
   int t = s_info_slide_step;
   int f = INFO_SLIDE_FRAMES;
   if (s_info_slide_dir < 0) s_info_slide = INFO_SLIDE_DIST - (INFO_SLIDE_DIST * t) / f;
@@ -2564,6 +2604,7 @@ static bool prv_info_slide_step_fn(void) {
 }
 static void prv_info_slide_in(void) {
   s_info_slide = INFO_SLIDE_DIST; s_info_slide_dir = -1; s_info_slide_step = 0;
+  prv_clock_start(&s_slide_clock);
 }
 // Blink down to s_h_min and back up to s_target_h. Starts as a layout change; tick_handler marks it a
 // minute change (s_minute_anim) right after calling this.
@@ -2596,7 +2637,7 @@ static void prv_start_split_v(int target_layout) {
   s_sv_top_dot_s = colon_start_top;  s_sv_top_dot_e = ub_top - COLON_OFFSCREEN;
   s_sv_bot_dot_s = colon_start_bot;  s_sv_bot_dot_e = ub_bot + COLON_OFFSCREEN;
   s_split_target_layout = target_layout;
-  s_minute_anim = false; s_anim_step = 0; s_phase = PHASE_SPLIT_V; schedule(SPLIT_MS);
+  s_minute_anim = false; s_anim_step = 0; prv_clock_start(&s_split_clock); s_phase = PHASE_SPLIT_V; schedule(SPLIT_MS);
 }
 static void prv_start_split_h(void) {
   Layer *root = window_get_root_layer(s_window);
@@ -2614,7 +2655,7 @@ static void prv_start_split_h(void) {
   s_sh_mn_tx_s = SLOT_M_TENS;  s_sh_mn_tx_e = stk_tens_x;
   int info_start = (tl == LAYOUT_STACK_L) ? SCREEN_W : (0 - col_w - UNIT);
   s_sh_col_s = info_start;  s_sh_col_e = col_x_final;
-  s_minute_anim = false; s_anim_step = 0; s_phase = PHASE_SPLIT_H; schedule(SPLIT_MS);
+  s_minute_anim = false; s_anim_step = 0; prv_clock_start(&s_split_clock); s_phase = PHASE_SPLIT_H; schedule(SPLIT_MS);
 }
 static void prv_start_merge_h(void) {
   Layer *root = window_get_root_layer(s_window);
@@ -2633,7 +2674,7 @@ static void prv_start_merge_h(void) {
   int info_end = (tl == LAYOUT_STACK_L) ? SCREEN_W : (0 - col_w - UNIT);
   s_sh_col_s = col_x_final;  s_sh_col_e = info_end;
   s_split_target_layout = tl;
-  s_minute_anim = false; s_anim_step = 0; s_phase = PHASE_MERGE_H; schedule(SPLIT_MS);
+  s_minute_anim = false; s_anim_step = 0; prv_clock_start(&s_split_clock); s_phase = PHASE_MERGE_H; schedule(SPLIT_MS);
 }
 static void prv_start_merge_v(void) {
   Layer *root = window_get_root_layer(s_window);
@@ -2655,7 +2696,7 @@ static void prv_start_merge_v(void) {
   int colon_end_bot = s_sv_cy + s_target_h/4 - 2;
   s_sv_top_dot_s = ub_top - COLON_OFFSCREEN;  s_sv_top_dot_e = colon_end_top;
   s_sv_bot_dot_s = ub_bot + COLON_OFFSCREEN;  s_sv_bot_dot_e = colon_end_bot;
-  s_minute_anim = false; s_anim_step = 0; s_phase = PHASE_MERGE_V; schedule(SPLIT_MS);
+  s_minute_anim = false; s_anim_step = 0; prv_clock_start(&s_split_clock); s_phase = PHASE_MERGE_V; schedule(SPLIT_MS);
 }
 
 static void prv_return_to_full(void);
@@ -2732,16 +2773,16 @@ static void timer_cb(void *data) {
       if(d){ s_expand_no_overshoot=false; s_minute_anim=false; s_phase=PHASE_DONE; layer_mark_dirty(s_canvas_layer); }
       break; }
     case PHASE_SPLIT_V:
-      if (++s_anim_step < SPLIT_V_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
+      if ((s_anim_step = prv_clock_frame(&s_split_clock, s_anim_step, SPLIT_V_MS / SPLIT_V_FRAMES)) < SPLIT_V_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
       else { layer_mark_dirty(s_canvas_layer); prv_start_split_h(); } break;
     case PHASE_SPLIT_H:
-      if (++s_anim_step < SPLIT_H_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
+      if ((s_anim_step = prv_clock_frame(&s_split_clock, s_anim_step, SPLIT_H_MS / SPLIT_H_FRAMES)) < SPLIT_H_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
       else { s_layout = s_split_target_layout; prv_update_targets(); s_phase = PHASE_DONE; layer_mark_dirty(s_canvas_layer); } break;
     case PHASE_MERGE_H:
-      if (++s_anim_step < SPLIT_H_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
+      if ((s_anim_step = prv_clock_frame(&s_split_clock, s_anim_step, SPLIT_H_MS / SPLIT_H_FRAMES)) < SPLIT_H_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
       else { s_layout = LAYOUT_FULL; prv_update_targets(); prv_start_merge_v(); } break;
     case PHASE_MERGE_V:
-      if (++s_anim_step < SPLIT_V_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
+      if ((s_anim_step = prv_clock_frame(&s_split_clock, s_anim_step, SPLIT_V_MS / SPLIT_V_FRAMES)) < SPLIT_V_FRAMES) { layer_mark_dirty(s_canvas_layer); schedule(SPLIT_MS); }
       else { s_h = s_target_h; s_phase = PHASE_DONE; layer_mark_dirty(s_canvas_layer); } break;
     case PHASE_LAUNCH:   // the launch runs on its own timer (prv_launch_step), never this one
     case PHASE_DONE:
@@ -2983,10 +3024,8 @@ static void bt_handler(bool connected) {
 // page hides the choice on a 24-hour watch (Sterling, 2026-12-11: "Hide it"). Sent after the first message from the
 // phone, when its JS is surely running (a message sent before that is refused). Changing the watch's setting closes
 // the face, so the next launch reports the new value. If the send fails, the phone keeps the last value it heard,
-// and with none it shows the choice, as before.
-// Not on aplite: its heap is down to a few hundred bytes, and the report costs about a hundred, so the Classic's
-// settings page keeps showing the choice (it does nothing on a 24-hour watch, as before).
-#if !defined(PBL_PLATFORM_APLITE)
+// and with none it shows the choice, as before. (Left off aplite at first for memory; on since 2026-12-11, once
+// leaving the health icons off aplite freed about a kilobyte.)
 static bool s_clock_reported = false;
 static void prv_report_clock_style(void) {
   if (s_clock_reported) return;
@@ -2995,15 +3034,12 @@ static void prv_report_clock_style(void) {
   dict_write_uint8(out, MESSAGE_KEY_Clock24h, clock_is_24h_style() ? 1 : 0);
   if (app_message_outbox_send() == APP_MSG_OK) s_clock_reported = true;
 }
-#endif
 
 static void inbox_received(DictionaryIterator *iter, void *context) {
 #ifdef QA_SETUP
   return;  // QA fixture build: ignore phone settings and weather so the scenario stays fixed
 #endif
-#if !defined(PBL_PLATFORM_APLITE)
   prv_report_clock_style();
-#endif
   Tuple *t;
   t = dict_find(iter, MESSAGE_KEY_WeatherTempF); if(t) { s_weather_temp_f=(int)t->value->int32; s_weather_ts = time(NULL); }
   t = dict_find(iter, MESSAGE_KEY_WeatherTempC); if(t) s_weather_temp_c=(int)t->value->int32;
@@ -3144,7 +3180,7 @@ static void init(void) {
   prv_update_health();
 #endif
   app_message_register_inbox_received(inbox_received);
-  app_message_open(512, 64);   // the outbox only carries the clock style (prv_report_clock_style; not on aplite)
+  app_message_open(512, 64);   // the outbox only carries the clock style (prv_report_clock_style)
 }
 static void deinit(void) {
   tick_timer_service_unsubscribe();

@@ -24,7 +24,7 @@ What has to stay true in any rebuild:
 
 - **Digits are drawn from a unit grid, not a font.** Curves are fixed (outer radius 2U, inner 1U, stroke 1U); only the straight vertical spans stretch. Founding brief (Sterling, 2026-04): "curves top and bottom stay the same, vertical spans grow and shrink".
 - **The time takes whatever height is left.** The reason for the design: "once we get that working, we should be able to add multiple info lines or other complications above/below the time and have the time resize to use the remaining space" (Sterling, 2026-04).
-- **Squish is the animation.** Digits squish and spring back on each minute change and stretch or split between layouts. Animation should feel quick (Sterling found about 10 fps right for the early raster version).
+- **Squish is the animation.** Digits squish and spring back on each minute change and stretch or split between layouts. Animation should feel quick (Sterling found about 10 fps right for the early raster version). Every move is set by time and share of the way, never by pixels per frame, so the same move takes the same time on every watch (Sterling, 2026-12-11); the frames come from the clock (`AnimClock` in `main.c`).
 - **Glyph rules from Sterling's drawings,** e.g. the 8 is two overlapping 4-unit circles with no crossbar (Sterling, 2026-04-25).
 - **Data is atmosphere, and missing data is hidden rather than faked** ("hide > mislead", v3.59j).
 - **Measure, don't scale** for per-platform geometry (round heights since v3.67).
@@ -213,7 +213,7 @@ Brought current in the 2026-12-09 docs pass. Each item names its review id; the 
 - **Not yet on a watch.** v3.65–v3.74 and every fix since 2026-12-03 have only run in the emulator. The wrist test is deferred until the review rounds settle.
 - **Round stacked under Quick View** (known since v3.70): the panel covers most of the minutes. **Settled (Sterling, 2026-12-09):** stays as is. Switching to the wide layout under the panel was considered and rejected, because it would break the Always on intent of the stacked layout.
 - **Medium pace yellow** (TB-LUM-06): white digits on `#AAAA00` are 2.48:1 by the numbers. Vivid (black digits) exists since 2026-12-09; check Medium on the Time 2 in daylight before changing it.
-- **aplite heap is tight:** about 1,720 B free on SDK 4.47.3 (1,140 B on 4.44). TB-CD-15 (one shared line pool) would free a few hundred bytes.
+- **aplite heap is tight:** 948 B free by the build report on 2026-12-11 (toolchain 0.1.19), after leaving the heart-rate and calories icons off aplite; it was down to 156 B after the Bluetooth buzz. Earlier reports: about 1,720 B on SDK 4.47.3, 1,140 B on 4.44. TB-CD-15 (one shared line pool) would free a few hundred bytes more. Build after every aplite-visible change and keep an eye on this number (Sterling, 2026-12-11: "test and trim and keep an eye").
 - **Settings page keyboard focus** (shared kit, BG2-LUM-02): fixed in kit 4 (2026-12-09). Presets, swatches, fold rows and palette cells take Tab, Enter and Space, Escape closes the picker, and focus shows an outline. Checked by parsing the page only; not yet tried in a phone browser or screen reader.
 
 ### Unresolved questions
@@ -607,7 +607,7 @@ See "Known issues (2026-12-09)" under Current Status; that list is kept current.
 ## Current TODO
 
 ### Immediate
-- Aplite heap is tight: 1,720 bytes free on SDK 4.47.3 after v3.71 (2,928 before; the info-line forms cost about 1.2 KB), and less on SDK 4.3 (1,534 before v3.71). TallBoy is the tightest face in the portfolio; aplite runs in the emulator with the worst-case scenarios, but stress-test on a watch before adding anything aplite-visible
+- Aplite heap is tight (948 bytes free on 2026-12-11; see Known issues): 1,720 bytes free on SDK 4.47.3 after v3.71 (2,928 before; the info-line forms cost about 1.2 KB), and less on SDK 4.3 (1,534 before v3.71). TallBoy is the tightest face in the portfolio; aplite runs in the emulator with the worst-case scenarios, but stress-test on a watch before adding anything aplite-visible
 - **Device-test v3.70 (carries v3.65–v3.69; built on SDK 4.47.3 on 2026-12-03) on chalk and gabbro**: full-view heights (chalk 108/150, gabbro 158/224 at 1.5U spacing; stacked rows on gabbro 74/108), wide (1 line per side on chalk, 2 on gabbro), stacked L and R, the minute blink in each layout, and the split/merge animations. Check for bezel clipping and for Gothic text against the chord clamps
 - Test Quick View on a watch: rect wide (bottom lines covered, digits squish only once the peek reaches them), rect stacked (lines past the pitch dropped), round full and wide (tops fixed, bottoms shortened; wide bottom lines hidden), round stacked (covered, nothing moves)
 - The same build also carries v3.65 (gabbro) and v3.66 (chalk) colon spacing: check the gabbro gaps (12px each) and that the stacked layouts sit on the full-view digit positions

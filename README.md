@@ -59,7 +59,7 @@ Chalk and gabbro have separate geometry because their screens differ (180×180 v
 
 Info lines display health, weather, solar, and device status data. **Data caching philosophy: hide > mislead** — if data is unavailable or stale, the slot disappears entirely rather than showing zeros or stale values.
 
-Every option has several lengths of text, and each line shows the longest that fits its space (for example "Wednesday, September 30", "Wed, Sep 30" or "Wed 30"), so nothing is cut off with "…". The settings page groups the options (Time & date, Activity, Body, Weather & air, Sun & light, Combos, Device) and leaves out the ones a watch can't show. Combos, which put two or three values on one line, are offered on wide lines. See [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) for every option and its lengths, and [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) for the slot IDs.
+Every option has several lengths of text, and each line shows the longest that fits its space (for example "Wednesday, September 30", "Wednesday, Sep 30", "WED SEP 30" or "WED 30"; short dates are all caps with a two-digit day, like Radium's), so nothing is cut off with "…". The settings page groups the options (Time & date, Activity, Body, Weather & air, Sun & light, Combos, Device) and leaves out the ones a watch can't show. Combos, which put two or three values on one line, are offered on wide lines. See [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) for every option and its lengths, and [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) for the slot IDs.
 
 Heart rate is available on supported models only (Pebble Time 2 and the Pebble 2 HR).
 
