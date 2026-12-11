@@ -26,7 +26,7 @@ FEATURES:
 - Three layouts: full-screen time, wide (info lines above and below), and stacked left/right (time on one side, info column on the other), on every platform including round
 - Shake to show or hide your info lines, show them for a minute, or keep them always on
 - Pace-based background color: today's steps compared with your typical steps at this time of day, shown as a color spectrum
-- Four pace palettes (dark, medium, vivid, light), or your own colors, starting from 32 presets
+- Four pace palettes (dark, medium, vivid, light), or a fixed theme: 32 presets, then your own colors for the time, shadow, each info line and the background
 - Opens with a quick grow-and-settle of the digits, and every move takes the same time on every Pebble
 - "08:04" or "8:04" for 12-hour time (hidden when the watch is set to 24-hour)
 - Separately colorable colon, and independent color choices for digits, info text and background

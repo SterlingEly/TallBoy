@@ -8,7 +8,7 @@
 //             watch the Time section (the 12-hour leading-zero choice) is left out, since it does nothing there.
 // The layout, controls, color picker and info line options come from settings_kit.js, which Radium 2, Bar Graph 2
 // and Monogram share, so the faces' settings pages look and work alike. This file holds what is TallBoy's own:
-// its two info line layouts, its pace-colored background, its custom colors and presets, and its theme.
+// its two info line layouts, its two color modes (Pace and Theme), its presets and color tree, and its page theme.
 // On Save the page returns the settings object (the same shape as DEFAULT_SETTINGS in index.js), which index.js
 // stores and sends to the watch as the Cfg* message keys. Info line values must match SlotType in src/main.c,
 // and the mode and layout values must match InfoMode and InfoLayout there.
@@ -24,23 +24,22 @@ var WIDE_LINES = { aplite: 2, basalt: 2, diorite: 2, flint: 2, chalk: 1, gabbro:
 // gives its place to the next one down.
 var ROUND_STACK_LINES = { chalk: 5, gabbro: 6 };
 
-// The custom ("Static") colors. TallBoy stores each as a 6-bit GColor value (0 = black, 63 = white).
-var CUSTOM_COLORS = [
-  ['colBg',     'Background'],
-  ['colDigH',   'Hour digits'],
-  ['colDigM',   'Minute digits'],
-  ['colColon',  'Colon'],
-  ['colShadow', 'Shadow'],
-  ['colInfo',   'Info & icons']
-];
+// The Theme colors (color mode 1, called "Static" in older notes). TallBoy stores each as a 6-bit GColor value
+// (0 = black, 63 = white). On the page they live in the COLORS map as '#rrggbb' under these keys; the fourteen info
+// line colors are colL0-colL13 there (the six wide slots, then the eight stacked ones) and travel as one colLines
+// list in the saved settings (see index.js).
+var LINE_KEYS = [];
+for (var lk = 0; lk < 14; lk++) LINE_KEYS.push('colL' + lk);
+var COLOR_KEYS = ['colBg', 'colDigH', 'colColon', 'colDigM', 'colShadow', 'colShColon', 'colShM'].concat(LINE_KEYS);
 
 // ------------------------------------------------------------
-// PRESETS for the Custom colors: the 32 shared themes in settings_kit.js (THEMES), mapped onto TallBoy's six
-// colors. The digits are the time, so they take the theme's lit colors (hours and minutes may differ in hue, as on
+// PRESETS for the Theme colors: the 32 shared themes in settings_kit.js (THEMES), mapped onto TallBoy's colors.
+// The digits are the time, so they take the theme's lit colors (hours and minutes may differ in hue, as on
 // Radium); a lit color too close to the background (under 3:1) falls back to the time color, white or black.
-// The colon takes the time color, the info lines the theme's inner info-line tint (or the outer one, or the time
-// color, if that is under 3:1 on the background), and the shadow the hour's unlit shade, for a little depth.
-// TallBoy's own Classic (white on black) takes the theme list's Classic slot.
+// The colon takes the time color; every info line the theme's inner info-line tint (or the outer one, or the time
+// color, if that is under 3:1 on the background); the shadow the unlit shades, the hour's behind the hours and
+// colon and the minute's behind the minutes, for a little depth. A preset sets every line alike; each line can
+// then be changed on its own. TallBoy's own Classic (white on black) takes the theme list's Classic slot.
 // ------------------------------------------------------------
 function lum(hex) {   // relative luminance of '#rrggbb' (WCAG)
   var n = parseInt(hex.slice(1), 16), c = [n >> 16 & 255, n >> 8 & 255, n & 255].map(function(v) {
@@ -54,10 +53,14 @@ function readable(bg) {   // the first color that reads on bg at 3:1 or more; th
   return arguments[arguments.length - 1];
 }
 var PRESETS = K.THEMES.map(function(t, i) {
-  if (i === 3) return { label: 'Classic', colBg: '#000000', colDigH: '#ffffff', colDigM: '#ffffff', colColon: '#ffffff',
-                        colShadow: '#000000', colInfo: '#ffffff' };
-  return { label: t.label, colBg: t.bg, colDigH: readable(t.bg, t.lH, t.tt), colDigM: readable(t.bg, t.lM, t.tt),
-           colColon: t.tt, colShadow: t.dH, colInfo: readable(t.bg, t.l2, t.l1, t.tt) };
+  var p = (i === 3)
+    ? { label: 'Classic', colBg: '#000000', colDigH: '#ffffff', colDigM: '#ffffff', colColon: '#ffffff',
+        colShadow: '#000000', colShColon: '#000000', colShM: '#000000' }
+    : { label: t.label, colBg: t.bg, colDigH: readable(t.bg, t.lH, t.tt), colDigM: readable(t.bg, t.lM, t.tt),
+        colColon: t.tt, colShadow: t.dH, colShColon: t.dH, colShM: t.dM };
+  var info = (i === 3) ? '#ffffff' : readable(t.bg, t.l2, t.l1, t.tt);
+  LINE_KEYS.forEach(function(k) { p[k] = info; });
+  return p;
 });
 
 module.exports = {
@@ -128,30 +131,61 @@ module.exports = {
           : '');
 
     // ----------------------------------------------------------------
-    // COLORS (color watches): the background follows your step pace, or custom colors.
-    // Color mode values: 2 pace dark, 3 pace medium (default), 5 pace vivid, 4 pace light, 1 custom ("static"); 0 is an old alias
-    // for medium and is not offered. On black & white watches, Display offers the two themes instead.
+    // COLORS (color watches). Two modes, and only the chosen one's options show (Sterling, 2026-12-11: hide whole
+    // menus until they are picked):
+    //   Pace (the default): the background follows your step pace, in one of four palettes; the digits and lines
+    //     take white or black to read on it.
+    //   Theme: a fixed scheme. The Presets and Colors sections appear, laid out like Radium's and Bar Graph's:
+    //     Time, Shadow and Info Lines, each with its parts, then Background. A row with a swatch and parts sets all
+    //     its parts at once (CASCADE in the page script).
+    // Color mode values (index.js, main.c): 2 pace dark, 3 pace medium (default), 5 pace vivid, 4 pace light,
+    // 1 theme ("static" in older notes); 0 is an old alias for medium and is not offered. The page shows them as
+    // two choices, Pace or Theme (cs), and the palette (cm) under Pace. On black & white watches, Display offers
+    // the two themes instead.
     // ----------------------------------------------------------------
     var colors = {};
-    for (var c = 0; c < CUSTOM_COLORS.length; c++) colors[CUSTOM_COLORS[c][0]] = K.indexToHex(s[CUSTOM_COLORS[c][0]]);
+    COLOR_KEYS.forEach(function(k) {
+      var m = /^colL(\d+)$/.exec(k);
+      colors[k] = K.indexToHex(m ? s.colLines[+m[1]] : s[k]);
+    });
+    var isTheme = s.colorMode === 1;
+    var colorMode = K.caption('Mode')
+      + K.radios('cs', [{ label: 'Pace', value: 0 }, { label: 'Theme', value: 1 }], isTheme ? 1 : 0)
+      + '<div id="pace-opts">' + K.caption('Palette')
+      // Listed darkest to lightest; Vivid's value is 5 because it was added after Light.
+      + K.radios('cm', [{ label: 'Dark', value: 2 }, { label: 'Medium', value: 3 },
+                        { label: 'Vivid', value: 5 }, { label: 'Light', value: 4 }], isTheme ? 3 : s.colorMode)
+      + K.note('The background follows how your steps so far compare with a typical day. '
+             + 'Dark and Medium use white digits, Vivid and Light use black.') + '</div>'
+      + '<div id="theme-note">' + K.note('A fixed color scheme: pick a preset below, then change any part.') + '</div>';
+    // The info line rows follow the Info Lines section: the wide lines this watch draws (Above and Below, up to
+    // WIDE_LINES each), then the stacked lines (all eight; round watches show fewer, see the Info Lines note).
+    // Lines past the watch's limit keep their colors but get no row. relevance() hides the layout not in use.
+    var wideRows = [], stackRows = [];
+    for (var w = 0; w < 6; w++) {
+      if ((w % 3) < wideN) wideRows.push({ label: (w < 3 ? 'Above ' : 'Below ') + (w % 3 + 1), key: 'colL' + w });
+    }
+    for (var st = 0; st < 8; st++) stackRows.push({ label: 'Line ' + (st + 1), key: 'colL' + (6 + st) });
+    var colorTree = K.tree([
+      { id: 'time', label: 'Time', key: 'TimeAll', kids: [
+        { label: 'Hours', key: 'colDigH' }, { label: 'Colon', key: 'colColon' }, { label: 'Minutes', key: 'colDigM' }] },
+      { id: 'shadow', label: 'Shadow', key: 'ShadowAll', kids: [
+        { label: 'Hours', key: 'colShadow' }, { label: 'Colon', key: 'colShColon' }, { label: 'Minutes', key: 'colShM' }] },
+      { id: 'lines', label: 'Info Lines', key: 'LinesAll', kids: [
+        { id: 'widecols', label: 'Wide layout', key: 'WideAll', kids: wideRows },
+        { id: 'stackcols', label: 'Stacked layout', key: 'StackAll', kids: stackRows }] },
+      { label: 'Background', key: 'colBg' }
+    ]);
+    var presetRows = K.THEME_ROWS.map(function(label, r) {
+      return { label: label, presets: PRESETS.slice(r * 8, r * 8 + 8).map(function(p) {
+        return { label: p.label, bg: p.colBg, edge: p.colDigM, text: p.colL0,
+                 pip: p.colDigH === p.colDigM ? p.colDigH : 'linear-gradient(90deg,' + p.colDigH + ' 50%,' + p.colDigM + ' 50%)' };
+      }) };
+    });
     var look = color
-      ? K.section('Colors',
-          K.caption('Background')
-          // Listed darkest to lightest; Vivid's value is 5 because it was added after Light.
-          + K.radios('cm', [{ label: 'Pace Dark', value: 2 }, { label: 'Pace Medium', value: 3 },
-                            { label: 'Pace Vivid', value: 5 }, { label: 'Pace Light', value: 4 },
-                            { label: 'Custom', value: 1 }], s.colorMode)
-          + K.note('Pace colors the background by how your steps so far compare with a typical day. '
-                 + 'Dark and Medium use white digits, Vivid and Light use black.')
-          + '<div id="custom-colors">'
-          + K.caption('Presets') + K.presetGrid(K.THEME_ROWS.map(function(label, r) {
-              return { label: label, presets: PRESETS.slice(r * 8, r * 8 + 8).map(function(p) {
-                return { label: p.label, bg: p.colBg, edge: p.colDigM, text: p.colInfo,
-                         pip: 'linear-gradient(90deg,' + p.colDigH + ' 50%,' + p.colDigM + ' 50%)' };
-              }) };
-            }))
-          + K.caption('Colors')
-          + CUSTOM_COLORS.map(function(d) { return K.colorRow(d[1], d[0]); }).join('') + '</div>')
+      ? K.section('Color Mode', colorMode)
+        + K.section('Presets', K.presetGrid(presetRows), 'presets-sect')
+        + K.section('Colors', colorTree, 'colors-sect')
       : K.section('Display',
           K.caption('Theme')
           + K.radios('inv', [{ label: 'White on black', value: 0 }, { label: 'Black on white', value: 1 }], s.invert));
@@ -163,16 +197,23 @@ module.exports = {
       + look
       + K.section('Alerts', alerts);
 
-    // Page script. Values the page doesn't show (custom colors on a black & white watch, invert on a color one)
+    // Page script. Values the page doesn't show (theme colors on a black & white watch, invert on a color one)
     // are sent back as they were saved.
     var script = 'var SAVED=' + JSON.stringify({ invert: s.invert, colorMode: s.colorMode, distUnit: s.distUnit,
                                              leadingZero: s.leadingZero !== undefined ? s.leadingZero : 1 }) + ';'
       + 'COLORS=' + JSON.stringify(colors) + ';'
-      + 'LABELS=' + JSON.stringify(CUSTOM_COLORS.reduce(function(m, d) { m[d[0]] = d[1]; return m; }, {})) + ';'
-      // Custom colors show only with Custom picked.
-      + 'function showCustom(){var e=document.getElementById("custom-colors");if(e)e.style.display=rad("cm")===1?"":"none";}'
-      + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="cm"]\'),function(r){r.onchange=showCustom;});'
-      // A preset sets all six custom colors.
+      + 'var LINES=' + JSON.stringify(LINE_KEYS) + ';'
+      // The "set all" rows and what each sets. Info Lines sets all fourteen, so a line a layout isn't using
+      // still matches when that layout is picked later.
+      + 'CASCADE={TimeAll:["colDigH","colColon","colDigM"],ShadowAll:["colShadow","colShColon","colShM"],'
+      +   'LinesAll:LINES,WideAll:LINES.slice(0,6),StackAll:LINES.slice(6)};'
+      + 'LABELS={TimeAll:"Time",ShadowAll:"Shadow",LinesAll:"Info lines",WideAll:"Wide lines",StackAll:"Stacked lines",'
+      +   'colDigH:"Hour digits",colColon:"Colon",colDigM:"Minute digits",colShadow:"Hour shadow",'
+      +   'colShColon:"Colon shadow",colShM:"Minute shadow",colBg:"Background"};'
+      // The "set all" swatches show the colors they hold, split in two (hours and minutes; first and last line).
+      + 'function onColors(){var c=COLORS;K.split("TimeAll",c.colDigH,c.colDigM);K.split("ShadowAll",c.colShadow,c.colShM);'
+      +   'K.split("WideAll",c.colL0,c.colL5);K.split("StackAll",c.colL6,c.colL13);K.split("LinesAll",c.colL0,c.colL6);}'
+      // A preset sets every theme color.
       + 'var PRESETS=' + JSON.stringify(PRESETS) + ';'
       + 'function applyPreset(i){for(var k in COLORS)COLORS[k]=PRESETS[i][k];K.paintAll();}'
       // '#rrggbb' to the watch's 6-bit color.
@@ -182,18 +223,23 @@ module.exports = {
       +   'for(i=0;i<6;i++)wide.push(sel("w"+i));for(i=0;i<8;i++)stack.push(sel("s"+i));'
       +   'var o={v:2,infoMode:rad("im"),infoLayout:rad("il"),wide:wide,stack:stack,tempUnit:rad("tu"),'
       +   'distUnit:has("du")?rad("du"):SAVED.distUnit,leadingZero:has("lz")?rad("lz"):SAVED.leadingZero,btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
-      +   'colorMode:has("cm")?rad("cm"):SAVED.colorMode};'
-      +   'for(var k in COLORS)o[k]=idx(COLORS[k]);'
+      +   'colorMode:has("cs")?(rad("cs")===1?1:rad("cm")):SAVED.colorMode,colLines:[]};'
+      +   'for(var k in COLORS){if(LINES.indexOf(k)<0)o[k]=idx(COLORS[k]);}'
+      +   'for(i=0;i<LINES.length;i++)o.colLines.push(idx(COLORS[LINES[i]]));'
       +   'K.close(o);}'
       // Hide what the current choices make irrelevant (Sterling, 2026-12-09: "options that are not relevant ... should
       // be hidden"): with the info Off, the layout and every line; otherwise only the chosen layout's lines, except in
-      // Debug, which steps through every layout. Hidden controls keep their values and are still saved.
+      // Debug, which steps through every layout. The same goes for the line colors. Pace shows its palettes; Theme
+      // shows the Presets and Colors sections (Sterling, 2026-12-11). Hidden controls keep their values and are saved.
       + 'function vis(id,on){var e=document.getElementById(id);if(e)e.style.display=on?"":"none";}'
-      + 'function relevance(){var m=rad("im"),l=rad("il"),on=m!==1,all=m===0;'
-      +   'vis("layout-pick",on);vis("info-lines",on);vis("wide-lines",all||l===0);vis("stack-lines",all||l!==0);}'
-      + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="im"],input[name="il"]\'),'
+      + 'function relevance(){var m=rad("im"),l=rad("il"),on=m!==1,all=m===0,wide=all||l===0,stk=all||l!==0;'
+      +   'vis("layout-pick",on);vis("info-lines",on);vis("wide-lines",wide);vis("stack-lines",stk);'
+      +   'vis("fd-lines",on);vis("kd-lines",on);'
+      +   'vis("fd-widecols",wide);if(!wide)vis("kd-widecols",false);vis("fd-stackcols",stk);if(!stk)vis("kd-stackcols",false);'
+      +   'if(has("cs")){var th=rad("cs")===1;vis("pace-opts",!th);vis("theme-note",th);vis("presets-sect",th);vis("colors-sect",th);}}'
+      + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="im"],input[name="il"],input[name="cs"]\'),'
       +   'function(e){e.addEventListener("change",relevance);});'
-      + 'relevance();showCustom();K.paintAll();';
+      + 'relevance();K.paintAll();';
 
     return K.dataUrl(K.page({
       title: 'TallBoy',

@@ -87,7 +87,7 @@ On color platforms with health data, the background color reflects today's step 
 
 Pace waits for something real to compare: until today's steps or typical-by-now reaches 300, the background stays black and the pace line hides, so a few steps after midnight don't flash wild colors. Until typical-by-now itself reaches 300, 300 stands in for it, so an early walk shows a sensible color (often blue) straight away.
 
-(The table shows the medium palette, the default; dark, vivid and light palettes use the same thresholds and hues, deeper, bolder or paler (vivid and light take black digits). Since v3.74 the hues match Radium 2's pace ring.) Custom colors can start from any of the 32 presets the faces share.
+(The table shows the medium palette, the default; dark, vivid and light palettes use the same thresholds and hues, deeper, bolder or paler (vivid and light take black digits). Since v3.74 the hues match Radium 2's pace ring.) Or pick Theme for fixed colors: start from any of the 32 presets the faces share, then set the time, shadow (hours, colon, minutes), each info line and the background, in the same tree as Radium 2 and Bar Graph.
 
 ---
 

@@ -424,9 +424,23 @@ static int     s_cfg_color_mode   = COLOR_MODE_DYNAMIC;
 static uint8_t s_cfg_col_bg       = COLOR_DEFAULT_BG;
 static uint8_t s_cfg_col_dig_h    = COLOR_DEFAULT_DIG;
 static uint8_t s_cfg_col_dig_m    = COLOR_DEFAULT_DIG;
-static uint8_t s_cfg_col_shadow   = COLOR_DEFAULT_SHADOW;
-static uint8_t s_cfg_col_info     = COLOR_DEFAULT_INFO;
+static uint8_t s_cfg_col_shadow   = COLOR_DEFAULT_SHADOW;   // the hour digits' shadow (all of it before 2026-12-11)
 static uint8_t s_cfg_col_colon    = COLOR_DEFAULT_COLON;
+#if defined(PBL_COLOR)
+// Added 2026-12-11 (Sterling: Time, Shadow and Info Lines each split into their parts, as on Radium's page).
+// The colon's and the minutes' shadow, and one color per info line slot: the six wide slots (above 1-3, then
+// below 1-3), then the eight stacked slots. A color belongs to its slot, so it stays with that line when an
+// empty line above it makes room.
+#define LINE_COLORS (WIDE_SLOTS + STACK_SLOTS)
+static uint8_t s_cfg_col_sh_colon = COLOR_DEFAULT_SHADOW;
+static uint8_t s_cfg_col_sh_m     = COLOR_DEFAULT_SHADOW;
+static uint8_t s_cfg_col_line[LINE_COLORS] = { [0 ... LINE_COLORS - 1] = COLOR_DEFAULT_INFO };
+#define WIDE_LINE_COLS(i)  (&s_cfg_col_line[(i)])
+#define STACK_LINE_COLS    (&s_cfg_col_line[WIDE_SLOTS])
+#else
+#define WIDE_LINE_COLS(i)  NULL   // black & white watches draw every line in the one foreground color
+#define STACK_LINE_COLS    NULL
+#endif
 
 typedef void (*IconFn)(GContext*,int,int,GColor,bool);
 typedef struct {
@@ -438,6 +452,9 @@ typedef struct {
   bool is_weather;
   bool is_debug_sq;
   int  icon_extra;
+#if defined(PBL_COLOR)
+  GColor color;                // the line's text and icon color (set by build_lines)
+#endif
 } InfoLine;
 
 static Window    *s_window;
@@ -449,7 +466,9 @@ static int        s_move_from = 0;          // s_h when the current move began
 // step: each column travels between the floor and its own rest height in the same time, so all of them start
 // and land together, the tallest moving fastest ("same duration", Sterling, 2026-12-08).
 static bool       s_minute_anim = false;
-static GColor     s_fg, s_bg, s_fg_hr, s_fg_mn, s_fg_colon, s_shadow_col;
+static GColor     s_fg, s_bg, s_fg_hr, s_fg_mn, s_fg_colon;
+// The shadow behind the hour digits, the minute digits and the colon (one color each since 2026-12-11).
+static GColor     s_shadow_h, s_shadow_m, s_shadow_colon;
 static Phase      s_phase = PHASE_DONE;
 static int        s_anim_step = 0, s_anim_rep = 0;
 static bool       s_going_down = true, s_overshot = false;
@@ -540,6 +559,7 @@ static const int DEBUG_CYCLE_LAYOUTS[] = { LAYOUT_INFO, LAYOUT_STACK_R, LAYOUT_S
 #define PERSIST_CFG_COLORS   5   // and 6
 #define PERSIST_CFG_SLOTS    7   // v3.71: one byte per slot, WIDE_SLOTS then STACK_SLOTS
 #define PERSIST_ENV_CACHE    8   // 2026-12-07: last weather, UV, AQI and sun times (see EnvCache)
+#define PERSIST_CFG_COLORS2  9   // 2026-12-11, color watches: colon shadow, minute shadow, then LINE_COLORS bytes
 #define CFG_VERSION          7   // bumped v3.71: slot IDs above 31 need a byte each, not 5 bits
 #define CFG_VERSION_PACKED   6   // v3.62-v3.70: slots packed 5 bits each in keys 2-4 (still read)
 
@@ -583,11 +603,20 @@ static void prv_save_config(void) {
              | ((int32_t)(s_cfg_col_bg    & 0x3f) << 8)
              | ((int32_t)(s_cfg_col_dig_h & 0x3f) << 16)
              | ((int32_t)(s_cfg_col_dig_m & 0x3f) << 24);
+  // The middle byte of cb held the one info color before 2026-12-11. It now holds the first line's color, so
+  // the seed below (and an older build) still finds a sensible one there.
+  uint8_t info0 = PBL_IF_COLOR_ELSE(s_cfg_col_line[0], COLOR_DEFAULT_INFO);
   int32_t cb = ((int32_t)(s_cfg_col_shadow & 0x3f))
-             | ((int32_t)(s_cfg_col_info   & 0x3f) << 8)
+             | ((int32_t)(info0            & 0x3f) << 8)
              | ((int32_t)(s_cfg_col_colon  & 0x3f) << 16);
   persist_write_int(PERSIST_CFG_COLORS, ca);
   persist_write_int(PERSIST_CFG_COLORS + 1, cb);
+#if defined(PBL_COLOR)
+  uint8_t more[2 + LINE_COLORS];
+  more[0] = s_cfg_col_sh_colon; more[1] = s_cfg_col_sh_m;
+  memcpy(&more[2], s_cfg_col_line, LINE_COLORS);
+  persist_write_data(PERSIST_CFG_COLORS2, more, sizeof(more));
+#endif
 }
 // Before v3.71 three options changed text with the layout: Steps also showed distance on wide
 // lines, Active Calories also showed heart rate, Total Calories showed active and resting, and Pace
@@ -649,8 +678,19 @@ static void prv_load_config(void) {
     s_cfg_col_dig_h   = (ca >> 16) & 0x3f;
     s_cfg_col_dig_m   = (ca >> 24) & 0x3f;
     s_cfg_col_shadow  =  cb        & 0x3f;
-    s_cfg_col_info    = (cb >>  8) & 0x3f;
     s_cfg_col_colon   = (cb >> 16) & 0x3f;
+#if defined(PBL_COLOR)
+    // Settings saved before 2026-12-11 had one shadow color and one info color: every shadow part takes the
+    // shadow color and every line the info color, so the face looks the same as before.
+    uint8_t more[2 + LINE_COLORS];
+    if (persist_read_data(PERSIST_CFG_COLORS2, more, sizeof(more)) == (int)sizeof(more)) {
+      s_cfg_col_sh_colon = more[0] & 0x3f; s_cfg_col_sh_m = more[1] & 0x3f;
+      for (int i = 0; i < LINE_COLORS; i++) s_cfg_col_line[i] = more[2 + i] & 0x3f;
+    } else {
+      s_cfg_col_sh_colon = s_cfg_col_shadow; s_cfg_col_sh_m = s_cfg_col_shadow;
+      memset(s_cfg_col_line, (cb >> 8) & 0x3f, LINE_COLORS);
+    }
+#endif
   }
 }
 
@@ -1381,7 +1421,7 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
     else                              text_x = bx + ICW + ICG;
   }
 
-  GColor info_fg = s_fg;
+  GColor info_fg = PBL_IF_COLOR_ELSE(line->color, s_fg);
   if (show_icon) {
     int iy = y - INFO_TOP_PAD + (INFO_LINE_H - ICON_W) / 2 - ICON_V_ADJUST;
     graphics_context_set_fill_color(ctx, info_fg);
@@ -1886,8 +1926,9 @@ static IconFn prv_slot_icon(SlotType slot, bool *is_battery, bool *is_weather, b
   }
 }
 
-// Fills up to max lines from the configured slots, skipping empty and hidden ones.
-static int build_lines(InfoLine *lines, int max, int *slots, int n_slots, struct tm *t) {
+// Fills up to max lines from the configured slots, skipping empty and hidden ones. cols holds each slot's custom
+// color (NULL on black & white watches); a line keeps its slot's color even when it moves up into a gap.
+static int build_lines(InfoLine *lines, int max, int *slots, const uint8_t *cols, int n_slots, struct tm *t) {
   int count = 0;
   for (int i = 0; i < n_slots && count < max; i++) {
     SlotType slot = (SlotType)slots[i];
@@ -1900,6 +1941,12 @@ static int build_lines(InfoLine *lines, int max, int *slots, int n_slots, struct
     line->icon_fn    = prv_slot_icon(slot, &ib, &iw, &id, &ie);
     line->is_battery = ib; line->is_weather = iw; line->is_debug_sq = id; line->icon_extra = ie;
     line->has_icon   = (line->icon_fn != NULL || ib || iw);
+#if defined(PBL_COLOR)
+    // Custom colors: the slot's own color. Pace colors: the one foreground that reads on the pace background.
+    line->color = (s_cfg_color_mode == COLOR_MODE_STATIC && cols) ? prv_color_from_idx(cols[i]) : s_fg;
+#else
+    (void)cols;
+#endif
     count++;
   }
   return count;
@@ -2206,7 +2253,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
 #if defined(PBL_ROUND)
   {
   (void)ub_top; (void)ub_bot; (void)ub_h;
-  int cn = build_lines(s_col_lines, ROUND_STACK_LINES, s_cfg_stack, STACK_SLOTS, tm_now);
+  int cn = build_lines(s_col_lines, ROUND_STACK_LINES, s_cfg_stack, STACK_LINE_COLS, STACK_SLOTS, tm_now);
   if (cn <= 0) return;
   // Lines span the outer columns' full-view extent; each is clamped to the bezel chord (1 UNIT margin).
   int top = SCREEN_H / 2 - ROUND_STACK_INFO_H / 2;
@@ -2230,7 +2277,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
   return;
   }
 #endif
-  int cn = build_lines(s_col_lines, INFO_LINES_MAX, s_cfg_stack, STACK_SLOTS, tm_now);
+  int cn = build_lines(s_col_lines, INFO_LINES_MAX, s_cfg_stack, STACK_LINE_COLS, STACK_SLOTS, tm_now);
   if (cn <= 0) return;
   int draw_top = ub_top + STACK_INFO_TOP_MARGIN;
   int draw_bot = ub_bot - BOTTOM_MARGIN(ub_h);
@@ -2264,11 +2311,13 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 #if defined(PBL_COLOR)
   if (s_cfg_color_mode == COLOR_MODE_STATIC) {
     bg           = prv_color_from_idx(s_cfg_col_bg);
-    s_fg         = prv_color_from_idx(s_cfg_col_info);
     s_fg_hr      = prv_color_from_idx(s_cfg_col_dig_h);
+    s_fg         = s_fg_hr;   // unused here: in custom colors each info line carries its own (InfoLine.color)
     s_fg_mn      = prv_color_from_idx(s_cfg_col_dig_m);
     s_fg_colon   = prv_color_from_idx(s_cfg_col_colon);
-    s_shadow_col = prv_color_from_idx(s_cfg_col_shadow);
+    s_shadow_h     = prv_color_from_idx(s_cfg_col_shadow);
+    s_shadow_m     = prv_color_from_idx(s_cfg_col_sh_m);
+    s_shadow_colon = prv_color_from_idx(s_cfg_col_sh_colon);
   } else {
     // Pace-based modes: DYNAMIC (compat), PACE_DARK, PACE_MED, PACE_VIVID, PACE_LIGHT
     int pace_mode = s_cfg_color_mode;  // all non-STATIC modes use pace palette
@@ -2282,13 +2331,15 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     bool dark = prv_pace_mode_needs_dark_fg(pace_mode) && !gcolor_equal(bg, GColorBlack);
     s_fg = dark ? GColorBlack : GColorWhite;
     s_fg_hr = s_fg; s_fg_mn = s_fg; s_fg_colon = s_fg;
-    s_shadow_col = dark ? GColorWhite : GColorBlack;
+    s_shadow_h = dark ? GColorWhite : GColorBlack;
+    s_shadow_m = s_shadow_h; s_shadow_colon = s_shadow_h;
   }
 #else
   bg = s_cfg_invert ? GColorWhite : GColorBlack;
   s_fg = s_cfg_invert ? GColorBlack : GColorWhite;
   s_fg_hr = s_fg; s_fg_mn = s_fg; s_fg_colon = s_fg;
-  s_shadow_col = s_cfg_invert ? GColorWhite : GColorBlack;
+  s_shadow_h = s_cfg_invert ? GColorWhite : GColorBlack;
+  s_shadow_m = s_shadow_h; s_shadow_colon = s_shadow_h;
 #endif
   s_bg = bg;   // icons that cut a shape out of a filled one (the moon) paint with the background
 
@@ -2322,7 +2373,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int dh     = prv_lerp_v(s_sv_h_s,       s_sv_h_e,       step);
     int top_cy = prv_lerp_v(s_sv_top_dot_s, s_sv_top_dot_e, step);
     int bot_cy = prv_lerp_v(s_sv_bot_dot_s, s_sv_bot_dot_e, step);
-    graphics_context_set_fill_color(ctx, s_shadow_col);
+    graphics_context_set_fill_color(ctx, s_shadow_colon);
     draw_colon_split(ctx, COLON_SLOT_X - lz_row, top_cy, bot_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot);
     graphics_context_set_fill_color(ctx, s_fg_colon);
     draw_colon_split(ctx, COLON_SLOT_X - lz_row, top_cy, bot_cy, 0, 0, ub_top, ub_bot);
@@ -2330,12 +2381,12 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     { int dv[4] = { h_tens, h_ones, m_tens, m_ones };
       int cy_mid = ub_top + ub_h / 2;
       (void)hr_cy; (void)mn_cy; (void)dh;
-      prv_round_split_draw(ctx, s_phase, step, s_split_target_layout, cy_mid, dv, SHADOW_DX, SHADOW_DY, s_shadow_col, s_shadow_col);
+      prv_round_split_draw(ctx, s_phase, step, s_split_target_layout, cy_mid, dv, SHADOW_DX, SHADOW_DY, s_shadow_h, s_shadow_m);
       prv_round_split_draw(ctx, s_phase, step, s_split_target_layout, cy_mid, dv, 0, 0, s_fg_hr, s_fg_mn); }
 #else
     // Vertical phases keep the four-across x (shifted when the leading zero is dropped).
-    draw_pair(ctx, h_tens, h_ones, SLOT_H_TENS - lz_row, SLOT_H_ONES - lz_row, hr_cy, dh, SHADOW_DX, SHADOW_DY, s_shadow_col);
-    draw_pair(ctx, m_tens, m_ones, SLOT_M_TENS - lz_row, SLOT_M_ONES - lz_row, mn_cy, dh, SHADOW_DX, SHADOW_DY, s_shadow_col);
+    draw_pair(ctx, h_tens, h_ones, SLOT_H_TENS - lz_row, SLOT_H_ONES - lz_row, hr_cy, dh, SHADOW_DX, SHADOW_DY, s_shadow_h);
+    draw_pair(ctx, m_tens, m_ones, SLOT_M_TENS - lz_row, SLOT_M_ONES - lz_row, mn_cy, dh, SHADOW_DX, SHADOW_DY, s_shadow_m);
     draw_pair(ctx, h_tens, h_ones, SLOT_H_TENS - lz_row, SLOT_H_ONES - lz_row, hr_cy, dh, 0, 0, s_fg_hr);
     draw_pair(ctx, m_tens, m_ones, SLOT_M_TENS - lz_row, SLOT_M_ONES - lz_row, mn_cy, dh, 0, 0, s_fg_mn);
 #endif
@@ -2360,11 +2411,11 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     { int dv[4] = { h_tens, h_ones, m_tens, m_ones };
       int cy_mid = ub_top + ub_h / 2;
       (void)hr_tens_x; (void)mn_tens_x;
-      prv_round_split_draw(ctx, s_phase, step, tl, cy_mid, dv, SHADOW_DX, SHADOW_DY, s_shadow_col, s_shadow_col);
+      prv_round_split_draw(ctx, s_phase, step, tl, cy_mid, dv, SHADOW_DX, SHADOW_DY, s_shadow_h, s_shadow_m);
       prv_round_split_draw(ctx, s_phase, step, tl, cy_mid, dv, 0, 0, s_fg_hr, s_fg_mn); }
 #else
-    draw_pair(ctx, h_tens, h_ones, hr_tens_x, hr_tens_x+STACK_SLOT_W, s_sh_hr_cy, s_sh_h, SHADOW_DX, SHADOW_DY, s_shadow_col);
-    draw_pair(ctx, m_tens, m_ones, mn_tens_x, mn_tens_x+STACK_SLOT_W, s_sh_mn_cy, s_sh_h, SHADOW_DX, SHADOW_DY, s_shadow_col);
+    draw_pair(ctx, h_tens, h_ones, hr_tens_x, hr_tens_x+STACK_SLOT_W, s_sh_hr_cy, s_sh_h, SHADOW_DX, SHADOW_DY, s_shadow_h);
+    draw_pair(ctx, m_tens, m_ones, mn_tens_x, mn_tens_x+STACK_SLOT_W, s_sh_mn_cy, s_sh_h, SHADOW_DX, SHADOW_DY, s_shadow_m);
     draw_pair(ctx, h_tens, h_ones, hr_tens_x, hr_tens_x+STACK_SLOT_W, s_sh_hr_cy, s_sh_h, 0, 0, s_fg_hr);
     draw_pair(ctx, m_tens, m_ones, mn_tens_x, mn_tens_x+STACK_SLOT_W, s_sh_mn_cy, s_sh_h, 0, 0, s_fg_mn);
 #endif
@@ -2380,11 +2431,11 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     // (obs_bot minus HALF_UNIT). Wide / stacked ignore the peek (prv_view_bounds is the full screen).
     int cy = ub_top + ub_h / 2;
     int lim = obs_bot - HALF_UNIT;
-    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, lim, s_shadow_col, s_shadow_col, s_shadow_col);
+    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, lim, s_shadow_h, s_shadow_m, s_shadow_colon);
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, 0, 0, ub_top, ub_bot, lim, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
     int cy = ub_top + MARGIN_OUTER + s_target_h / 2;
-    draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, s_shadow_col, s_shadow_col, s_shadow_col);
+    draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, s_shadow_h, s_shadow_m, s_shadow_colon);
     draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, 0, 0, ub_top, ub_bot, s_fg_hr, s_fg_mn, s_fg_colon);
 #endif
 
@@ -2395,8 +2446,8 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 #if defined(PBL_ROUND)
     // Round: short-format lines only (wide=false), capped at WIDE_LINES per side, inset so each
     // line fits the bezel chord. Digits fill the zone between the blocks (columns cap themselves).
-    int an = build_lines(s_above_lines, WIDE_LINES, above_s, 3, tm_now);
-    int bn = build_lines(s_below_lines, WIDE_LINES, below_s, 3, tm_now);
+    int an = build_lines(s_above_lines, WIDE_LINES, above_s, WIDE_LINE_COLS(0), 3, tm_now);
+    int bn = build_lines(s_below_lines, WIDE_LINES, below_s, WIDE_LINE_COLS(3), 3, tm_now);
     int above_start = ub_top + ROUND_INFO_INSET;
     int above_end   = above_start + prv_info_block_h(an, INFO_LINE_STEP_WIDE);
     int below_end   = ub_bot - ROUND_INFO_INSET;
@@ -2426,11 +2477,11 @@ static void draw_layer(Layer *layer, GContext *ctx) {
       int half = prv_round_chord_half(y, y + INFO_GLYPH_H) - UNIT;
       if (half > 10) draw_info_line(ctx, &s_below_lines[i], y + slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter);
     }
-    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, s_shadow_col, s_shadow_col, s_shadow_col);
+    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, s_shadow_h, s_shadow_m, s_shadow_colon);
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
-    int an = build_lines(s_above_lines, WIDE_LINES, above_s, 3, tm_now);
-    int bn = build_lines(s_below_lines, WIDE_LINES, below_s, 3, tm_now);
+    int an = build_lines(s_above_lines, WIDE_LINES, above_s, WIDE_LINE_COLS(0), 3, tm_now);
+    int bn = build_lines(s_below_lines, WIDE_LINES, below_s, WIDE_LINE_COLS(3), 3, tm_now);
 
     // Compute digit height from actual rendered counts, not configured counts.
     // Slots that hide (no data available) collapse to nothing -- digits expand to fill.
@@ -2459,7 +2510,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int col_x = 1, col_w = SCREEN_W - 2;
     int slide = s_info_slide;
     // Digits first, so the crop and the info lines can be painted on top of them.
-    draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, s_shadow_col, s_shadow_col, s_shadow_col);
+    draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, s_shadow_h, s_shadow_m, s_shadow_colon);
     draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, s_fg_hr, s_fg_mn, s_fg_colon);
     if (QUICK_LOOK_ACTIVE(ub_h) && draw_h > zone_bot - zone_top) {
       // Crop (Quick View only, at most one UNIT, see prv_wide_fit): repaint the background over
@@ -2516,10 +2567,10 @@ static void draw_layer(Layer *layer, GContext *ctx) {
       int cy_mid = ub_top + ub_h / 2;
       int anim_h = stk_animating ? s_h : -1;
       (void)draw_h; (void)draw_h_cy; (void)draw_m_cy; (void)tens_x; (void)ones_x; (void)h_cy; (void)m_cy;
-      prv_round_stacked_draw(ctx, s_layout, cy_mid, anim_h, dv, SHADOW_DX, SHADOW_DY, s_shadow_col, s_shadow_col);
+      prv_round_stacked_draw(ctx, s_layout, cy_mid, anim_h, dv, SHADOW_DX, SHADOW_DY, s_shadow_h, s_shadow_m);
       prv_round_stacked_draw(ctx, s_layout, cy_mid, anim_h, dv, 0, 0, s_fg_hr, s_fg_mn); }
 #else
-    draw_stacked_pass(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, tens_x, ones_x, draw_h_cy, draw_m_cy, SHADOW_DX, SHADOW_DY, s_shadow_col, s_shadow_col);
+    draw_stacked_pass(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, tens_x, ones_x, draw_h_cy, draw_m_cy, SHADOW_DX, SHADOW_DY, s_shadow_h, s_shadow_m);
     draw_stacked_pass(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, tens_x, ones_x, draw_h_cy, draw_m_cy, 0, 0, s_fg_hr, s_fg_mn);
 #endif
   }
@@ -3099,10 +3150,23 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   if(t) { s_cfg_col_dig_m = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorShadow);
   if(t) { s_cfg_col_shadow = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
-  t = dict_find(iter, MESSAGE_KEY_CfgColorInfo);
-  if(t) { s_cfg_col_info = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorColon);
   if(t) { s_cfg_col_colon = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
+#if defined(PBL_COLOR)
+  // 2026-12-11: the colon's and minutes' shadow, and the info line colors as one byte array (wide 1-6, then
+  // stacked 1-8), which keeps the settings message well inside the 512-byte inbox. CfgColorInfo, the one info
+  // color before this, is no longer sent.
+  t = dict_find(iter, MESSAGE_KEY_CfgColorShColon);
+  if(t) { s_cfg_col_sh_colon = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
+  t = dict_find(iter, MESSAGE_KEY_CfgColorShM);
+  if(t) { s_cfg_col_sh_m = (uint8_t)(t->value->int32 & 0x3f); cfg_changed = true; }
+  t = dict_find(iter, MESSAGE_KEY_CfgColorLines);
+  if(t && t->type == TUPLE_BYTE_ARRAY) {
+    const uint8_t *d = t->value->data;   // a pointer: data is declared as a zero-length array
+    for (int i = 0; i < LINE_COLORS && i < t->length; i++) s_cfg_col_line[i] = d[i] & 0x3f;
+    cfg_changed = true;
+  }
+#endif
   for (int i = 0; i < WIDE_SLOTS; i++) {
     t = dict_find(iter, MESSAGE_KEY_CfgWide1 + i);
     if(t) { s_cfg_wide[i] = prv_valid_slot((int)t->value->int32); cfg_changed = true; }
@@ -3157,7 +3221,7 @@ static void init(void) {
   s_has_hr = prv_watch_has_hr();
 #endif
   s_fg = GColorWhite; s_fg_hr = GColorWhite; s_fg_mn = GColorWhite; s_fg_colon = GColorWhite;
-  s_bg = GColorBlack; s_shadow_col = GColorBlack;
+  s_bg = GColorBlack; s_shadow_h = GColorBlack; s_shadow_m = GColorBlack; s_shadow_colon = GColorBlack;
   prv_load_config();
   prv_load_env();
 #ifdef QA_SETUP

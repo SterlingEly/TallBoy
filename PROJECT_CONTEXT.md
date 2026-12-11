@@ -52,7 +52,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 - Full-mode animated digits: anticipate → squish → expand on every minute tick
 - Wide info mode: up to 3 info slots above + 3 below; digits fill remaining space; empty slots collapse instantly (round: 2 per side on gabbro, 1 per side on chalk — see v3.67)
 - Stacked info mode (STACK_L / STACK_R): stacked hour/minute digits on one side, up to 8 info lines in a column on the other (round: up to 6 on gabbro, 5 on chalk); minute-change fast-blink animation
-- Pace-based background color spectrum (color + health platforms), with four palettes selectable in the config page — dark (white fg), medium (default, white fg), vivid (black fg, since 2026-12-09), light (soft pastels, black fg), in Radium 2's ring hues since v3.74 — plus a custom-color mode with the 32 shared presets (v3.62; presets v3.74)
+- Pace-based background color spectrum (color + health platforms), with four palettes selectable in the config page — dark (white fg), medium (default, white fg), vivid (black fg, since 2026-12-09), light (soft pastels, black fg), in Radium 2's ring hues since v3.74 — plus a fixed Theme mode (once "Custom") with the 32 shared presets and a Radium-style color tree: time, shadow and info lines by part, then background (v3.62; presets v3.74; tree, per-part shadow and per-line colors 2026-12-11)
 - Separately colorable colon (`CfgColorColon`, v3.62); default custom background dark red #AA0000
 - Weather, UV index, and solar time fetch via PebbleKit JS (Open-Meteo API, no key required)
 - Air quality (v3.63): US AQI from the Open-Meteo air-quality API (`current=us_aqi`), fetched on connect and every 30 min; hidden after 3 h without an update like weather/UV; stacked slot reads "AQI ##"; uses `icon_haze`. **Device-confirmed working by Sterling, 2026-10-13.**
@@ -76,7 +76,7 @@ Sterling (2026-12-04): colors start on Radium 2, then roll out to the other face
 ### v3.72 changes (2026-12-04) — sibling settings page, "1 min" default; built 7/7 (SDK 4.47.3), emulator only
 Sterling (2026-12-04): the faces' settings pages should share layout and options "like the siblings they are", themed per face; the default for all faces is "the '1 min' setting that defaults to the art/full time at rest and then pulls up the detailed info line views for 1 min upon a shake", with shake-to-cycle kept for debugging.
 1. **Settings kit.** `src/pkjs/settings_kit.js` is shared by Radium 2, TallBoy, Bar Graph 2 and Monogram (identical copies; kit version in its header). It holds the info-line catalog and picker (`INFO_GROUPS`, `INFO_OPTIONS`, `infoSelect`), the page building blocks (sections, radios, toggles, color rows, the color picker), and `page()` / `dataUrl()`. Change it in one face and copy it to the others.
-2. **`config.js`.** TallBoy's own page: Info Display (Show, Layout), Info Lines (six wide, eight stacked, units), Colors (pace Dark / Medium / Vivid / Light or Custom; custom colors shown only for Custom) or Display (black & white). `index.js` calls `Config.buildUrl(loadSettings(), platform)`; the old page code in `index.js` is gone. Theme: TallBoy's teal (#44aa99) and a tall, tight title.
+2. **`config.js`.** TallBoy's own page: Info Display (Show, Layout), Info Lines (six wide, eight stacked, units), Colors (Mode: Pace or Theme; Pace shows its palettes Dark / Medium / Vivid / Light, Theme shows the presets and the color tree; since 2026-12-11) or Display (black & white). `index.js` calls `Config.buildUrl(loadSettings(), platform)`; the old page code in `index.js` is gone. Theme: TallBoy's teal (#44aa99) and a tall, tight title.
 3. **Show labels.** On / Off / Shake / 1 min / Debug, in Radium's order. Values are unchanged (`InfoMode`: 2 on, 1 off, 3 shake, 4 one minute, 0 debug).
 4. **Default.** `infoMode` 4 in `DEFAULT_SETTINGS` and `INFO_MODE_SHAKE1` in `main.c`, so a fresh install shows the time alone until a shake. This settles the 2026-12-03 ship-default note below for the mode; the layout default stays Stacked Left.
 5. **Build.** `appinfo.json` sets `enableMultiJS`; `wscript` bundles every file under `src/pkjs/`. The weather test gives its sandbox a `require`.
@@ -522,6 +522,9 @@ CfgInvert=24, CfgColorMode=25
 CfgColorBg=26, CfgColorDigH=27, CfgColorDigM=28, CfgColorShadow=29, CfgColorInfo=30
 UvIndex=31, SunriseTomorrow=32
 CfgColorColon=33 (v3.62), AqiIndex=34 (v3.63)
+CfgBtBuzz=35, Clock24h=36 (watch to phone)
+CfgColorShColon=37, CfgColorShM=38, CfgColorLines=39 (byte array, one per line slot, wide then stacked; 2026-12-11)
+(CfgColorInfo=30 is no longer sent since 2026-12-11; the line colors replace it)
 ```
 
 ### Persist keys
@@ -530,6 +533,7 @@ CfgColorColon=33 (v3.62), AqiIndex=34 (v3.63)
 PERSIST_CFG_VERSION=0, PERSIST_CFG_FLAGS=1, PERSIST_CFG_COLORS=5 (and 6),
 PERSIST_CFG_SLOTS=7 (bytes: 6 wide slots, then 8 stacked slots)
 PERSIST_ENV_CACHE=8 (2026-12-07: last weather, UV, AQI and sun times with when they arrived; EnvCache in main.c)
+PERSIST_CFG_COLORS2=9 (2026-12-11, color watches: colon shadow, minute shadow, then one color per line slot)
 CFG_VERSION=7  ← bump this if the persist layout changes (7 in v3.71: slots as bytes;
                6 = v3.62 colon color, packed slots in keys 2-4, still read and converted)
 ```

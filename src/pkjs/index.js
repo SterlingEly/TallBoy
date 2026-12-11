@@ -41,7 +41,13 @@ var DEFAULT_SETTINGS = {
   leadingZero: 1,   // 12-hour clock: 1 shows 08:04, 0 shows 8:04
   btBuzz: 1,        // 1 double-buzzes when the phone disconnects, 0 stays quiet
   colorMode: 3,
-  colBg: 32, colDigH: 63, colDigM: 63, colShadow: 0, colInfo: 63, colColon: 63
+  // Custom colors, each a 6-bit GColor value (0 black, 63 white). colShadow is the hour digits' shadow;
+  // colShColon and colShM (2026-12-11) the colon's and the minutes'. colLines holds one color per info line slot:
+  // the six wide slots, then the eight stacked ones. colInfo, the one info color before that, is only read from
+  // older saves (see loadSettings) and is no longer sent.
+  colBg: 32, colDigH: 63, colDigM: 63, colColon: 63,
+  colShadow: 0, colShColon: 0, colShM: 0,
+  colLines: [63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63]
 };
 
 // Aplite's own first-run lines (no Pebble Health there); must match the PBL_PLATFORM_APLITE s_cfg_wide /
@@ -89,9 +95,13 @@ function loadSettings() {
         colBg:      p.colBg      !== undefined ? p.colBg      : d.colBg,
         colDigH:    p.colDigH    !== undefined ? p.colDigH    : d.colDigH,
         colDigM:    p.colDigM    !== undefined ? p.colDigM    : d.colDigM,
+        colColon:   p.colColon   !== undefined ? p.colColon   : d.colColon,
         colShadow:  p.colShadow  !== undefined ? p.colShadow  : d.colShadow,
-        colInfo:    p.colInfo    !== undefined ? p.colInfo    : d.colInfo,
-        colColon:   p.colColon   !== undefined ? p.colColon   : d.colColon
+        // Saves from before 2026-12-11 had one shadow color and one info color; every part starts from those.
+        colShColon: p.colShColon !== undefined ? p.colShColon : (p.colShadow !== undefined ? p.colShadow : d.colShColon),
+        colShM:     p.colShM     !== undefined ? p.colShM     : (p.colShadow !== undefined ? p.colShadow : d.colShM),
+        colLines:   fillSlots(p.colLines, p.colInfo !== undefined ? d.colLines.map(function() { return p.colInfo; })
+                                                                   : d.colLines)
       };
     }
   } catch(e) {}
@@ -130,8 +140,10 @@ function sendSettings(s) {
     CfgLeadingZero: s.leadingZero !== undefined ? s.leadingZero : 1,
     CfgBtBuzz: s.btBuzz !== undefined ? s.btBuzz : 1,
     CfgColorBg: s.colBg, CfgColorDigH: s.colDigH,
-    CfgColorDigM: s.colDigM, CfgColorShadow: s.colShadow,
-    CfgColorInfo: s.colInfo, CfgColorColon: s.colColon
+    CfgColorDigM: s.colDigM, CfgColorColon: s.colColon,
+    CfgColorShadow: s.colShadow, CfgColorShColon: s.colShColon, CfgColorShM: s.colShM,
+    // An array of numbers goes to the watch as a byte array: one key for all fourteen line colors.
+    CfgColorLines: s.colLines
   };
   for (var i = 0; i < 6; i++) msg['CfgWide'  + (i+1)] = s.wide[i];
   for (var i = 0; i < 8; i++) msg['CfgStack' + (i+1)] = s.stack[i];
@@ -323,6 +335,7 @@ Pebble.addEventListener('webviewclosed', function(e) {
   if (!e.response || e.response === 'CANCELLED') return;
   try {
     var s = JSON.parse(decodeURIComponent(e.response));
-    saveSettings(s); sendSettings(s);
+    // Sent as read back, so the watch always gets every key filled in, whatever the page returned.
+    saveSettings(s); sendSettings(loadSettings());
   } catch(err) { console.log('Config parse error: ' + err); }
 });
