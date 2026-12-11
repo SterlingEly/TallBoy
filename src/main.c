@@ -516,21 +516,26 @@ static InfoLine s_below_lines[WIDE_BLOCK_LINES];
 static InfoLine s_col_lines[INFO_LINES_MAX];
 
 // First-run lines, until the phone sends settings (the phone's DEFAULT_SETTINGS in src/pkjs/index.js must match).
-// Wide: day & date, weather / steps · distance, sun times, battery (· "no bt" when the phone is lost).
-// Stacked: day & date, steps, pace, heart rate, weather, battery, and "no bt" only when the phone is lost. Lines
-// with nothing to show hide (heart rate without a sensor, pace before there is one, health on aplite), and short
-// screens drop lines from the bottom. 2026-12-07: the stack had both Day and Day & date, and wide had no lost-phone
-// line. Sterling will set the shipping defaults himself; these are a sensible start.
-// Aplite has no Pebble Health, so the health lines above would hide and leave its column half empty. Its own
-// start (2026-12-10, Sterling: "pick some good aplite defaults... good to have a starting point"):
-// wide: day & date, weather / sun times, battery (· "no bt");
-// stacked: day, date, weather, sunrise, sunset, battery, and "no bt" when the phone is lost.
+// Sterling set the shipping defaults on 2026-12-11 ("Left stacked view with all 8 info lines"; "Wide view with 1
+// above and 1 below on round"): rect watches shake to the stacked column with all eight lines filled, and round
+// watches shake to the wide view with one line above the digits and one below.
+// Stacked: day & date, steps, distance, pace, active calories, weather, day/night left, battery. Every one of them
+// shows on every health watch (heart rate would hide on watches without a sensor and leave seven), and all eight
+// fit at full screen on every rect watch, the 144 px ones included.
+// Wide (rect): day & date, weather / steps · distance, sun times, battery · Bluetooth. Round: day & date / steps ·
+// distance (the stacked column there holds only 5 lines on chalk and 6 on gabbro; see ROUND_STACK_LINES).
+// Aplite has no Pebble Health, so its own eight (2026-12-10, Sterling: "pick some good aplite defaults... good to
+// have a starting point"; filled to eight 2026-12-11): day, date, weather, UV, sunrise, sunset, day/night left,
+// battery. Wide: day & date, weather / sun times, battery · Bluetooth.
 #if defined(PBL_PLATFORM_APLITE)
 static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 17, 20, 0 };
-static int  s_cfg_stack[STACK_SLOTS] = { 1, 2, 5, 12, 13, 15, 16, 0 };
+static int  s_cfg_stack[STACK_SLOTS] = { 1, 2, 5, 22, 12, 13, 23, 15 };
+#elif defined(PBL_ROUND)
+static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 0, 0, 31, 0, 0 };
+static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 7, 9, 10, 5, 23, 15 };
 #else
 static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 31, 17, 20 };
-static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 9, 11, 5, 15, 16, 0 };
+static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 7, 9, 10, 5, 23, 15 };
 #endif
 static bool s_cfg_temp_f    = true;
 static bool s_cfg_dist_mi   = true;
@@ -545,7 +550,8 @@ static bool s_cfg_no_lead_zero = false;
 // that should be an option?)").
 static bool s_cfg_bt_buzz = true;
 static InfoMode   s_cfg_info_mode   = INFO_MODE_SHAKE;    // "Shake" until the phone sends settings (2026-12-10; was "1 min")
-static InfoLayout s_cfg_info_layout = INFO_LAYOUT_STACK_L;
+// Shake shows the stacked column on rect watches and the wide view on round ones (Sterling, 2026-12-11).
+static InfoLayout s_cfg_info_layout = PBL_IF_ROUND_ELSE(INFO_LAYOUT_WIDE, INFO_LAYOUT_STACK_L);
 
 static int s_debug_next = 0;
 static const int DEBUG_CYCLE_LAYOUTS[] = { LAYOUT_INFO, LAYOUT_STACK_R, LAYOUT_STACK_L };
@@ -649,7 +655,7 @@ static void prv_load_config(void) {
     s_cfg_bt_buzz      = (flags & (1 << 9)) == 0;
     // A damaged value falls back to the shipping default ("Shake"), never to Debug.
     s_cfg_info_mode   = (mode   < 5) ? (InfoMode)mode     : INFO_MODE_SHAKE;
-    s_cfg_info_layout = (layout < 3) ? (InfoLayout)layout : INFO_LAYOUT_STACK_L;
+    s_cfg_info_layout = (layout < 3) ? (InfoLayout)layout : PBL_IF_ROUND_ELSE(INFO_LAYOUT_WIDE, INFO_LAYOUT_STACK_L);
   }
   if (version == CFG_VERSION && persist_exists(PERSIST_CFG_SLOTS)) {
     uint8_t slots[WIDE_SLOTS + STACK_SLOTS];
@@ -3125,7 +3131,7 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
           cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgInfoLayout);
   if(t) { int l = (int)t->value->int32;
-          s_cfg_info_layout = (l >= INFO_LAYOUT_WIDE && l <= INFO_LAYOUT_STACK_R) ? (InfoLayout)l : INFO_LAYOUT_STACK_L;
+          s_cfg_info_layout = (l >= INFO_LAYOUT_WIDE && l <= INFO_LAYOUT_STACK_R) ? (InfoLayout)l : PBL_IF_ROUND_ELSE(INFO_LAYOUT_WIDE, INFO_LAYOUT_STACK_L);
           cfg_changed = true; }
   const bool view_changed = (s_cfg_info_mode != old_mode || s_cfg_info_layout != old_layout);
   t = dict_find(iter, MESSAGE_KEY_CfgTempUnit);

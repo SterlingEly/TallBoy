@@ -34,9 +34,10 @@ var STORAGE_KEY = 'tallboy_settings_v362';
 var DEFAULT_SETTINGS = {
   v: 2,   // settings format: 2 = v3.71 slot IDs (see loadSettings)
   infoMode:   3, infoLayout: 1,   // 3 = "Shake" (default since 2026-12-10; "1 min" (4) from v3.72, debug (0) before)
-  // First-run lines; must match s_cfg_wide / s_cfg_stack in src/main.c (see there for what each is).
+  // First-run lines; must match s_cfg_wide / s_cfg_stack in src/main.c (see there for what each is, and
+  // ROUND_DEFAULTS and APLITE_LINES below for the round and aplite ones). Set by Sterling 2026-12-11.
   wide:    [3, 5, 0, 31, 17, 20],
-  stack:   [3, 6, 9, 11, 5, 15, 16, 0],
+  stack:   [3, 6, 7, 9, 10, 5, 23, 15],
   tempUnit: 0, distUnit: 0, invert: 0,
   leadingZero: 1,   // 12-hour clock: 1 shows 08:04, 0 shows 8:04
   btBuzz: 1,        // 1 double-buzzes when the phone disconnects, 0 stays quiet
@@ -52,18 +53,25 @@ var DEFAULT_SETTINGS = {
 
 // Aplite's own first-run lines (no Pebble Health there); must match the PBL_PLATFORM_APLITE s_cfg_wide /
 // s_cfg_stack in src/main.c. Wide: day & date, weather / sun times, battery · Bluetooth. Stacked: day, date,
-// weather, sunrise, sunset, battery, Bluetooth (only when the phone is lost).
-var APLITE_LINES = { wide: [3, 5, 0, 17, 20, 0], stack: [1, 2, 5, 12, 13, 15, 16, 0] };
+// weather, UV, sunrise, sunset, day/night left, battery.
+var APLITE_LINES = { wide: [3, 5, 0, 17, 20, 0], stack: [1, 2, 5, 22, 12, 13, 23, 15] };
+
+// Round watches shake to the wide view, one line above the digits and one below (Sterling, 2026-12-11: "Wide view
+// with 1 above and 1 below on round"); must match the PBL_ROUND s_cfg_wide and s_cfg_info_layout in src/main.c.
+var ROUND_DEFAULTS = { infoLayout: 0, wide: [3, 0, 0, 31, 0, 0] };
 
 // The SDK platform name of the connected watch ('aplite', 'basalt', ...), or '' if the phone can't say.
 function watchPlatform() {
   try { return Pebble.getActiveWatchInfo().platform || ''; } catch (e) { return ''; }
 }
 
-// The defaults for this watch: DEFAULT_SETTINGS, with aplite's own lines on an aplite watch.
+// The defaults for this watch: DEFAULT_SETTINGS, with aplite's own lines on an aplite watch and the wide view on a
+// round one.
 function defaultSettings() {
   var d = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-  if (watchPlatform() === 'aplite') { d.wide = APLITE_LINES.wide.slice(); d.stack = APLITE_LINES.stack.slice(); }
+  var p = watchPlatform();
+  if (p === 'aplite') { d.wide = APLITE_LINES.wide.slice(); d.stack = APLITE_LINES.stack.slice(); }
+  if (p === 'chalk' || p === 'gabbro') { d.infoLayout = ROUND_DEFAULTS.infoLayout; d.wide = ROUND_DEFAULTS.wide.slice(); }
   return d;
 }
 
