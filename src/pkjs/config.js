@@ -1,9 +1,11 @@
 // ============================================================
 // TallBoy -- settings page (built on the phone, shown as a data: URL)
 //
-// buildUrl(s, platform) returns the whole page (HTML, CSS and script) as a data: URL.
+// buildUrl(s, platform, clock24h) returns the whole page (HTML, CSS and script) as a data: URL.
 //   s: the current settings, as loadSettings() in index.js returns them (always complete).
 //   platform: the SDK platform name ('basalt', 'diorite', ...), or '' when unknown.
+//   clock24h: true if the watch last reported a 24-hour clock, false for 12-hour, null if it never has. On a 24-hour
+//             watch the Time section (the 12-hour leading-zero choice) is left out, since it does nothing there.
 // The layout, controls, color picker and info line options come from settings_kit.js, which Radium 2, Bar Graph 2
 // and Monogram share, so the faces' settings pages look and work alike. This file holds what is TallBoy's own:
 // its two info line layouts, its pace-colored background, its custom colors and presets, and its theme.
@@ -59,7 +61,7 @@ var PRESETS = K.THEMES.map(function(t, i) {
 });
 
 module.exports = {
-  buildUrl: function(s, platform) {
+  buildUrl: function(s, platform, clock24h) {
     var color = K.isColor(platform);
 
     // ----------------------------------------------------------------
@@ -155,7 +157,7 @@ module.exports = {
           + K.radios('inv', [{ label: 'White on black', value: 0 }, { label: 'Black on white', value: 1 }], s.invert));
 
     var body = K.header('TallBoy')
-      + K.section('Time', time)
+      + (clock24h === true ? '' : K.section('Time', time))   // 12-hour only (Sterling, 2026-12-11: "Hide it")
       + K.section('Info Display', infoDisplay)
       + K.section('Info Lines', lines, 'info-lines')
       + look
@@ -163,7 +165,8 @@ module.exports = {
 
     // Page script. Values the page doesn't show (custom colors on a black & white watch, invert on a color one)
     // are sent back as they were saved.
-    var script = 'var SAVED=' + JSON.stringify({ invert: s.invert, colorMode: s.colorMode, distUnit: s.distUnit }) + ';'
+    var script = 'var SAVED=' + JSON.stringify({ invert: s.invert, colorMode: s.colorMode, distUnit: s.distUnit,
+                                             leadingZero: s.leadingZero !== undefined ? s.leadingZero : 1 }) + ';'
       + 'COLORS=' + JSON.stringify(colors) + ';'
       + 'LABELS=' + JSON.stringify(CUSTOM_COLORS.reduce(function(m, d) { m[d[0]] = d[1]; return m; }, {})) + ';'
       // Custom colors show only with Custom picked.
@@ -178,7 +181,7 @@ module.exports = {
       + 'function save(){var wide=[],stack=[],i;'
       +   'for(i=0;i<6;i++)wide.push(sel("w"+i));for(i=0;i<8;i++)stack.push(sel("s"+i));'
       +   'var o={v:2,infoMode:rad("im"),infoLayout:rad("il"),wide:wide,stack:stack,tempUnit:rad("tu"),'
-      +   'distUnit:has("du")?rad("du"):SAVED.distUnit,leadingZero:rad("lz"),btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
+      +   'distUnit:has("du")?rad("du"):SAVED.distUnit,leadingZero:has("lz")?rad("lz"):SAVED.leadingZero,btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
       +   'colorMode:has("cm")?rad("cm"):SAVED.colorMode};'
       +   'for(var k in COLORS)o[k]=idx(COLORS[k]);'
       +   'K.close(o);}'

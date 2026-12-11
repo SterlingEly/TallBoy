@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### The 12-hour choice hides on 24-hour watches (2026-12-11; built 7/7, emulator and page script checked)
+- **The Time section ("08:04" or "8:04") leaves the settings page when the watch is set to 24-hour**, where it does nothing, at Sterling's word: "Hide it". The phone can't see the watch's clock setting, so the watch reports it once per launch, after the settings the phone sends on `ready` (new appKey `Clock24h`, 36). The phone keeps the last report; until there is one, the page shows the choice as before. A hidden choice keeps its saved value. **Not on aplite:** the report costs about 100 bytes and the Classic has 156 free, so its page keeps showing the choice.
+
 ### Double buzz on Bluetooth loss (2026-12-10; built 7/7, emulator only)
 - **TallBoy now double-buzzes when the phone disconnects**, like Radium, with a switch in a new Alerts section ("Buzz on Bluetooth loss", on by default), at Sterling's word: "Let's give them all the same double buzz on BT loss. (Maybe that should be an option?)" Skipped during Quiet Time, and never at launch (init only peeks at the connection). Saved as bit 9 of the flags key ("no buzz"), so saved settings read as buzz on; new appKey `CfgBtBuzz` (35). Aplite heap 156 bytes free (from 288). The buzz itself can't be felt in the emulator: check it on the wrist.
 

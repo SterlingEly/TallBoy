@@ -2978,9 +2978,31 @@ static void bt_handler(bool connected) {
   if (!connected && s_cfg_bt_buzz && !quiet_time_is_active()) vibes_double_pulse();
   layer_mark_dirty(s_canvas_layer);
 }
+// CLOCK STYLE FOR THE SETTINGS PAGE. The phone can't see the watch's 12/24-hour setting, and the page's leading-zero
+// choice ("08:04" or "8:04") only matters on a 12-hour clock, so the watch tells the phone once per launch and the
+// page hides the choice on a 24-hour watch (Sterling, 2026-12-11: "Hide it"). Sent after the first message from the
+// phone, when its JS is surely running (a message sent before that is refused). Changing the watch's setting closes
+// the face, so the next launch reports the new value. If the send fails, the phone keeps the last value it heard,
+// and with none it shows the choice, as before.
+// Not on aplite: its heap is down to a few hundred bytes, and the report costs about a hundred, so the Classic's
+// settings page keeps showing the choice (it does nothing on a 24-hour watch, as before).
+#if !defined(PBL_PLATFORM_APLITE)
+static bool s_clock_reported = false;
+static void prv_report_clock_style(void) {
+  if (s_clock_reported) return;
+  DictionaryIterator *out;
+  if (app_message_outbox_begin(&out) != APP_MSG_OK) return;
+  dict_write_uint8(out, MESSAGE_KEY_Clock24h, clock_is_24h_style() ? 1 : 0);
+  if (app_message_outbox_send() == APP_MSG_OK) s_clock_reported = true;
+}
+#endif
+
 static void inbox_received(DictionaryIterator *iter, void *context) {
 #ifdef QA_SETUP
   return;  // QA fixture build: ignore phone settings and weather so the scenario stays fixed
+#endif
+#if !defined(PBL_PLATFORM_APLITE)
+  prv_report_clock_style();
 #endif
   Tuple *t;
   t = dict_find(iter, MESSAGE_KEY_WeatherTempF); if(t) { s_weather_temp_f=(int)t->value->int32; s_weather_ts = time(NULL); }
@@ -3122,7 +3144,7 @@ static void init(void) {
   prv_update_health();
 #endif
   app_message_register_inbox_received(inbox_received);
-  app_message_open(512, 64);
+  app_message_open(512, 64);   // the outbox only carries the clock style (prv_report_clock_style; not on aplite)
 }
 static void deinit(void) {
   tick_timer_service_unsubscribe();

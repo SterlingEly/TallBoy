@@ -300,8 +300,23 @@ Pebble.addEventListener('ready', function() {
   setInterval(fetchAqi, 30 * 60 * 1000);
 });
 
+// The watch's clock style, as the watch last reported it (prv_report_clock_style in main.c): true for 24-hour,
+// false for 12-hour, null if it never has. The settings page hides the 12-hour leading-zero choice on a 24-hour watch.
+var CLOCK_KEY = 'tallboy_clock24h';
+function watchClock24h() {
+  var v = null;
+  try { v = localStorage.getItem(CLOCK_KEY); } catch (e) {}
+  return v === '1' ? true : v === '0' ? false : null;
+}
+Pebble.addEventListener('appmessage', function(e) {
+  var p = (e && e.payload) || {};
+  if (p.Clock24h !== undefined) {
+    try { localStorage.setItem(CLOCK_KEY, p.Clock24h ? '1' : '0'); } catch (err) {}
+  }
+});
+
 Pebble.addEventListener('showConfiguration', function() {
-  Pebble.openURL(Config.buildUrl(loadSettings(), watchPlatform()));
+  Pebble.openURL(Config.buildUrl(loadSettings(), watchPlatform(), watchClock24h()));
 });
 
 Pebble.addEventListener('webviewclosed', function(e) {

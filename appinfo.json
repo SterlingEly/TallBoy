@@ -76,6 +76,7 @@
     "SunriseTomorrow": 32,
     "CfgColorColon": 33,
     "AqiIndex": 34,
-    "CfgBtBuzz": 35
+    "CfgBtBuzz": 35,
+    "Clock24h": 36
   }
 }
