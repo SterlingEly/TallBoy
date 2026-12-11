@@ -157,7 +157,7 @@ for _a in range(4):
 SCENARIOS["split_2_2_peek"] = dict(SCENARIOS["split_2_2"], peek=True)
 SCENARIOS["split_3_3_peek"] = dict(SCENARIOS["split_3_3"], peek=True)
 
-# Theme colors (2026-12-11; color watches): every part in its own color, to check each lands where it should.
+# Standard colors (named Theme at first; 2026-12-11; color watches): every part in its own color, to check each lands where it should.
 # 6-bit colors 0bRRGGBB: 1 navy, 3 blue, 12 green, 15 cyan, 48 red, 51 magenta, 52 orange, 60 yellow, 63 white.
 # Time: hours yellow, colon white, minutes cyan. Shadow: hours red, colon green, minutes blue. Wide lines: above
 # 1-3 white, orange, magenta; below 1-3 green, cyan, yellow. Stacked lines 1-8: white, orange, magenta, green,

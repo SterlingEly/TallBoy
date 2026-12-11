@@ -174,7 +174,7 @@ Layout changes ease without overshoot. Overshoot is kept for the minute blink on
   2. **Layout** (wide / stacked left / stacked right).
   3. **Wide lines** (predefined combinations).
   4. **Stacked lines** (up to 8 single items, each picked from a list).
-  5. **Colors.** Pace or static (§1 and §2). On black-and-white watches, the Invert setting.
+  5. **Colors.** Dynamic (Pace) or Standard (§1 and §2; named 2026-12-11). On black-and-white watches, the Invert setting.
   6. **Units.**
 - **Cleanup pass (v3.54, 2026-06-01):** plain ASCII labels, no example data in the labels, no time divider.
 - **Color picker (v3.58–v3.59):** a collapsed picker that opens on click, laid out like Radium 2's.
