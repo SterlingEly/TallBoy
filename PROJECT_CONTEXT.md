@@ -35,11 +35,11 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ## Current Status
 
-### Current state and next steps (2026-12-09)
+### Current state and next steps (2026-12-12)
 
 - **Code:** `main.c` is v3.74 (the shared color rules: pace hues from Radium's ring, readable digits on every step, 32 presets for custom colors, 2026-12-04) on v3.73 (wide digits fit between three lines above and below on 144×168, 2026-12-04) on v3.72 ("1 min" default info mode and the shared settings kit, 2026-12-04) on v3.71 (info lines fit to their space) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.74 and every fix since have only been seen in the emulator, not on a watch.
-- **Known issues:** the current list is under "Known issues (2026-12-09)" below. Everything the 2026-12-05/06 reviews found is fixed or settled except what that list names; fixes are emulator only (see `CHANGELOG.md`).
-- **Handoff code pass (2026-12-03):** comment headers for `index.js` and the weather test only (`CHANGELOG.md`, Unreleased). `main.c` has not had a full comment, cleanup and sanity pass. Do it in a workspace that can build all 7 platforms. The truncation fix is described in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) ("As built").
+- **Known issues:** the current list is under "Known issues (2026-12-12)" below. Everything the 2026-12-05/06 reviews found is fixed or settled except what that list names; fixes are emulator only (see `CHANGELOG.md`).
+- **Code passes:** 2026-12-03 gave `index.js` and the weather test their comment headers. 2026-12-12 was the full `main.c` cleanup pass: lint with `-Wshadow -Wunused-macros` on all 7 platforms, one shared info line pool (TB-CD-15), and a short file header with a section map (the old version log is now `docs/history.md` section 7). See `CHANGELOG.md`. The truncation fix is described in [`docs/info-line-overflow-plan.md`](docs/info-line-overflow-plan.md) ("As built").
 - **Next:** (1) the color schemes are unified across the faces and the pace palettes refined (v3.74); check them on a watch, emery first (Sterling's "purest" TallBoy); Radium 2 shares the info-line catalog and the settings kit; (2) device-test v3.65–v3.71 and the Quick View fit on chalk, gabbro and emery (including HR on emery and the v3.62 palettes and colon color); (3) choose the default pace palette (code default: medium); (4) finish the store listing.
 - **2026-12-07 design calls** (no version bump; `CHANGELOG.md` has the list): the pace floor after midnight, black above 1000%, 12/24h sun times, cached weather, the Bluetooth mark in the colon, heart rate only on HR watches, first-run lines. Emulator only. (2026-12-10: the Bluetooth mark moved from the colon to the bottom-right corner, shown when no bottom lines are drawn; aplite got its own first-run lines; the info line pickers head each group with a greyed line, settings kit 6; "Light left" is labelled "Day/night left", kit 7. Later the same day Sterling dropped the standalone lost-phone mark from all faces: "Drop from all. Looks ugly floating alone and BT disconnects a lot"; a lost phone shows only on a chosen Bluetooth line. This settles TB-CD-16/18.) Pace palettes settled 2026-12-09 (Sterling's picks): Dark and Medium unchanged, Light now the softer pastels, and a fourth palette, Vivid (bold colors, black digits; value 5). See `CHANGELOG.md`.
 - **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
@@ -208,17 +208,17 @@ Fix: gabbro slots moved to `H_TENS 42 | H_ONES 82 | colon 110 | M_TENS 138 | M_O
 1. **Gabbro split from chalk.** Gabbro (Pebble Round 2) is a 260×260 round screen; it had been sharing chalk's 180×180 geometry block (and was mislabeled "Pebble 2 HR"). It now has its own block: `UNIT=8` (same glyph scale as emery), slots centered on x=130 (positions superseded by v3.65, v3.68, v3.70 — see Architecture). Its round heights were scaled from chalk's proportions at the time; **v3.67 replaced them with measured values.**
 2. **Heart rate fixed.** `prv_update_health()` used `health_service_metric_accessible()` for `HealthMetricHeartRateBPM`, which always reports HR unavailable. It now uses `health_service_metric_aggregate_averaged_accessible(metric, now, now, HealthAggregationAvg, HealthServiceTimeScopeOnce)` — the same fix that made HR work in Radium 2.
 
-### Known issues (2026-12-09)
-Brought current in the 2026-12-09 docs pass. Each item names its review id; the reviews themselves are at the end of this file.
+### Known issues (2026-12-12)
+Brought current in the 2026-12-09 docs pass and checked again in the 2026-12-12 cleanup pass. Each item names its review id; the reviews themselves are at the end of this file.
 - **Not yet on a watch.** v3.65–v3.74 and every fix since 2026-12-03 have only run in the emulator. The wrist test is deferred until the review rounds settle.
 - **Round stacked under Quick View** (known since v3.70): the panel covers most of the minutes. **Settled (Sterling, 2026-12-09):** stays as is. Switching to the wide layout under the panel was considered and rejected, because it would break the Always on intent of the stacked layout.
 - **Medium pace yellow** (TB-LUM-06): white digits on `#AAAA00` are 2.48:1 by the numbers. Vivid (black digits) exists since 2026-12-09; check Medium on the Time 2 in daylight before changing it.
-- **aplite heap is tight:** 948 B free by the build report on 2026-12-11 (toolchain 0.1.19), after leaving the heart-rate and calories icons off aplite; it was down to 156 B after the Bluetooth buzz. Earlier reports: about 1,720 B on SDK 4.47.3, 1,140 B on 4.44. TB-CD-15 (one shared line pool) would free a few hundred bytes more. Build after every aplite-visible change and keep an eye on this number (Sterling, 2026-12-11: "test and trim and keep an eye").
+- **aplite heap is tight:** 1,412 B free by the build report on 2026-12-12 (toolchain 0.1.19), after the shared line pool (TB-CD-15) freed about 530 B; it was 880 B before that, 948 B on 2026-12-11 after leaving the heart-rate and calories icons off aplite, and down to 156 B after the Bluetooth buzz. Earlier reports: about 1,720 B on SDK 4.47.3, 1,140 B on 4.44. Build after every aplite-visible change and keep an eye on this number (Sterling, 2026-12-11: "test and trim and keep an eye").
 - **Settings page keyboard focus** (shared kit, BG2-LUM-02): fixed in kit 4 (2026-12-09). Presets, swatches, fold rows and palette cells take Tab, Enter and Space, Escape closes the picker, and focus shows an outline. Checked by parsing the page only; not yet tried in a phone browser or screen reader.
 
 ### Unresolved questions
 - ~~STACK_L animation (symmetric squish) vs STACK_R animation (fold toward center)~~ Settled 2026-12-08: both fold toward the screen center (Sterling)
-- Round stacked: does the chord-clamped info column look right against the bezel on both round watches, and are 5 (chalk) / 6 (gabbro) lines the right cap?
+- Round stacked: does the chord-clamped info column look right against the bezel on both round watches, and do 6 (chalk) / 8 (gabbro) lines read well (as many as fit at the wide pitch, since 2026-12-12)?
 - Round wide: is 1 line per side enough on chalk, and does Gothic text sit well inside the chord clamps?
 - Chalk wide clearance is 0.98U (just under the 1U rule of thumb); gabbro wide "1+1" is 0.95U at 1.5U spacing — confirm both on device
 - Chalk digit spacing: stay at 1U, or widen to 1.5U (outer digits ≈94px instead of 108) to match gabbro? 2U is not feasible (outer 72). Sterling to decide (earlier, 2026-10-14: "prolly best left alone for now")
@@ -574,7 +574,7 @@ Since v3.62: a uniform digit-to-colon pitch on round (v3.65/v3.66: the colon gap
 ## Known Bugs / Known Traps
 
 ### Active bugs
-See "Known issues (2026-12-09)" under Current Status; that list is kept current. The 2026-12-03 emulator QA found truncated lines on 144 px rect and chalk (long date, steps · typical, active · resting, the stacked weekday); v3.71 fixed them by drawing the longest form that fits (`wide_worst`, `wide_worst2`, `stack_worst`, `stack_worst2` scenarios, all 7 platforms). Aplite has no health or Quick View, so its health lines and peek scenarios are not exercised.
+See "Known issues (2026-12-12)" under Current Status; that list is kept current. The 2026-12-03 emulator QA found truncated lines on 144 px rect and chalk (long date, steps · typical, active · resting, the stacked weekday); v3.71 fixed them by drawing the longest form that fits (`wide_worst`, `wide_worst2`, `stack_worst`, `stack_worst2` scenarios, all 7 platforms). Aplite has no health or Quick View, so its health lines and peek scenarios are not exercised.
 
 ### Known traps — do not repeat
 
@@ -611,7 +611,7 @@ See "Known issues (2026-12-09)" under Current Status; that list is kept current.
 ## Current TODO
 
 ### Immediate
-- Aplite heap is tight (948 bytes free on 2026-12-11; see Known issues): 1,720 bytes free on SDK 4.47.3 after v3.71 (2,928 before; the info-line forms cost about 1.2 KB), and less on SDK 4.3 (1,534 before v3.71). TallBoy is the tightest face in the portfolio; aplite runs in the emulator with the worst-case scenarios, but stress-test on a watch before adding anything aplite-visible
+- Aplite heap is tight (1,412 bytes free on 2026-12-12; see Known issues): 1,720 bytes free on SDK 4.47.3 after v3.71 (2,928 before; the info-line forms cost about 1.2 KB), and less on SDK 4.3 (1,534 before v3.71). TallBoy is the tightest face in the portfolio; aplite runs in the emulator with the worst-case scenarios, but stress-test on a watch before adding anything aplite-visible
 - **Device-test v3.70 (carries v3.65–v3.69; built on SDK 4.47.3 on 2026-12-03) on chalk and gabbro**: full-view heights (chalk 108/150, gabbro 158/224 at 1.5U spacing; stacked rows on gabbro 74/108), wide (1 line per side on chalk, 2 on gabbro), stacked L and R, the minute blink in each layout, and the split/merge animations. Check for bezel clipping and for Gothic text against the chord clamps
 - Test Quick View on a watch: rect wide (bottom lines covered, digits squish only once the peek reaches them), rect stacked (lines past the pitch dropped), round full and wide (tops fixed, bottoms shortened; wide bottom lines hidden), round stacked (covered, nothing moves)
 - The same build also carries v3.65 (gabbro) and v3.66 (chalk) colon spacing: check the gabbro gaps (12px each) and that the stacked layouts sit on the full-view digit positions
@@ -683,6 +683,8 @@ TallBoy shares platform constants, build rules, and CloudPebble conventions with
 ---
 
 ## Last Updated
+
+2026-12-12 — cleanup pass on `main.c` (Claude): one shared info line pool (aplite heap 880 → 1,412 B), a short header with a section map (the old version log moved to `docs/history.md`), lint with `-Wshadow -Wunused-macros` on all 7 platforms. Known issues dated. See `CHANGELOG.md`.
 
 2026-12-09 — docs pass and fixes (Claude, cloud thread, at Sterling's request): known issues brought current ("Known issues (2026-12-09)"), round stacked under Quick View settled as is, repo tree and code map refreshed, settings page round stacked line count, settings kit v3. Earlier the same day: live settings, the 1 min return, no-data health, old pulse, Vivid and softer Light palettes, the 1 s minute change. No version bump. Built 7/7; emulator only. See `CHANGELOG.md`.
 

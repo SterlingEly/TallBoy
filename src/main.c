@@ -2,77 +2,30 @@
 // TallBoy — main.c  v3.74
 // Design: Sterling Ely. Code: Sterling Ely + Claude. 2026.
 //
-// v3.59j: data caching philosophy — hide > mislead; UV sentinel -1; 3h weather timeout
-// v3.59k: remove PBL_TOUCH code — non-functional on emery firmware (see PROJECT_CONTEXT, platform facts)
-// v3.59l: icon-text gap HALF_UNIT; sun icon thick+diagonals; steps fill bounds;
-//         temp unit spacing; stacked light short format; typical steps via SDK;
-//         SLOT_TYPICAL_DAY (26): full-day step goal
-// v3.59m: Weekly scope for typical steps (same-day-of-week, most granular);
-//         SLOT_CALORIES_TOT (27): resting+active; SLOT_SLEEP (28): sleep duration
-// v3.59n: fix wide mode digit freeze — apply pending time at blink bottom (not in SQUISH)
-// v3.59o: stacked minute animation — STACK_L: Option A (symmetric), STACK_R: Option B (fold)
-// v3.59p: fix stacked full-height bug; fix blink travel (H_ABSOLUTE_MIN floor); naming pass
-// v3.59q: wide mode empty slots collapse — digit height computed from actual rendered count
-// v3.59r: sun icon rays doubled to stroke_width 2 for better visibility
-// v3.59s: remove UP button radius debug feature
-// v3.59t: restore rounded rect background (fixed radius UNIT*3)
-// v3.59u: background radius corrected to UNIT*2 (matches digit stroke weight)
-// v3.60: round platform support (chalk+gabbro, full mode only); faster wide blink (BLINK_STEP 6→8)
-// v3.61: round per-column heights — outer digits shorter to follow circle, no clipping;
-//        cy centered at ub midpoint on round
-// v3.62: sun icon filled disc + thin rays; three pace palettes (dark/medium/light);
-//        greys in palette; colon separate color; default custom bg = dark red
-// v3.63: sun icon rays longer + correct diagonal directions; AQI slot (29);
-//        wide combo slot temp+UV+AQI (30); AQI message key 34; AQI stacked labeled "AQI ##"
-// v3.64: gabbro split from chalk -- Pebble Round 2 is 260x260 (UNIT=8, own slot positions and
-//        round column heights), it was wrongly sharing chalk's 180x180 block;
-//        heart-rate availability check fixed (health_service_metric_accessible always reports
-//        HR unavailable -- use aggregate_averaged_accessible with a point-in-time range)
-// v3.65: gabbro colon spacing -- slots now use emery's pitch (digit slot to colon slot = 28px =
-//        3.5 UNIT, not a full SLOT_W of 40) so the gap across the colon is 3 UNIT, not 6.
-// v3.66: chalk colon spacing -- same 3.5 UNIT digit-slot-to-colon pitch (21px at UNIT 6), so the
-//        colon dot is 1 UNIT from each neighboring glyph (was a uniform 30px pitch = 2.5 UNIT).
-// v3.67: round heights raised (chalk 108/150, gabbro 176/224 -- 2U clearance at column centre,
-//        >=1U at glyph corners, measured against the bezel); wide and stacked L/R layouts now
-//        work on round. Wide: short-format lines only, 2 above + 2 below (chalk 1 + 1), inset
-//        to fit the chord. Stacked: top row tops / bottom row bottoms stretch to each column's
-//        full-view bound, the other ends meet at the middle gap; info column clamped to the chord.
-// v3.68: gabbro digit spacing 1U -> 2U (digit-to-digit and digit-to-colon-dot gaps are both 16px; glyph
-//        span 30..230). Wider spacing pushes the outer glyphs toward the bezel, so the full-view round
-//        heights drop to keep >=1U corner clearance (gabbro 176/224 -> 136/216). Stacked layouts keep
-//        their own 1U pitch (STACK_SLOT_W = 5 UNIT) and their own bounds (ROUND_STACK_*_H), so the info
-//        column keeps its width (superseded in v3.69, below). Chalk unchanged (see PROJECT_CONTEXT for the 1.5U / 2U trade-off).
-// v3.69: gabbro stacked layouts follow the full-view spacing and placement: the stacked pair sits on the
-//        full-view hour (STACK_L) or minute (STACK_R) slots with the same 2U pitch, and uses the
-//        full-view bounds (136 / 216). The info column keeps its own height (ROUND_STACK_INFO_H) and
-//        its 1.5U gap to the digits, so it starts 8px further left than in v3.68.
-// v3.70: gabbro digit spacing 2U -> 1.5U (12px gaps; SLOT_W 44, glyph span 38..222; slots 34/78/108/142/186)
-//        because 2U crunched the stacked rows. Heights re-measured: 158 / 224 (full, wide, stacked bounds).
-//        Round quick look (Timeline peek): full mode pins the digit tops and lifts only the bottoms to
-//        clear the peek; wide and stacked info modes ignore it (laid out on the full screen, nothing moves).
-// 2026-12-03 (no version bump): Quick View fit. Rect wide lets the peek cover the bottom info lines and
-//        squishes the digits only once the peek reaches them (then crops up to 1 UNIT, then drops top
-//        lines innermost first); round wide does the same (bottom lines hidden, digit bottoms above the
-//        peek); rect stacked keeps its line pitch under the peek; day slot short ("Wed") off full-width
-//        lines; wide blink can squish to H_ABSOLUTE_MIN. Full-screen layouts are unchanged.
-// v3.71: info lines fit to their space. Each option has up to four forms, longest first, and a line
-//        draws the longest that fits (then without its icon, then the shortest, overflowing slightly);
-//        no more "..." or cuts, and right / centered lines keep their alignment. Wide and stacked use
-//        the same forms (the wide-only text is gone), so four wide-only variants became combos:
-//        steps · distance (31), calories · heart (32), active · resting cal (33), and pace now maps
-//        to typical · pace (19). Settings persist as bytes (key 7, CFG_VERSION 7; v6 is converted).
-//        Moon icon for sleep and night-time light left. See docs/info-line-overflow-plan.md.
-// v3.72: the default info mode is "1 min" (time alone at rest, info lines for a minute after a shake;
-//        Debug was the default before; since 2026-12-10 the default is "Shake", at Sterling's word: "1 min" reads
-//        as a bug if you don't know what's up). The settings page moved to src/pkjs/config.js, built on the
-//        settings kit Radium 2 shares; Debug is offered there again, last.
-// v3.73: rect wide mode at full screen lets the digits shrink below H_MIN to fit between the info
-//        blocks, so three lines above and three below on a 168 px screen no longer touch the digits.
-// v3.74: the shared color rules. Pace palettes take Radium's ring hues with digits that read on every step
-//        (see prv_pace_color); Custom colors get the 32 shared presets on the settings page.
-// 2026-12-06 (no version bump): review fixes. Showers, snow showers and storms get their own weather
-//        words; solar times are stored as timestamps and expire (prv_solar_window); incoming modes are
-//        range-checked with the shipping default as fallback; settings are saved only when they change.
+// Big, tall vector digits that fill the screen, with info lines that slide in on a shake (or stay,
+// depending on the info mode). The background can follow today's step pace against a typical day.
+// Runs on all seven Pebble platforms: rect (aplite, basalt, diorite, emery, flint) and round
+// (chalk, gabbro); aplite is black and white with no Health.
+//
+// Layouts: FULL (time alone), WIDE (info lines above and below the digits) and two STACKED
+// layouts (hours over minutes on one side, a column of info lines on the other).
+//
+// Map of this file, top to bottom (the capitalized names are banner comments to search for):
+//   constants and layout tables   platform geometry, units, slot positions, animation timing
+//   color modes                   pace palettes and custom colors
+//   state                         settings, health and weather data, the info line pool
+//   ICONS                         the small vector icons drawn beside info lines
+//   DIGIT DRAWING                 the vector digit glyphs
+//   LEADING ZERO                  hiding the 12-hour leading zero and recentering the rest
+//   INFO LINE RENDERING           drawing one info line (icon + text, fit to its space)
+//   INFO LINE TEXT: FORMS         each info option's text, longest form first
+//   DRAW LAYER                    the frame: picks the layout and draws it
+//   ANIMATION                     blink, split, merge and minute-change steps, all clock timed
+//   EVENT HANDLERS                tick, shake, battery, Bluetooth, phone messages
+//   LAUNCH ANIMATION              the intro when the face opens
+//
+// The full version log (v3.59j to v3.74) is in docs/history.md; CHANGELOG.md and
+// PROJECT_CONTEXT.md carry the current story and the design decisions.
 // ============================================================
 
 #include <pebble.h>
@@ -289,7 +242,6 @@ typedef enum {
 #endif
 
 #define ICON_LARGE       (ICON_W == 16)
-#define ICON_TEXT_GAP    HALF_UNIT
 #define MARGIN_CANVAS   UNIT
 #define MARGIN_DIGIT    UNIT
 #define MARGIN_OUTER    (MARGIN_CANVAS + MARGIN_DIGIT)
@@ -515,11 +467,15 @@ static time_t     s_aqi_ts = 0;             // unix time of last AQI receipt; 0 
 static int        s_layout = LAYOUT_FULL;
 
 // Wide mode draws at most three lines above and three below the digits; the stacked column up to
-// INFO_LINES_MAX. (Sized exactly: aplite's heap has little room for the packed forms.)
+// INFO_LINES_MAX. A frame draws one layout only, and build_lines() refills the lines it draws every frame, so
+// both layouts share one pool of INFO_LINES_MAX lines: the stacked column uses all of it, the wide view its first
+// three lines for the block above the digits and the next three for the block below. One pool instead of three
+// arrays saves six lines' worth of packed forms (about 0.5 KB), which matters on aplite's small heap.
 #define WIDE_BLOCK_LINES 3
-static InfoLine s_above_lines[WIDE_BLOCK_LINES];
-static InfoLine s_below_lines[WIDE_BLOCK_LINES];
+_Static_assert(2 * WIDE_BLOCK_LINES <= INFO_LINES_MAX, "the wide blocks must fit in the shared line pool");
 static InfoLine s_col_lines[INFO_LINES_MAX];
+static InfoLine * const s_above_lines = &s_col_lines[0];
+static InfoLine * const s_below_lines = &s_col_lines[WIDE_BLOCK_LINES];
 
 // First-run lines, until the phone sends settings (the phone's DEFAULT_SETTINGS in src/pkjs/index.js must match).
 // Sterling set the shipping defaults on 2026-12-11 ("Left stacked view with all 8 info lines"; "Wide view with 1
@@ -2242,17 +2198,19 @@ static void prv_round_split_draw(GContext *ctx, Phase ph, int step, int tl, int 
     int fx, fb, sx, sb;
     prv_round_full_col(d, &fx, &fb);
     prv_round_stack_col(d, tens_x, ones_x, &sx, &sb);
-    int v_h = prv_round_row_h(fb),  v_cy = prv_round_row_cy(fb, top, cy_mid);
-    int s_h = prv_round_row_h(sb),  s_cy = prv_round_row_cy(sb, top, cy_mid);
+    // Its row's height and centre at the end of the vertical phase (v_, still in its four-across column) and in
+    // the stacked column (st_). (st_, not s_: s_ names the file's globals, and s_h is one.)
+    int v_h  = prv_round_row_h(fb),  v_cy  = prv_round_row_cy(fb, top, cy_mid);
+    int st_h = prv_round_row_h(sb),  st_cy = prv_round_row_cy(sb, top, cy_mid);
     switch (ph) {
       case PHASE_SPLIT_V:
         x[d] = fx; h[d] = prv_lerp_v(fb, v_h, step); cy[d] = prv_lerp_v(cy_mid, v_cy, step); break;
       case PHASE_MERGE_V:
         x[d] = fx; h[d] = prv_lerp_v(v_h, fb, step); cy[d] = prv_lerp_v(v_cy, cy_mid, step); break;
       case PHASE_SPLIT_H:
-        x[d] = prv_lerp_h(fx, sx, step); h[d] = prv_lerp_h(v_h, s_h, step); cy[d] = prv_lerp_h(v_cy, s_cy, step); break;
+        x[d] = prv_lerp_h(fx, sx, step); h[d] = prv_lerp_h(v_h, st_h, step); cy[d] = prv_lerp_h(v_cy, st_cy, step); break;
       default: /* PHASE_MERGE_H */
-        x[d] = prv_lerp_h(sx, fx, step); h[d] = prv_lerp_h(s_h, v_h, step); cy[d] = prv_lerp_h(s_cy, v_cy, step); break;
+        x[d] = prv_lerp_h(sx, fx, step); h[d] = prv_lerp_h(st_h, v_h, step); cy[d] = prv_lerp_h(st_cy, v_cy, step); break;
     }
   }
   prv_round_draw_digit4(ctx, dv, x, h, cy, dx, dy, col_h, col_m);

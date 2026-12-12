@@ -4,6 +4,11 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Cleanup pass on main.c (2026-12-12; built 7/7)
+- **One shared pool of info lines.** Wide mode's three lines above and three below now borrow the first six slots of the stacked column's eight, since a frame draws only one layout and `build_lines()` refills every line it draws. A `_Static_assert` keeps the two wide blocks inside the pool. This was review item TB-CD-15. **Aplite heap: 1,412 bytes free, up from 880.**
+- **The file header is an overview now:** what the face is, its layouts, and a map of the file's sections. The running version log it carried (v3.59j to v3.74, 75 lines) moved word for word to `docs/history.md`, section 7, because its v3.59j to v3.59u notes are recorded nowhere else.
+- **Lint clean apart from documentary names.** A build with `-Wshadow -Wunused-macros` on all seven platforms found one shadowed name (the round split's stacked height and centre were called `s_h` / `s_cy`, the same as a global; now `st_h` / `st_cy`) and one unused macro (`ICON_TEXT_GAP`, removed). The macros it still lists are unused on some platforms only, or name the color modes the phone sends.
+
 ### Stacked column: more lines on round, centered when there are fewer (2026-12-12; built 7/7, emulator only)
 - **Sterling: stacked "should fit as many lines as it can properly, and handle fewer lines well via recentering".** Round watches now draw as many stacked lines as fit at the wide-layout pitch: 6 on chalk (was 5) and all 8 on gabbro (was 6). Rect watches keep 8: the 144 px ones fit exactly 8, and emery would fit 9 but has 8 slots. Set by `ROUND_STACK_LINES` in `src/main.c` and the matching map in `src/pkjs/config.js`.
 - **Fewer lines sit centered beside the digits** at the roomy wide pitch (`INFO_LINE_STEP`) instead of spreading to the top and bottom of the column; a full column still spreads over the whole height. This covers slots left empty and lines with no data yet. One function places the lines on every watch: `prv_stack_line_y`.

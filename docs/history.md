@@ -110,7 +110,85 @@ With layout settled in raster, the dynamic approach came back. From v2.0 the cou
 
 Later rejected approaches (uniform colon pitch on round, scaled rather than measured round heights, 2U gabbro spacing) are in `PROJECT_CONTEXT.md` under the v3.65–v3.70 sections and Known traps.
 
-## 7. Not recovered
+## 7. The main.c version log (v3.59j to v3.74)
+
+Until 2026-12-12 the top of `src/main.c` carried a running log of every change since v3.59j. It moved here word for word when the file header was cut down to an overview, because some of these notes (v3.59j to v3.59u above all) are recorded nowhere else. `CHANGELOG.md` and `PROJECT_CONTEXT.md` carry the story from v3.62 on.
+
+```text
+v3.59j: data caching philosophy — hide > mislead; UV sentinel -1; 3h weather timeout
+v3.59k: remove PBL_TOUCH code — non-functional on emery firmware (see PROJECT_CONTEXT, platform facts)
+v3.59l: icon-text gap HALF_UNIT; sun icon thick+diagonals; steps fill bounds;
+        temp unit spacing; stacked light short format; typical steps via SDK;
+        SLOT_TYPICAL_DAY (26): full-day step goal
+v3.59m: Weekly scope for typical steps (same-day-of-week, most granular);
+        SLOT_CALORIES_TOT (27): resting+active; SLOT_SLEEP (28): sleep duration
+v3.59n: fix wide mode digit freeze — apply pending time at blink bottom (not in SQUISH)
+v3.59o: stacked minute animation — STACK_L: Option A (symmetric), STACK_R: Option B (fold)
+v3.59p: fix stacked full-height bug; fix blink travel (H_ABSOLUTE_MIN floor); naming pass
+v3.59q: wide mode empty slots collapse — digit height computed from actual rendered count
+v3.59r: sun icon rays doubled to stroke_width 2 for better visibility
+v3.59s: remove UP button radius debug feature
+v3.59t: restore rounded rect background (fixed radius UNIT*3)
+v3.59u: background radius corrected to UNIT*2 (matches digit stroke weight)
+v3.60: round platform support (chalk+gabbro, full mode only); faster wide blink (BLINK_STEP 6→8)
+v3.61: round per-column heights — outer digits shorter to follow circle, no clipping;
+       cy centered at ub midpoint on round
+v3.62: sun icon filled disc + thin rays; three pace palettes (dark/medium/light);
+       greys in palette; colon separate color; default custom bg = dark red
+v3.63: sun icon rays longer + correct diagonal directions; AQI slot (29);
+       wide combo slot temp+UV+AQI (30); AQI message key 34; AQI stacked labeled "AQI ##"
+v3.64: gabbro split from chalk -- Pebble Round 2 is 260x260 (UNIT=8, own slot positions and
+       round column heights), it was wrongly sharing chalk's 180x180 block;
+       heart-rate availability check fixed (health_service_metric_accessible always reports
+       HR unavailable -- use aggregate_averaged_accessible with a point-in-time range)
+v3.65: gabbro colon spacing -- slots now use emery's pitch (digit slot to colon slot = 28px =
+       3.5 UNIT, not a full SLOT_W of 40) so the gap across the colon is 3 UNIT, not 6.
+v3.66: chalk colon spacing -- same 3.5 UNIT digit-slot-to-colon pitch (21px at UNIT 6), so the
+       colon dot is 1 UNIT from each neighboring glyph (was a uniform 30px pitch = 2.5 UNIT).
+v3.67: round heights raised (chalk 108/150, gabbro 176/224 -- 2U clearance at column centre,
+       >=1U at glyph corners, measured against the bezel); wide and stacked L/R layouts now
+       work on round. Wide: short-format lines only, 2 above + 2 below (chalk 1 + 1), inset
+       to fit the chord. Stacked: top row tops / bottom row bottoms stretch to each column's
+       full-view bound, the other ends meet at the middle gap; info column clamped to the chord.
+v3.68: gabbro digit spacing 1U -> 2U (digit-to-digit and digit-to-colon-dot gaps are both 16px; glyph
+       span 30..230). Wider spacing pushes the outer glyphs toward the bezel, so the full-view round
+       heights drop to keep >=1U corner clearance (gabbro 176/224 -> 136/216). Stacked layouts keep
+       their own 1U pitch (STACK_SLOT_W = 5 UNIT) and their own bounds (ROUND_STACK_*_H), so the info
+       column keeps its width (superseded in v3.69, below). Chalk unchanged (see PROJECT_CONTEXT for the 1.5U / 2U trade-off).
+v3.69: gabbro stacked layouts follow the full-view spacing and placement: the stacked pair sits on the
+       full-view hour (STACK_L) or minute (STACK_R) slots with the same 2U pitch, and uses the
+       full-view bounds (136 / 216). The info column keeps its own height (ROUND_STACK_INFO_H) and
+       its 1.5U gap to the digits, so it starts 8px further left than in v3.68.
+v3.70: gabbro digit spacing 2U -> 1.5U (12px gaps; SLOT_W 44, glyph span 38..222; slots 34/78/108/142/186)
+       because 2U crunched the stacked rows. Heights re-measured: 158 / 224 (full, wide, stacked bounds).
+       Round quick look (Timeline peek): full mode pins the digit tops and lifts only the bottoms to
+       clear the peek; wide and stacked info modes ignore it (laid out on the full screen, nothing moves).
+2026-12-03 (no version bump): Quick View fit. Rect wide lets the peek cover the bottom info lines and
+       squishes the digits only once the peek reaches them (then crops up to 1 UNIT, then drops top
+       lines innermost first); round wide does the same (bottom lines hidden, digit bottoms above the
+       peek); rect stacked keeps its line pitch under the peek; day slot short ("Wed") off full-width
+       lines; wide blink can squish to H_ABSOLUTE_MIN. Full-screen layouts are unchanged.
+v3.71: info lines fit to their space. Each option has up to four forms, longest first, and a line
+       draws the longest that fits (then without its icon, then the shortest, overflowing slightly);
+       no more "..." or cuts, and right / centered lines keep their alignment. Wide and stacked use
+       the same forms (the wide-only text is gone), so four wide-only variants became combos:
+       steps · distance (31), calories · heart (32), active · resting cal (33), and pace now maps
+       to typical · pace (19). Settings persist as bytes (key 7, CFG_VERSION 7; v6 is converted).
+       Moon icon for sleep and night-time light left. See docs/info-line-overflow-plan.md.
+v3.72: the default info mode is "1 min" (time alone at rest, info lines for a minute after a shake;
+       Debug was the default before; since 2026-12-10 the default is "Shake", at Sterling's word: "1 min" reads
+       as a bug if you don't know what's up). The settings page moved to src/pkjs/config.js, built on the
+       settings kit Radium 2 shares; Debug is offered there again, last.
+v3.73: rect wide mode at full screen lets the digits shrink below H_MIN to fit between the info
+       blocks, so three lines above and three below on a 168 px screen no longer touch the digits.
+v3.74: the shared color rules. Pace palettes take Radium's ring hues with digits that read on every step
+       (see prv_pace_color); Custom colors get the 32 shared presets on the settings page.
+2026-12-06 (no version bump): review fixes. Showers, snow showers and storms get their own weather
+       words; solar times are stored as timestamps and expire (prv_solar_window); incoming modes are
+       range-checked with the shipping default as fallback; settings are saved only when they change.
+```
+
+## 8. Not recovered
 
 - The Photoshop source files for the digits (only the exported PNGs exist, in `resources/images/`).
 - The design notes behind v3.64–v3.70 beyond what `PROJECT_CONTEXT.md` records, and the helper scripts `tbsim.py`, `gapscan.py` and `verify370.py`.
