@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Shake transitions back at the wrist's old pace (2026-12-12; built 7/7, emulator only)
+- **Sterling: the info transitions were "way too fast (and faster than what existed/is on my wrist) especially the stacked".** When the animations moved onto the clock (Dec 11), their times came from emulator previews, which draw frames faster than a watch. Before that, each frame drew as fast as the watch could, about 30 a second. The times now match that old pace: the split to stacked is 800 ms apart and 460 ms across (was 480 + 280), a wide layout move is 400 ms each way (was 192) and the wide info slide is 400 ms (was 192). The minute change keeps its 1 s. Set by `SPLIT_V_MS`, `SPLIT_H_MS`, `LAYOUT_MOVE_MS` and `INFO_SLIDE_MS` in `src/main.c`.
+- The Dec 11 store GIFs showed these transitions as a single frame: the capture froze the clock between frames, and a transition still moved one frame per timer tick, so it ran out while the clock stood still. The GIFs are rebuilt with the clock driving every frame.
+
 ### AGENTS.md for coding agents (2026-12-12; docs only)
 - New `AGENTS.md`: a short entry point for AI coding agents, following the open AGENTS.md convention. It points to `PROJECT_CONTEXT.md`, the build and test commands and the store listings, and states the working rules. No code change.
 

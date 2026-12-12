@@ -327,17 +327,20 @@ typedef enum {
 // Split and merge (full <-> stacked) run in two parts: vertical (the digits part up and down and the colon
 // leaves) then horizontal (the pairs move to their column and the info column slides in). Each part is a set
 // number of frames over a set time, so it takes the same time on every watch however far things move. The
-// frames are only the smoothness; the time is what the eye sees (see ANIMATION CLOCK below). The times match
-// what the 2026-12-09 split previews showed at 20 ms a frame.
+// frames are only the smoothness; the time is what the eye sees (see ANIMATION CLOCK below).
+// Before the animations ran on the clock, each frame simply drew as fast as the watch could, about 30 a second, so
+// on the wrist a split took about 24 + 14 frames of ~33 ms. The Dec 11 times (480 + 280 ms) came from emulator
+// previews that drew faster than a watch does, and read as far too quick (Sterling, Dec 12), so the times are
+// back at the wrist's old pace: 33 ms a frame.
 #define SPLIT_V_FRAMES  24
 #define SPLIT_H_FRAMES  14
-#define SPLIT_V_MS      480
-#define SPLIT_H_MS      280
-#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 20 ms: the timer between split frames
+#define SPLIT_V_MS      800
+#define SPLIT_H_MS      460
+#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 32 ms: the timer between split frames
 
 // The wide info lines slide in over a set time while the digits blink down to the wide size.
 #define INFO_SLIDE_FRAMES  12
-#define INFO_SLIDE_MS      192    // the same time as one way of a layout move (LAYOUT_MOVE_STEPS * ANIM_STEP_MS)
+#define INFO_SLIDE_MS      400    // the same time as one way of a layout move (LAYOUT_MOVE_MS)
 #define INFO_SLIDE_DIST    (UNIT * 4)
 
 static int prv_lerp_v(int a, int b, int step) {
@@ -357,7 +360,8 @@ static int prv_lerp_h(int a, int b, int step) {
 // the 144 px rects and the shorter stacked rows all finished well before gabbro's tall full digits.
 #define MINUTE_CHANGE_MS  1000                                       // a minute change, down and back up
 #define MINUTE_MOVE_STEPS ((MINUTE_CHANGE_MS / 2) / ANIM_STEP_MS)    // 31 steps each way
-#define LAYOUT_MOVE_STEPS 12                                         // a layout change (shake, return): 12 steps each way, ~0.4 s
+#define LAYOUT_MOVE_STEPS 12                                         // a layout change (shake, return): 12 steps each way
+#define LAYOUT_MOVE_MS    400                                        // ...over 0.4 s, the wrist's old pace (see SPLIT_V_MS)
 #define ANIM_SNAP_MS      80
 #define ANIM_OVERSHOOT    UNIT
 #define ANTICIPATION_PX   HALF_UNIT
@@ -2623,12 +2627,13 @@ static int prv_ease_share(int k, int n) {
   return t * t / 1000 * (3000 - 2 * t) / 1000;
 }
 // One step of a move of s_h toward `to`. A move starts when s_ease_idx is 0 and always takes the same
-// time (MINUTE_MOVE_STEPS or LAYOUT_MOVE_STEPS frames of ANIM_STEP_MS, on the animation clock), so a short move
-// is simply slower. True on the last step.
+// time on the animation clock (a minute change: MINUTE_MOVE_STEPS frames of ANIM_STEP_MS; a layout change:
+// LAYOUT_MOVE_STEPS frames over LAYOUT_MOVE_MS), so a short move is simply slower. True on the last step.
 static bool prv_move_step(int to) {
-  int n = s_minute_anim ? MINUTE_MOVE_STEPS : LAYOUT_MOVE_STEPS;
+  int n      = s_minute_anim ? MINUTE_MOVE_STEPS : LAYOUT_MOVE_STEPS;
+  int period = s_minute_anim ? ANIM_STEP_MS : LAYOUT_MOVE_MS / LAYOUT_MOVE_STEPS;
   if (s_ease_idx == 0) { s_move_from = s_h; prv_clock_start(&s_move_clock); }
-  s_ease_idx = prv_clock_frame(&s_move_clock, s_ease_idx, ANIM_STEP_MS);
+  s_ease_idx = prv_clock_frame(&s_move_clock, s_ease_idx, period);
   if (s_ease_idx >= n) { s_h = to; return true; }
   s_h = s_move_from + (to - s_move_from) * prv_ease_share(s_ease_idx, n) / 1000;
   return false;
