@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Stacked column: more lines on round, centered when there are fewer (2026-12-12; built 7/7, emulator only)
+- **Sterling: stacked "should fit as many lines as it can properly, and handle fewer lines well via recentering".** Round watches now draw as many stacked lines as fit at the wide-layout pitch: 6 on chalk (was 5) and all 8 on gabbro (was 6). Rect watches keep 8: the 144 px ones fit exactly 8, and emery would fit 9 but has 8 slots. Set by `ROUND_STACK_LINES` in `src/main.c` and the matching map in `src/pkjs/config.js`.
+- **Fewer lines sit centered beside the digits** at the roomy wide pitch (`INFO_LINE_STEP`) instead of spreading to the top and bottom of the column; a full column still spreads over the whole height. This covers slots left empty and lines with no data yet. One function places the lines on every watch: `prv_stack_line_y`.
+
 ### Shake transitions back at the wrist's old pace (2026-12-12; built 7/7, emulator only)
 - **Sterling: the info transitions were "way too fast (and faster than what existed/is on my wrist) especially the stacked".** When the animations moved onto the clock (Dec 11), their times came from emulator previews, which draw frames faster than a watch. Before that, each frame drew as fast as the watch could, about 30 a second. The times now match that old pace: the split to stacked is 800 ms apart and 460 ms across (was 480 + 280), a wide layout move is 400 ms each way (was 192) and the wide info slide is 400 ms (was 192). The minute change keeps its 1 s. Set by `SPLIT_V_MS`, `SPLIT_H_MS`, `LAYOUT_MOVE_MS` and `INFO_SLIDE_MS` in `src/main.c`.
 - The Dec 11 store GIFs showed these transitions as a single frame: the capture froze the clock between frames, and a transition still moved one frame per timer tick, so it ran out while the clock stood still. The GIFs are rebuilt with the clock driving every frame.

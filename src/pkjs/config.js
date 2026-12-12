@@ -23,7 +23,7 @@ var WIDE_LINES = { aplite: 2, basalt: 2, diorite: 2, flint: 2, chalk: 1, gabbro:
 // Most lines the stacked column draws on round watches (ROUND_STACK_LINES in src/main.c); rect watches draw all
 // eight. The page still offers eight on round, because a line with no data (weather before the first fetch, say)
 // gives its place to the next one down.
-var ROUND_STACK_LINES = { chalk: 5, gabbro: 6 };
+var ROUND_STACK_LINES = { chalk: 6, gabbro: 8 };
 
 // The Standard colors (color mode 1; "Theme" and "Static" in older notes). TallBoy stores each as a 6-bit GColor value
 // (0 = black, 63 = white). On the page they live in the COLORS map as '#rrggbb' under these keys; the fourteen info
@@ -120,7 +120,7 @@ module.exports = {
     var stackN = ROUND_STACK_LINES[platform];
     lines += '<div id="stack-lines">' + K.caption('Stacked layout')
       + K.note('Shared by Stacked Left and Stacked Right.'
-               + (stackN ? ' This watch shows up to ' + stackN + '; a line with no data makes room for the next.' : ''));
+               + (stackN && stackN < 8 ? ' This watch shows up to ' + stackN + '; a line with no data makes room for the next.' : ''));
     for (var j = 0; j < 8; j++) {
       lines += K.field('Line ' + (j + 1), K.infoSelect('s' + j, s.stack[j], { platform: platform, combos: false, skip: skip }));
     }

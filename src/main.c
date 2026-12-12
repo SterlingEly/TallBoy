@@ -207,7 +207,9 @@ typedef enum {
   #define ROUND_STACK_INFO_H  ROUND_OUTER_H // chalk: info column spans the outer columns' extent
   // Round wide mode: info lines are inset so each fits the bezel chord; short-format text only.
   #define ROUND_INFO_INSET    11            // px from the top/bottom of the unobstructed area
-  #define ROUND_STACK_LINES   5             // max lines in the stacked info column
+  // Most lines in the stacked info column: as many as fit its 108 px at the wide pitch (17 px), 2026-12-12
+  // (Sterling: stacked "should fit as many lines as it can properly").
+  #define ROUND_STACK_LINES   6
 #elif defined(PBL_PLATFORM_GABBRO)
   // gabbro (Pebble Round 2, Core Devices 2026): 260x260 round color. NO heart-rate sensor.
   // Same glyph scale as emery (UNIT=8) so digits keep their weight on the bigger screen.
@@ -250,7 +252,7 @@ typedef enum {
   // The stacked info column is independent of the digit columns: it keeps the v3.67 vertical extent.
   #define ROUND_STACK_INFO_H  (UNIT * 22)   // 176px
   #define ROUND_INFO_INSET    13
-  #define ROUND_STACK_LINES   6
+  #define ROUND_STACK_LINES   8             // all eight slots fit its 176 px at the wide pitch (22 px), 2026-12-12
 #else
   #define SCREEN_W           144
   #define SCREEN_H           168
@@ -529,8 +531,8 @@ static InfoLine s_col_lines[INFO_LINES_MAX];
 // Wide, two lines above the digits and two below (Sterling: "Rect wide mode should be 2/2 default with 3/3 possible
 // on emery"; "try 2/2 for gabbro default... Just cause you have the lines doesn't mean you need to use them all"):
 // day & date, weather / steps · distance, sun times. Chalk fits one each way: day & date / steps · distance. Round
-// watches default to the wide view because their stacked column holds only 5 lines on chalk and 6 on gabbro (see
-// ROUND_STACK_LINES).
+// watches default to the wide view, which reads better around the bezel than the stacked column (6 lines on chalk,
+// 8 on gabbro; see ROUND_STACK_LINES).
 // Aplite has no Pebble Health, so its own eight (2026-12-10, Sterling: "pick some good aplite defaults... good to
 // have a starting point"; filled to eight 2026-12-11): day, date, weather, UV, sunrise, sunset, day/night left,
 // battery. Wide: day & date, weather / sun times, battery · Bluetooth.
@@ -2257,6 +2259,19 @@ static void prv_round_split_draw(GContext *ctx, Phase ph, int step, int tl, int 
 }
 #endif
 
+// Where the top of stacked line i of n goes, in a column whose line tops can run from `top` to `top + avail`
+// (avail = the column's height less one line). The lines keep the roomy wide-layout pitch (INFO_LINE_STEP) and
+// the block is centered in the column, so a column with a few lines (or with lines dropped for missing data)
+// stays centered beside the digits instead of spreading to the edges. Only when the lines don't fit at that
+// pitch do they spread over the whole column, closer together (Sterling, 2026-12-12: stacked should "handle
+// fewer lines well via recentering").
+static int prv_stack_line_y(int i, int n, int top, int avail) {
+  if (n <= 1 || avail <= 0) return top + (avail > 0 ? avail / 2 : 0);
+  int pitch = avail / (n - 1);
+  if (pitch > INFO_LINE_STEP) pitch = INFO_LINE_STEP;
+  return top + (avail - pitch * (n - 1)) / 2 + i * pitch;
+}
+
 // col_x is the column's CURRENT x (it slides during the split); col_x_final is where it ends up.
 static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
                                    int col_x, int col_w, GTextAlignment align,
@@ -2268,11 +2283,12 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
   (void)ub_top; (void)ub_bot; (void)ub_h;
   int cn = build_lines(s_col_lines, ROUND_STACK_LINES, s_cfg_stack, STACK_LINE_COLS, STACK_SLOTS, tm_now);
   if (cn <= 0) return;
-  // Lines span the outer columns' full-view extent; each is clamped to the bezel chord (1 UNIT margin).
+  // Lines sit inside the outer columns' full-view extent, centered (prv_stack_line_y); each is clamped to the bezel
+  // chord (1 UNIT margin).
   int top = SCREEN_H / 2 - ROUND_STACK_INFO_H / 2;
   int avail_h = ROUND_STACK_INFO_H - INFO_GLYPH_H;
   for (int i = 0; i < cn; i++) {
-    int y = top + (cn > 1 ? (i * avail_h) / (cn - 1) : avail_h / 2);
+    int y = prv_stack_line_y(i, cn, top, avail_h);
     int half = prv_round_chord_half(y, y + INFO_GLYPH_H) - UNIT;
     int lx, lw;
     if (align == GTextAlignmentRight) {
@@ -2303,7 +2319,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
     if (cn > max_n) cn = max_n;
   }
   for (int i = 0; i < cn; i++) {
-    int y = draw_top + (cn > 1 && avail_h > 0 ? (i * avail_h) / (cn - 1) : 0);
+    int y = prv_stack_line_y(i, cn, draw_top, avail_h);
     draw_info_line(ctx, &s_col_lines[i], y, col_x, col_w, align);
   }
 }

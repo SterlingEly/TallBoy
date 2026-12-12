@@ -78,6 +78,9 @@ SCENARIOS = {
     "wide_peek": dict(info=WIDE, peek=True),
     # Stacked left, eight slots.
     "stack_l": dict(info=STACK_L),
+    # Stacked with only three lines (and empty slots between): the lines sit centered beside the digits at the
+    # wide pitch, not spread to the column's ends (2026-12-12).
+    "stack_few": dict(info=STACK_L, stack=[DAY_DATE, EMPTY, STEPS, EMPTY, PACE, EMPTY, EMPTY, EMPTY]),
     # Stacked right, other slots incl. 12h solar times and long-ish values.
     "stack_r": dict(info=STACK_R, stack=[DAY_DATE, WEATHER, EXP_STEPS, CALORIES, SUNRISE, SUNSET, DAYLIGHT, AQI],
                     when=datetime.datetime(2026, 9, 30, 12, 59, tzinfo=TZ)),
