@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### AGENTS.md for coding agents (2026-12-12; docs only)
+- New `AGENTS.md`: a short entry point for AI coding agents, following the open AGENTS.md convention. It points to `PROJECT_CONTEXT.md`, the build and test commands and the store listings, and states the working rules. No code change.
+
 ### Shipping defaults: eight stacked lines on rect, wide on round (2026-12-11; built 7/7)
 - **Sterling set the defaults** (his words: "Left stacked view with all 8 info lines", "Wide view with 1 above and 1 below on round"). A shake on a rect watch now opens Stacked Left with all eight lines filled: day & date, steps, distance, pace, active calories, weather, day/night left, battery. Heart rate is left out of the defaults so every health watch fills all eight (it hid on watches without a sensor). All eight fit at full screen on every rect watch, the 144 px ones included.
 - **Aplite's eight:** day, date, weather, UV, sunrise, sunset, day/night left, battery (no Pebble Health there).
