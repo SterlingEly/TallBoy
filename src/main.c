@@ -950,25 +950,51 @@ static void icon_battery(GContext *ctx, int ox, int oy, GColor col, int pct, boo
     }
   }
 }
+// Small one-color icons stored as pixel rows. Each row is a 16-bit mask, bit x set = a pixel at column x
+// (the comment beside each row draws it, leftmost column first), first entry = top row of the icon box. A table is a few dozen bytes where the same icon drawn call by
+// call took hundreds of bytes of code, which matters on aplite, where code and heap share 24 KB
+// (2026-12-13, round 2 review: TB-LUM2-08 / TB-CDU-01). Plain pixels, so every watch draws the same shape.
+static void draw_pixel_rows(GContext *ctx, int ox, int oy, const uint16_t *rows, int n, GColor col) {
+  graphics_context_set_stroke_color(ctx, col);
+  for (int y = 0; y < n; y++)
+    for (int x = 0; rows[y] >> x; x++)
+      if ((rows[y] >> x) & 1) graphics_draw_pixel(ctx, GPoint(ox + x, oy + y));
+}
+// Bluetooth rune: a vertical stem with the two arrow loops on the right and the two short ticks on the left.
+static const uint16_t ICON_BT_LARGE[15] = {   // 16 px box
+  0x0000,   // ................
+  0x0020,   // .....#..........
+  0x0060,   // .....##.........
+  0x00a4,   // ..#..#.#........
+  0x0128,   // ...#.#..#.......
+  0x0230,   // ....##...#......
+  0x0120,   // .....#..#.......
+  0x00a0,   // .....#.#........
+  0x0060,   // .....##.........
+  0x0060,   // .....##.........
+  0x00b0,   // ....##.#........
+  0x0128,   // ...#.#..#.......
+  0x0224,   // ..#..#...#......
+  0x0120,   // .....#..#.......
+  0x00a0    // .....#.#........
+};
+static const uint16_t ICON_BT_SMALL[12] = {   // 12 px box
+  0x0008,   // ...#........
+  0x0018,   // ...##.......
+  0x002a,   // .#.#.#......
+  0x004c,   // ..##..#.....
+  0x0088,   // ...#...#....
+  0x0048,   // ...#..#.....
+  0x0028,   // ...#.#......
+  0x001c,   // ..###.......
+  0x002a,   // .#.#.#......
+  0x0048,   // ...#..#.....
+  0x0088,   // ...#...#....
+  0x0040    // ......#.....
+};
 static void icon_bt(GContext *ctx, int ox, int oy, GColor col, bool large) {
-  graphics_context_set_stroke_color(ctx, col); graphics_context_set_stroke_width(ctx, 1);
-  if (large) {
-    graphics_draw_line(ctx, GPoint(ox+5,oy+1),  GPoint(ox+5,oy+14));
-    graphics_draw_pixel(ctx, GPoint(ox+4,oy+5)); graphics_draw_pixel(ctx, GPoint(ox+3,oy+4)); graphics_draw_pixel(ctx, GPoint(ox+2,oy+3));
-    graphics_draw_pixel(ctx, GPoint(ox+4,oy+10)); graphics_draw_pixel(ctx, GPoint(ox+3,oy+11)); graphics_draw_pixel(ctx, GPoint(ox+2,oy+12));
-    graphics_draw_pixel(ctx, GPoint(ox+6,oy+2)); graphics_draw_pixel(ctx, GPoint(ox+7,oy+3)); graphics_draw_pixel(ctx, GPoint(ox+8,oy+4));
-    graphics_draw_pixel(ctx, GPoint(ox+9,oy+5)); graphics_draw_pixel(ctx, GPoint(ox+8,oy+6)); graphics_draw_pixel(ctx, GPoint(ox+7,oy+7)); graphics_draw_pixel(ctx, GPoint(ox+6,oy+8));
-    graphics_draw_pixel(ctx, GPoint(ox+6,oy+9)); graphics_draw_pixel(ctx, GPoint(ox+7,oy+10)); graphics_draw_pixel(ctx, GPoint(ox+8,oy+11));
-    graphics_draw_pixel(ctx, GPoint(ox+9,oy+12)); graphics_draw_pixel(ctx, GPoint(ox+8,oy+13)); graphics_draw_pixel(ctx, GPoint(ox+7,oy+14));
-  } else {
-    graphics_draw_line(ctx, GPoint(ox+3,oy+0),  GPoint(ox+3,oy+10));
-    graphics_draw_pixel(ctx, GPoint(ox+2,oy+3)); graphics_draw_pixel(ctx, GPoint(ox+1,oy+2));
-    graphics_draw_pixel(ctx, GPoint(ox+2,oy+7)); graphics_draw_pixel(ctx, GPoint(ox+1,oy+8));
-    graphics_draw_pixel(ctx, GPoint(ox+4,oy+1)); graphics_draw_pixel(ctx, GPoint(ox+5,oy+2)); graphics_draw_pixel(ctx, GPoint(ox+6,oy+3));
-    graphics_draw_pixel(ctx, GPoint(ox+7,oy+4)); graphics_draw_pixel(ctx, GPoint(ox+6,oy+5)); graphics_draw_pixel(ctx, GPoint(ox+5,oy+6)); graphics_draw_pixel(ctx, GPoint(ox+4,oy+7));
-    graphics_draw_pixel(ctx, GPoint(ox+5,oy+8)); graphics_draw_pixel(ctx, GPoint(ox+6,oy+9));
-    graphics_draw_pixel(ctx, GPoint(ox+7,oy+10)); graphics_draw_pixel(ctx, GPoint(ox+6,oy+11));
-  }
+  if (large) draw_pixel_rows(ctx, ox, oy, ICON_BT_LARGE, ARRAY_LENGTH(ICON_BT_LARGE), col);
+  else       draw_pixel_rows(ctx, ox, oy, ICON_BT_SMALL, ARRAY_LENGTH(ICON_BT_SMALL), col);
 }
 #if defined(PBL_HEALTH)   // heart rate and calories need Pebble Health; aplite has none and needs the memory
 static void icon_heart(GContext *ctx, int ox, int oy, GColor col, bool large) {
@@ -1105,30 +1131,37 @@ static void icon_storm(GContext *ctx, int ox, int oy, GColor col, bool large) {
     graphics_draw_pixel(ctx,GPoint(ox+7,oy+11));
   }
 }
+// Air quality: three wavy lines of hazy air (pixel rows, see draw_pixel_rows).
+static const uint16_t ICON_HAZE_LARGE[13] = {   // 16 px box
+  0x0000,   // ................
+  0x0000,   // ................
+  0x0000,   // ................
+  0x0000,   // ................
+  0x7e7e,   // .######..######.
+  0x0180,   // .......##.......
+  0x0000,   // ................
+  0x0000,   // ................
+  0x7e7e,   // .######..######.
+  0x0180,   // .......##.......
+  0x0000,   // ................
+  0x0180,   // .......##.......
+  0x7e7e    // .######..######.
+};
+static const uint16_t ICON_HAZE_SMALL[10] = {   // 12 px box
+  0x0000,   // ............
+  0x0000,   // ............
+  0x0000,   // ............
+  0x079e,   // .####..####.
+  0x0060,   // .....##.....
+  0x0000,   // ............
+  0x079e,   // .####..####.
+  0x0060,   // .....##.....
+  0x0060,   // .....##.....
+  0x079e    // .####..####.
+};
 static void icon_haze(GContext *ctx, int ox, int oy, GColor col, bool large) {
-  // Three horizontal wavy lines representing hazy/polluted air
-  graphics_context_set_stroke_color(ctx, col); graphics_context_set_stroke_width(ctx, 1);
-  if (large) {
-    graphics_draw_line(ctx, GPoint(ox+1, oy+4),  GPoint(ox+6, oy+4));
-    graphics_draw_line(ctx, GPoint(ox+7, oy+5),  GPoint(ox+8, oy+5));
-    graphics_draw_line(ctx, GPoint(ox+9, oy+4),  GPoint(ox+14,oy+4));
-    graphics_draw_line(ctx, GPoint(ox+1, oy+8),  GPoint(ox+6, oy+8));
-    graphics_draw_line(ctx, GPoint(ox+7, oy+9),  GPoint(ox+8, oy+9));
-    graphics_draw_line(ctx, GPoint(ox+9, oy+8),  GPoint(ox+14,oy+8));
-    graphics_draw_line(ctx, GPoint(ox+1, oy+12), GPoint(ox+6, oy+12));
-    graphics_draw_line(ctx, GPoint(ox+7, oy+11), GPoint(ox+8, oy+11));
-    graphics_draw_line(ctx, GPoint(ox+9, oy+12), GPoint(ox+14,oy+12));
-  } else {
-    graphics_draw_line(ctx, GPoint(ox+1, oy+3),  GPoint(ox+4, oy+3));
-    graphics_draw_line(ctx, GPoint(ox+5, oy+4),  GPoint(ox+6, oy+4));
-    graphics_draw_line(ctx, GPoint(ox+7, oy+3),  GPoint(ox+10,oy+3));
-    graphics_draw_line(ctx, GPoint(ox+1, oy+6),  GPoint(ox+4, oy+6));
-    graphics_draw_line(ctx, GPoint(ox+5, oy+7),  GPoint(ox+6, oy+7));
-    graphics_draw_line(ctx, GPoint(ox+7, oy+6),  GPoint(ox+10,oy+6));
-    graphics_draw_line(ctx, GPoint(ox+1, oy+9),  GPoint(ox+4, oy+9));
-    graphics_draw_line(ctx, GPoint(ox+5, oy+8),  GPoint(ox+6, oy+8));
-    graphics_draw_line(ctx, GPoint(ox+7, oy+9),  GPoint(ox+10,oy+9));
-  }
+  if (large) draw_pixel_rows(ctx, ox, oy, ICON_HAZE_LARGE, ARRAY_LENGTH(ICON_HAZE_LARGE), col);
+  else       draw_pixel_rows(ctx, ox, oy, ICON_HAZE_SMALL, ARRAY_LENGTH(ICON_HAZE_SMALL), col);
 }
 static void icon_weather(GContext *ctx, int ox, int oy, GColor col, int code, bool large) {
   if      (code == 0)                                  icon_sun(ctx,ox,oy,col,large);
@@ -1190,15 +1223,20 @@ static void draw_digit_vec(GContext *ctx, int digit, int slot_x, int cy, int h, 
   #define VBAR(x,y0,y1) if((y1)>(y0)) graphics_fill_rect(ctx,GRect((x),(y0),sw,(y1)-(y0)),0,GCornerNone)
   #define HBAR(y) graphics_fill_rect(ctx,GRect(gx,(y),GLYPH_W,sw),0,GCornerNone)
   #define NUB(x,y) graphics_fill_rect(ctx,GRect((x),(y),sw,sw),0,GCornerNone)
+  // The diagonal stroke of a 1, 2 or 7: a filled polygon. The GPath itself lives on the stack (it is a plain
+  // struct in the SDK) instead of a gpath_create / gpath_destroy pair on every frame, one heap allocation
+  // fewer per stroke on aplite's tight heap (2026-12-13, round 2 review: TB-CDU-03). gpath_draw_filled still
+  // borrows a few bytes of scratch heap while it fills.
+  #define DIAG(pts,n) do { GPath _pa = { .num_points = (n), .points = (pts) }; gpath_draw_filled(ctx, &_pa); } while (0)
   switch (digit) {
     case 0: fill_arc(ctx,cap_cx,_top_cy,ro,ri,270,450); fill_arc(ctx,cap_cx,_bot_cy,ro,ri,90,270); VBAR(gx,_top_cy,_bot_cy); VBAR(gx_r,_top_cy,_bot_cy); break;
-    case 1: { HBAR(bot_y-sw); int sx=gx+GLYPH_W/2-sw/2,cr=sx+sw,dh=cr-gx; VBAR(sx,top_y,bot_y-sw); if(dh>0){GPoint p[5]={{cr-1,top_y},{cr-1,top_y+sw-HALF_UNIT},{gx-1,top_y+sw+dh-HALF_UNIT},{gx-1,top_y+dh-sw},{sx-1,top_y}}; GPathInfo pi={5,p}; GPath*pa=gpath_create(&pi); if(pa){gpath_draw_filled(ctx,pa);gpath_destroy(pa);}} break; }
-    case 2: { fill_arc(ctx,cap_cx,_top_cy,ro,ri,270,450); VBAR(gx,_top_cy,_top_cy+tail); VBAR(gx_r,_top_cy,_top_cy+tail); int ddy=(bot_y-sw)-(_top_cy+tail); if(ddy>0){GPoint p[4]={{gx_r-1,_top_cy+tail},{gx_r+sw,_top_cy+tail},{gx-1+sw+1,bot_y-sw},{gx-1,bot_y-sw}}; GPathInfo pi={4,p}; GPath*pa=gpath_create(&pi); if(pa){gpath_draw_filled(ctx,pa);gpath_destroy(pa);}} HBAR(bot_y-sw); break; }
+    case 1: { HBAR(bot_y-sw); int sx=gx+GLYPH_W/2-sw/2,cr=sx+sw,dh=cr-gx; VBAR(sx,top_y,bot_y-sw); if(dh>0){GPoint p[5]={{cr-1,top_y},{cr-1,top_y+sw-HALF_UNIT},{gx-1,top_y+sw+dh-HALF_UNIT},{gx-1,top_y+dh-sw},{sx-1,top_y}}; DIAG(p,5);} break; }
+    case 2: { fill_arc(ctx,cap_cx,_top_cy,ro,ri,270,450); VBAR(gx,_top_cy,_top_cy+tail); VBAR(gx_r,_top_cy,_top_cy+tail); int ddy=(bot_y-sw)-(_top_cy+tail); if(ddy>0){GPoint p[4]={{gx_r-1,_top_cy+tail},{gx_r+sw,_top_cy+tail},{gx-1+sw+1,bot_y-sw},{gx-1,bot_y-sw}}; DIAG(p,4);} HBAR(bot_y-sw); break; }
     case 3: fill_arc(ctx,cap_cx,t_tc,ro,ri,270,450); VBAR(gx,t_tc,t_tc+tail); VBAR(gx_r,t_tc,t_bc); fill_arc(ctx,cap_cx,t_bc,ro,ri,90,180); NUB(gx+sw,t_bc+sw); fill_arc(ctx,cap_cx,b_tc,ro,ri,360,450); VBAR(gx,b_bc-tail,b_bc); VBAR(gx_r,b_tc,b_bc); fill_arc(ctx,cap_cx,b_bc,ro,ri,90,270); break;
     case 4: VBAR(gx,top_y,cy-HALF_UNIT+sw+dy); VBAR(gx_r,top_y,bot_y); graphics_fill_rect(ctx,GRect(gx,cy-HALF_UNIT+dy,GLYPH_W,sw),0,GCornerNone); break;
     case 5: HBAR(top_y); VBAR(gx,top_y+sw,b_tc); fill_arc(ctx,cap_cx,b_tc,ro,ri,270,450); fill_arc(ctx,cap_cx,b_bc,ro,ri,90,270); VBAR(gx_r,b_tc,b_bc); if(tail>0)VBAR(gx,b_bc-tail,b_bc); break;
     case 6: fill_arc(ctx,cap_cx,_top_cy,ro,ri,270,450); VBAR(gx_r,_top_cy,_top_cy+tail); VBAR(gx,_top_cy,b_bc); fill_arc(ctx,cap_cx,b_tc,ro,ri,270,450); fill_arc(ctx,cap_cx,b_bc,ro,ri,90,270); VBAR(gx_r,b_tc,b_bc); break;
-    case 7: { HBAR(top_y); GPoint p[4]={{gx_r-1,top_y+sw},{gx_r+sw,top_y+sw},{gx+sw,bot_y-1},{gx-1,bot_y-1}}; GPathInfo pi={4,p}; GPath*pa=gpath_create(&pi); if(pa){gpath_draw_filled(ctx,pa);gpath_destroy(pa);} break; }
+    case 7: { HBAR(top_y); GPoint p[4]={{gx_r-1,top_y+sw},{gx_r+sw,top_y+sw},{gx+sw,bot_y-1},{gx-1,bot_y-1}}; DIAG(p,4); break; }
     case 8: fill_arc(ctx,cap_cx,t_tc,ro,ri,270,450); fill_arc(ctx,cap_cx,t_bc,ro,ri,90,270); VBAR(gx,t_tc,t_bc); VBAR(gx_r,t_tc,t_bc); fill_arc(ctx,cap_cx,b_tc,ro,ri,270,450); fill_arc(ctx,cap_cx,b_bc,ro,ri,90,270); VBAR(gx,b_tc,b_bc); VBAR(gx_r,b_tc,b_bc); break;
     case 9: fill_arc(ctx,cap_cx,t_tc,ro,ri,270,450); fill_arc(ctx,cap_cx,t_bc,ro,ri,90,270); VBAR(gx,t_tc,t_bc); VBAR(gx,_bot_cy-tail,_bot_cy); VBAR(gx_r,t_tc,_bot_cy); fill_arc(ctx,cap_cx,_bot_cy,ro,ri,90,270); break;
     default: break;
@@ -1206,6 +1244,7 @@ static void draw_digit_vec(GContext *ctx, int digit, int slot_x, int cy, int h, 
   #undef VBAR
   #undef HBAR
   #undef NUB
+  #undef DIAG
 }
 
 static void draw_colon_dot(GContext *ctx, int slot_x, int cy, int dx, int dy,
@@ -2962,12 +3001,6 @@ static void accel_tap_handler(AccelAxisType axis, int32_t direction) {
   }
   layer_mark_dirty(s_canvas_layer);
 }
-static void prv_noop_click(ClickRecognizerRef ref, void *ctx) { (void)ref; (void)ctx; }
-static void prv_click_config_provider(void *context) {
-  window_single_click_subscribe(BUTTON_ID_UP,     prv_noop_click);
-  window_single_click_subscribe(BUTTON_ID_SELECT, prv_noop_click);
-  window_single_click_subscribe(BUTTON_ID_DOWN,   prv_noop_click);
-}
 // ---- Environment cache ----
 // Weather, UV and AQI are dropped once they are WEATHER_MAX_AGE old ("hide > mislead": "--" beats an old reading
 // passed off as current). Sunrise and sunset have their own, longer limit (SOLAR_MAX_AGE, in prv_solar_window).
@@ -3170,9 +3203,17 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
 }
 static void window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
+  // The face draws on its own canvas layer. If aplite's heap is too short for it, draw on the window's root
+  // layer instead: the face still shows the time. Until 2026-12-13 a failed layer_create went unchecked and
+  // the app faulted at launch on the release SDK (round 2 review: TB-LUM2-08).
   s_canvas_layer = layer_create(layer_get_bounds(root));
+  if (s_canvas_layer) {
+    layer_add_child(root, s_canvas_layer);
+  } else {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "no canvas layer, drawing on the window");
+    s_canvas_layer = root;
+  }
   layer_set_update_proc(s_canvas_layer, draw_layer);
-  layer_add_child(root, s_canvas_layer);
   GRect ub = prv_view_bounds(root);
   s_target_h = prv_compute_target_h(ub.size.h, s_layout); s_h = s_target_h;
 #if !defined(PBL_PLATFORM_APLITE)  // aplite has no Quick View (the SDK compiles the call to nothing)
@@ -3189,7 +3230,7 @@ static void window_unload(Window *window) {
   accel_tap_service_unsubscribe();
   if (s_timer) { app_timer_cancel(s_timer); s_timer = NULL; }
   prv_cancel_shake1();
-  layer_destroy(s_canvas_layer);
+  if (s_canvas_layer != window_get_root_layer(window)) layer_destroy(s_canvas_layer);   // the window owns its root
 }
 #if defined(PBL_HEALTH)
 // See s_has_hr.
@@ -3218,7 +3259,6 @@ static void init(void) {
   // Always on starts on full time too: the launch lands there, then moves into the info layout (window_load).
   s_window = window_create();
   window_set_background_color(s_window, GColorBlack);
-  window_set_click_config_provider(s_window, prv_click_config_provider);
   window_set_window_handlers(s_window, (WindowHandlers){ .load=window_load, .unload=window_unload });
   window_stack_push(s_window, true);
   time_t now = time(NULL); struct tm *t = localtime(&now);
@@ -3232,7 +3272,9 @@ static void init(void) {
   prv_update_health();
 #endif
   app_message_register_inbox_received(inbox_received);
-  app_message_open(512, 64);   // the outbox only carries the clock style (prv_report_clock_style)
+  // The outbox only carries the clock style (prv_report_clock_style). If the heap can't spare the buffers, the
+  // face runs on its saved settings and cached weather; the phone resends both on the next launch.
+  if (app_message_open(512, 64) != APP_MSG_OK) APP_LOG(APP_LOG_LEVEL_WARNING, "inbox open failed");
 }
 static void deinit(void) {
   tick_timer_service_unsubscribe();

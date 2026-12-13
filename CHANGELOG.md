@@ -4,6 +4,12 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### More room on the Classic at launch (2026-12-13; built 7/7, emulator only; screenshots match the code before)
+- **Reviewers saw the face fault at launch on the Classic (aplite)** on the 4.44 SDK: the canvas layer couldn't be made and the face crashed setting its draw function (Lumen confirmed it with a breakpoint; TB-LUM2-08, TB-CDU-01). On aplite the code shares one 24 KB block with the heap, so shrinking code makes room. The Bluetooth and haze icons, drawn by about 1.4 KB of draw calls, are now small pixel tables with the picture written beside each row; aplite's free heap at link time goes from 1,412 to 2,484 bytes. Screenshots of six scenarios on all seven platforms are identical to the face before the change.
+- **The face no longer faults if the canvas layer can't be made**: it logs a warning and draws straight on the window's own layer. A failed message inbox open is logged too.
+- **The digit diagonals no longer create and destroy a path each draw** (digits 1, 2 and 7): a path on the stack is enough. Drawing a filled path still borrows a little scratch heap inside the system (TB-CDU-03).
+- **Removed the empty button handlers**, left over from a touch experiment the face no longer uses (TB-CDU-08).
+
 ### One weather refresh, one message (2026-12-13; built 7/7, JS tests pass)
 - **Weather and air quality now arrive together.** The phone used to run two separate half-hourly refreshes, each with its own location fix and its own message to the watch, so the watch woke and wrote its weather cache to flash twice per refresh. `fetchEnvironment()` in `src/pkjs/index.js` now takes one fix, asks the forecast and air-quality APIs in parallel, and sends one message with whatever arrived, as Radium does. A request that fails just leaves its fields out. No watch code changed (aplite heap still 1,412 bytes free). `tests/weather.test.cjs` follows the new function and checks that both halves land in one message.
 
