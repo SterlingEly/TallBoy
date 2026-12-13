@@ -5,9 +5,9 @@
 // The phone side of the face. The watch (src/main.c) never touches the
 // network, so this file does three jobs:
 //  1. Weather, UV and sunrise/sunset from the Open-Meteo forecast API, and
-//     US AQI from the Open-Meteo air-quality API. Both are fetched at startup
-//     and every 30 minutes, and sent to the watch with the message keys in
-//     appinfo.json. Fields the API did not return are left out of the
+//     US AQI from the Open-Meteo air-quality API. Both are fetched together at
+//     startup and every 30 minutes, from one position fix, and sent to the
+//     watch as one message with the message keys in appinfo.json. Fields the API did not return are left out of the
 //     message, so the watch keeps showing nothing rather than a false zero.
 //  2. The settings page: built in config.js (with settings_kit.js, which the
 //     other faces share), shown on 'showConfiguration'.
@@ -164,9 +164,9 @@ function sendSettings(s) {
 
 // ============================================================
 // WEATHER + SOLAR
-// Fetches from Open-Meteo on connect and every 30 minutes.
+// Fetched from Open-Meteo on connect and every 30 minutes, together with the AQI (fetchEnvironment below).
 // Sends: WeatherTempF, WeatherTempC, WeatherCode, UvIndex,
-//        SunriseTime, SunsetTime, SunriseTomorrow
+//        SunriseTime, SunsetTime, SunriseTomorrow, AqiIndex
 // ============================================================
 function isNumber(value) {
   return typeof value === 'number' && isFinite(value);
@@ -250,63 +250,66 @@ function withPosition(label, use) {
     { timeout: 15000, maximumAge: 300000 });
 }
 
-function fetchWeather() {
+// Puts the forecast fields into msg. Fields the API did not return are left out.
+function addForecast(msg, d) {
+  var current = d.current || {}, daily = d.daily || {};
+  if (isNumber(current.temperature_2m) && isNumber(current.weather_code)) {
+    msg.WeatherTempC = Math.round(current.temperature_2m);
+    msg.WeatherTempF = Math.round(current.temperature_2m * 9 / 5 + 32);
+    msg.WeatherCode = current.weather_code;
+  }
+  if (isNumber(current.uv_index) && current.uv_index >= 0)
+    msg.UvIndex = Math.round(current.uv_index);
+  // The watch uses these as a set, so send them only when they make sense together: sunset after sunrise,
+  // and tomorrow's sunrise after today's sunset. Tomorrow's sunrise alone is not sent.
+  var rise = localTimestamp(daily.sunrise, 0);
+  var set = localTimestamp(daily.sunset, 0);
+  var riseTom = localTimestamp(daily.sunrise, 1);
+  if (rise > 0 && set > rise) {
+    msg.SunriseTime = rise;
+    msg.SunsetTime = set;
+    if (riseTom > set) msg.SunriseTomorrow = riseTom;
+  }
+}
+
+// ============================================================
+// AIR QUALITY (AQI)
+// Uses the Open-Meteo Air Quality API (no key), which supplies the US composite AQI.
+// ============================================================
+// Puts the AQI into msg when the API returned a sensible one.
+function addAqi(msg, d) {
+  if (d.current && isNumber(d.current.us_aqi) && d.current.us_aqi >= 0)
+    msg.AqiIndex = Math.round(d.current.us_aqi);
+}
+
+// One refresh: one position fix, the forecast and air-quality requests in parallel, then ONE message to the
+// watch with whatever arrived. One message instead of two means the watch wakes once and writes its weather
+// cache to flash once per refresh. A request that fails just leaves its fields out; if both fail, nothing is sent.
+function fetchEnvironment() {
   withPosition('Weather', function(lat, lon) {
-    var url = 'https://api.open-meteo.com/v1/forecast'
-      + '?latitude=' + lat + '&longitude=' + lon
+    var where = '?latitude=' + lat + '&longitude=' + lon;
+    var forecastUrl = 'https://api.open-meteo.com/v1/forecast' + where
       + '&current=temperature_2m,weather_code,uv_index'
       + '&daily=sunrise,sunset&temperature_unit=celsius'
       + '&timezone=auto'
       + '&timeformat=unixtime'   // sunrise/sunset as plain seconds; see localTimestamp()
       + '&forecast_days=2';
-    getJSON(url, function(d) {
-      var current = d.current || {}, daily = d.daily || {};
-      var msg = {};
-      if (isNumber(current.temperature_2m) && isNumber(current.weather_code)) {
-        msg.WeatherTempC = Math.round(current.temperature_2m);
-        msg.WeatherTempF = Math.round(current.temperature_2m * 9 / 5 + 32);
-        msg.WeatherCode = current.weather_code;
-      }
-      if (isNumber(current.uv_index) && current.uv_index >= 0)
-        msg.UvIndex = Math.round(current.uv_index);
-      // The watch uses these as a set, so send them only when they make sense together: sunset after sunrise,
-      // and tomorrow's sunrise after today's sunset. Tomorrow's sunrise alone is not sent.
-      var rise = localTimestamp(daily.sunrise, 0);
-      var set = localTimestamp(daily.sunset, 0);
-      var riseTom = localTimestamp(daily.sunrise, 1);
-      if (rise > 0 && set > rise) {
-        msg.SunriseTime = rise;
-        msg.SunsetTime = set;
-        if (riseTom > set) msg.SunriseTomorrow = riseTom;
-      }
+    var aqiUrl = 'https://air-quality-api.open-meteo.com/v1/air-quality' + where
+      + '&current=us_aqi'
+      + '&timezone=auto';
+    var msg = {};
+    var pending = 2;              // requests still out
+    function settle() {
+      if (--pending > 0) return;
       if (!Object.keys(msg).length) return;
       Pebble.sendAppMessage(msg,
         function() { console.log('Weather data sent'); },
         function(e) { console.log('Weather error: ' + sendErrorText(e)); });
-    }, function(err) { console.log('Weather fetch error: ' + err); });
-  });
-}
-
-// ============================================================
-// AIR QUALITY (AQI)
-// Uses Open-Meteo Air Quality API — same no-key approach.
-// We fetch the US composite AQI supplied by Open-Meteo.
-// Fetched on connect and every 30 minutes alongside weather.
-// ============================================================
-function fetchAqi() {
-  withPosition('AQI', function(lat, lon) {
-    var url = 'https://air-quality-api.open-meteo.com/v1/air-quality'
-      + '?latitude=' + lat + '&longitude=' + lon
-      + '&current=us_aqi'
-      + '&timezone=auto';
-    getJSON(url, function(d) {
-      if (d.current && isNumber(d.current.us_aqi) && d.current.us_aqi >= 0) {
-        var aqi = Math.round(d.current.us_aqi);
-        Pebble.sendAppMessage({ AqiIndex: aqi },
-          function() { console.log('AQI sent: ' + aqi); },
-          function(e) { console.log('AQI send error: ' + sendErrorText(e)); });
-      }
-    }, function(err) { console.log('AQI fetch error: ' + err); });
+    }
+    getJSON(forecastUrl, function(d) { addForecast(msg, d); settle(); },
+      function(err) { console.log('Weather fetch error: ' + err); settle(); });
+    getJSON(aqiUrl, function(d) { addAqi(msg, d); settle(); },
+      function(err) { console.log('AQI fetch error: ' + err); settle(); });
   });
 }
 
@@ -316,10 +319,8 @@ function fetchAqi() {
 Pebble.addEventListener('ready', function() {
   console.log('TallBoy JS ready');
   sendSettings(loadSettings());
-  fetchWeather();
-  fetchAqi();
-  setInterval(fetchWeather, 30 * 60 * 1000);
-  setInterval(fetchAqi, 30 * 60 * 1000);
+  fetchEnvironment();
+  setInterval(fetchEnvironment, 30 * 60 * 1000);
 });
 
 // The watch's clock style, as the watch last reported it (prv_report_clock_style in main.c): true for 24-hour,

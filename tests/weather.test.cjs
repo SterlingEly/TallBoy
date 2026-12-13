@@ -9,10 +9,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test: runCase } = require('node:test');
 const src = fs.readFileSync(path.join(__dirname, '../src/pkjs/index.js'), 'utf8');
-// Runs fn ('fetchWeather' or 'fetchAqi') against a fake XHR that answers with payload and status, and returns
-// the messages sent to the watch. Pass status 'timeout' to have the request time out instead of answering.
+// Runs fn (fetchEnvironment by default) against a fake XHR that answers every request (forecast and air quality)
+// with the same payload and status, and returns the messages sent to the watch. Each parser ignores the other
+// API's fields, so one payload tests one side. Pass status 'timeout' to have the request time out instead of answering.
 // Every requested URL is pushed onto urls, if given.
-function test(source, payload, status=200, fn='fetchWeather', urls=[]) {
+function test(source, payload, status=200, fn='fetchEnvironment', urls=[]) {
   const messages=[];
   function XHR() { this.status=status; this.responseText=JSON.stringify(payload); }
   XHR.prototype.open=function(method, url){ urls.push(url); };
@@ -42,9 +43,9 @@ runCase('valid UV and solar can arrive without temperature', () => {
   }), [{UvIndex: 5, SunriseTime: 946710000, SunsetTime: 946746000}]);
 });
 runCase('AQI ignores invalid values and HTTP failures but preserves zero', () => {
-  assert.deepEqual(test(src, {current: {us_aqi: null}}, 200, 'fetchAqi'), []);
-  assert.deepEqual(test(src, {current: {us_aqi: 0}}, 200, 'fetchAqi'), [{AqiIndex: 0}]);
-  assert.deepEqual(test(src, {current: {us_aqi: 5}}, 429, 'fetchAqi'), []);
+  assert.deepEqual(test(src, {current: {us_aqi: null}}, 200, 'fetchEnvironment'), []);
+  assert.deepEqual(test(src, {current: {us_aqi: 0}}, 200, 'fetchEnvironment'), [{AqiIndex: 0}]);
+  assert.deepEqual(test(src, {current: {us_aqi: 5}}, 429, 'fetchEnvironment'), []);
 });
 runCase('weather asks for Unix times and reads them as given', () => {
   const urls=[];
@@ -52,7 +53,7 @@ runCase('weather asks for Unix times and reads them as given', () => {
   assert.deepEqual(test(src, {
     current: {uv_index: 5},
     daily: {sunrise: [946710000, 946796400], sunset: [946746000]}
-  }, 200, 'fetchWeather', urls), [{UvIndex: 5, SunriseTime: 946710000, SunsetTime: 946746000, SunriseTomorrow: 946796400}]);
+  }, 200, 'fetchEnvironment', urls), [{UvIndex: 5, SunriseTime: 946710000, SunsetTime: 946746000, SunriseTomorrow: 946796400}]);
   assert.match(urls[0], /timeformat=unixtime/);
 });
 runCase('solar is sent only as a coherent set', () => {
@@ -66,9 +67,13 @@ runCase('solar is sent only as a coherent set', () => {
   assert.deepEqual(test(src, {current: {uv_index: 1}, daily: {sunrise: [946710000, 946740000], sunset: [946746000]}}),
     [{UvIndex: 1, SunriseTime: 946710000, SunsetTime: 946746000}]);
 });
+runCase('forecast and AQI arrive as one message', () => {
+  assert.deepEqual(test(src, {current: {temperature_2m: 10, weather_code: 1, us_aqi: 42}}),
+    [{WeatherTempC: 10, WeatherTempF: 50, WeatherCode: 1, AqiIndex: 42}]);
+});
 runCase('a timed-out request sends nothing and does not throw', () => {
   assert.deepEqual(test(src, {current: {uv_index: 5}}, 'timeout'), []);
-  assert.deepEqual(test(src, {current: {us_aqi: 5}}, 'timeout', 'fetchAqi'), []);
+  assert.deepEqual(test(src, {current: {us_aqi: 5}}, 'timeout', 'fetchEnvironment'), []);
 });
 runCase('a failed location fix falls back to the last known position', () => {
   // One shared phone storage; the first run gets a fix, the second can't.
@@ -82,7 +87,7 @@ runCase('a failed location fix falls back to the last known position', () => {
     const context={Pebble:{addEventListener(){},sendAppMessage(msg){messages.push(msg);}}, console:quiet,
       navigator:{geolocation:{getCurrentPosition:geo}}, XMLHttpRequest:XHR, localStorage,
       require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
-    vm.createContext(context); vm.runInContext(src,context); vm.runInContext('fetchWeather()',context);
+    vm.createContext(context); vm.runInContext(src,context); vm.runInContext('fetchEnvironment()',context);
     return messages.length;
   }
   // No fix and nothing remembered yet: nothing is fetched.
@@ -92,5 +97,7 @@ runCase('a failed location fix falls back to the last known position', () => {
   assert.equal(run((ok) => ok({coords: {latitude: 40.71234, longitude: -74.00567}})), 1);
   // The next failed fix uses it.
   assert.equal(run((ok, fail) => fail(undefined)), 1);
-  assert.match(urls[1], /latitude=40\.71&longitude=-74\.01/);
+  // Each refresh makes two requests (forecast, air quality): the third run's are urls[2] and urls[3].
+  assert.match(urls[2], /latitude=40\.71&longitude=-74\.01/);
+  assert.match(urls[3], /latitude=40\.71&longitude=-74\.01/);
 });

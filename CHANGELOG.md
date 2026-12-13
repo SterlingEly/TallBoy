@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### One weather refresh, one message (2026-12-13; built 7/7, JS tests pass)
+- **Weather and air quality now arrive together.** The phone used to run two separate half-hourly refreshes, each with its own location fix and its own message to the watch, so the watch woke and wrote its weather cache to flash twice per refresh. `fetchEnvironment()` in `src/pkjs/index.js` now takes one fix, asks the forecast and air-quality APIs in parallel, and sends one message with whatever arrived, as Radium does. A request that fails just leaves its fields out. No watch code changed (aplite heap still 1,412 bytes free). `tests/weather.test.cjs` follows the new function and checks that both halves land in one message.
+
 ### Cleanup pass on main.c (2026-12-12; built 7/7)
 - **One shared pool of info lines.** Wide mode's three lines above and three below now borrow the first six slots of the stacked column's eight, since a frame draws only one layout and `build_lines()` refills every line it draws. A `_Static_assert` keeps the two wide blocks inside the pool. This was review item TB-CD-15. **Aplite heap: 1,412 bytes free, up from 880.**
 - **The file header is an overview now:** what the face is, its layouts, and a map of the file's sections. The running version log it carried (v3.59j to v3.74, 75 lines) moved word for word to `docs/history.md`, section 7, because its v3.59j to v3.59u notes are recorded nowhere else.
