@@ -308,12 +308,18 @@ static int prv_lerp_h(int a, int b, int step) {
   return a + ((b - a) * step) / SPLIT_H_FRAMES;
 }
 
+// Frame timers. A minute change wakes every MINUTE_FRAME_MS, about 30 frames a second: the same 1 s down and back
+// up as before in half the wakeups and redraws (round 2 review, 2026-12-13: TB-CDU-02; it woke every 16 ms until
+// then). Layout moves still wake every ANIM_STEP_MS, as tuned on the wrist (TB-LUM2-06 waits on the wrist test).
+// Between minutes nothing runs: the face redraws once a minute on the tick, and shake, Quick View, battery and
+// Bluetooth redraw on their own events.
 #define ANIM_STEP_MS      16
+#define MINUTE_FRAME_MS   33
 // Every height move (down, then back up) takes a set number of steps however far it goes, so each watch
 // and layout takes the same time (Sterling, 2026-12-08). Until then the steps were fixed pixels, so chalk,
 // the 144 px rects and the shorter stacked rows all finished well before gabbro's tall full digits.
 #define MINUTE_CHANGE_MS  1000                                       // a minute change, down and back up
-#define MINUTE_MOVE_STEPS ((MINUTE_CHANGE_MS / 2) / ANIM_STEP_MS)    // 31 steps each way
+#define MINUTE_MOVE_STEPS ((MINUTE_CHANGE_MS / 2) / MINUTE_FRAME_MS) // 15 steps each way
 #define LAYOUT_MOVE_STEPS 12                                         // a layout change (shake, return): 12 steps each way
 #define LAYOUT_MOVE_MS    400                                        // ...over 0.4 s, the wrist's old pace (see SPLIT_V_MS)
 #define ANIM_SNAP_MS      80
@@ -554,8 +560,26 @@ static int prv_valid_color_mode(int mode) {
   return (mode >= COLOR_MODE_DYNAMIC && mode <= COLOR_MODE_PACE_VIVID) ? mode : COLOR_MODE_PACE_MED;
 }
 
+// Flash writes only when something changed. The phone resends every saved setting each time the face starts (so
+// a watch whose settings an update reset gets them back by itself), and most of those resends change nothing; an
+// unchanged value costs a read, not a write (open item 7, round 2 review, 2026-12-13). The SDK has no memcmp.
+#define PERSIST_CMP_MAX 32   // the largest blob compared below (the slots and the line colors are smaller)
+#if defined(PBL_COLOR)
+_Static_assert(2 + LINE_COLORS <= PERSIST_CMP_MAX, "the line colors blob must fit the compare buffer");
+#endif
+static void prv_persist_int_if_changed(uint32_t key, int32_t v) {
+  if (!persist_exists(key) || persist_read_int(key) != v) persist_write_int(key, v);
+}
+static void prv_persist_data_if_changed(uint32_t key, const void *data, int size) {
+  uint8_t stored[PERSIST_CMP_MAX];
+  const uint8_t *d = data;
+  bool same = size <= PERSIST_CMP_MAX && persist_get_size(key) == size && persist_read_data(key, stored, size) == size;
+  for (int i = 0; same && i < size; i++) same = (stored[i] == d[i]);
+  if (!same) persist_write_data(key, data, size);
+}
+
 static void prv_save_config(void) {
-  persist_write_int(PERSIST_CFG_VERSION, CFG_VERSION);
+  prv_persist_int_if_changed(PERSIST_CFG_VERSION, CFG_VERSION);
   int32_t flags = (s_cfg_temp_f  ? 1 : 0)
                 | (s_cfg_dist_mi ? 2 : 0)
                 | ((int)s_cfg_info_mode   << 2)
@@ -563,13 +587,15 @@ static void prv_save_config(void) {
                 | (s_cfg_invert           ? (1 << 7) : 0)
                 | (s_cfg_no_lead_zero     ? (1 << 8) : 0)
                 | (s_cfg_bt_buzz          ? 0 : (1 << 9));
-  persist_write_int(PERSIST_CFG_FLAGS, flags);
+  prv_persist_int_if_changed(PERSIST_CFG_FLAGS, flags);
   uint8_t slots[WIDE_SLOTS + STACK_SLOTS];
   for (int i = 0; i < WIDE_SLOTS;  i++) slots[i] = (uint8_t)s_cfg_wide[i];
   for (int i = 0; i < STACK_SLOTS; i++) slots[WIDE_SLOTS + i] = (uint8_t)s_cfg_stack[i];
-  persist_write_data(PERSIST_CFG_SLOTS, slots, sizeof(slots));
-  // The old 5-bit keys are no longer written; drop them so they can't be read back by mistake.
-  persist_delete(PERSIST_CFG_WIDE); persist_delete(PERSIST_CFG_STACK); persist_delete(PERSIST_CFG_STACK_HI);
+  prv_persist_data_if_changed(PERSIST_CFG_SLOTS, slots, sizeof(slots));
+  // The old 5-bit keys are no longer written; drop them, once, so they can't be read back by mistake.
+  if (persist_exists(PERSIST_CFG_WIDE))     persist_delete(PERSIST_CFG_WIDE);
+  if (persist_exists(PERSIST_CFG_STACK))    persist_delete(PERSIST_CFG_STACK);
+  if (persist_exists(PERSIST_CFG_STACK_HI)) persist_delete(PERSIST_CFG_STACK_HI);
   int32_t ca = (s_cfg_color_mode & 0xff)
              | ((int32_t)(s_cfg_col_bg    & 0x3f) << 8)
              | ((int32_t)(s_cfg_col_dig_h & 0x3f) << 16)
@@ -580,13 +606,13 @@ static void prv_save_config(void) {
   int32_t cb = ((int32_t)(s_cfg_col_shadow & 0x3f))
              | ((int32_t)(info0            & 0x3f) << 8)
              | ((int32_t)(s_cfg_col_colon  & 0x3f) << 16);
-  persist_write_int(PERSIST_CFG_COLORS, ca);
-  persist_write_int(PERSIST_CFG_COLORS + 1, cb);
+  prv_persist_int_if_changed(PERSIST_CFG_COLORS, ca);
+  prv_persist_int_if_changed(PERSIST_CFG_COLORS + 1, cb);
 #if defined(PBL_COLOR)
   uint8_t more[2 + LINE_COLORS];
   more[0] = s_cfg_col_sh_colon; more[1] = s_cfg_col_sh_m;
   memcpy(&more[2], s_cfg_col_line, LINE_COLORS);
-  persist_write_data(PERSIST_CFG_COLORS2, more, sizeof(more));
+  prv_persist_data_if_changed(PERSIST_CFG_COLORS2, more, sizeof(more));
 #endif
 }
 // Before v3.71 three options changed text with the layout: Steps also showed distance on wide
@@ -772,6 +798,17 @@ static bool prv_pace_mode_needs_dark_fg(int mode) {
 #endif
 
 #if defined(PBL_HEALTH)
+// The local midnight that ends the day starting at local midnight `start`: 24 hours on, or 23 or 25 on the days
+// the clocks change. Steps 24 hours on, then to the nearest local midnight by the wall clock there.
+// localtime's struct is shared, so nothing here may hold one across this call.
+static time_t s_typical_day_start = 0;   // the day s_steps_typical_day was read for
+static time_t prv_day_end(time_t start) {
+  time_t t = start + SECONDS_PER_DAY;
+  struct tm *tm = localtime(&t);
+  int into = tm->tm_hour * SECONDS_PER_HOUR + tm->tm_min * 60 + tm->tm_sec;   // seconds past local midnight
+  return into < 12 * SECONDS_PER_HOUR ? t - into : t + (SECONDS_PER_DAY - into);
+}
+
 // Typical steps use HealthServiceTimeScopeWeekly — the most granular scope.
 // Weekly = same day-of-week only (e.g. all past Tuesdays if today is Tuesday),
 // up to 4 weeks of history. This gives "typical Tuesday" not "typical day",
@@ -827,14 +864,20 @@ static void prv_update_health(void) {
                                         HealthServiceTimeScopeWeekly)
     : -1;
 
-  // Typical full-day step total (same-day-of-week, midnight to midnight)
-  time_t tomorrow_start = today_start + SECONDS_PER_DAY;
-  mask = health_service_metric_averaged_accessible(HealthMetricStepCount, today_start, tomorrow_start,
-                                                    HealthServiceTimeScopeWeekly);
-  s_steps_typical_day = (mask & HealthServiceAccessibilityMaskAvailable)
-    ? (int)health_service_sum_averaged(HealthMetricStepCount, today_start, tomorrow_start,
-                                        HealthServiceTimeScopeWeekly)
-    : -1;
+  // Typical full-day step total (same-day-of-week, midnight to midnight). It is an average of past weeks, so it
+  // holds all day: read once a day (and again until Health has it) instead of every minute (round 2 review,
+  // 2026-12-13: TB-LUM2-03). prv_day_end gives the right end on the 23- and 25-hour days when the clocks change
+  // (TB-CDU-07).
+  if (today_start != s_typical_day_start || s_steps_typical_day < 0) {
+    time_t tomorrow_start = prv_day_end(today_start);
+    mask = health_service_metric_averaged_accessible(HealthMetricStepCount, today_start, tomorrow_start,
+                                                      HealthServiceTimeScopeWeekly);
+    s_steps_typical_day = (mask & HealthServiceAccessibilityMaskAvailable)
+      ? (int)health_service_sum_averaged(HealthMetricStepCount, today_start, tomorrow_start,
+                                          HealthServiceTimeScopeWeekly)
+      : -1;
+    s_typical_day_start = today_start;
+  }
 
   // Sleep last night: 6pm yesterday to now (wide window catches late sleepers)
   time_t sleep_start = today_start - (6 * SECONDS_PER_HOUR);
@@ -2369,17 +2412,22 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 #endif
   s_bg = bg;   // icons that cut a shape out of a filled one (the moon) paint with the background
 
-  // Black base fills the whole layer; rounded rect clips the colored background.
-  // Radius UNIT*2 (16px on emery) matches the digit cap stroke weight.
-  // On round platforms the OS clips to a circle automatically; no rounded rect needed.
-  graphics_context_set_fill_color(ctx, GColorBlack);
-  graphics_fill_rect(ctx, bounds, 0, GCornerNone);
-  graphics_context_set_fill_color(ctx, bg);
-#if defined(PBL_ROUND)
-  graphics_fill_rect(ctx, bounds, 0, GCornerNone);
-#else
-  graphics_fill_rect(ctx, bounds, UNIT * 2, GCornersAll);
+  // On rects a colored background is a rounded rect on black; radius UNIT*2 (16px on emery) matches the digit
+  // cap stroke weight. On round platforms the OS clips to a circle, and a black background needs no corners, so
+  // both take one plain fill: the black base under them would be painted over at once (round 2 review,
+  // 2026-12-13: TB-LUM2-04; one full-screen fill fewer per frame).
+#if !defined(PBL_ROUND)
+  if (!gcolor_equal(bg, GColorBlack)) {
+    graphics_context_set_fill_color(ctx, GColorBlack);
+    graphics_fill_rect(ctx, bounds, 0, GCornerNone);
+    graphics_context_set_fill_color(ctx, bg);
+    graphics_fill_rect(ctx, bounds, UNIT * 2, GCornersAll);
+  } else
 #endif
+  {
+    graphics_context_set_fill_color(ctx, bg);
+    graphics_fill_rect(ctx, bounds, 0, GCornerNone);
+  }
 
   int hr_disp = s_hour;
   if (!clock_is_24h_style()) { hr_disp = s_hour % 12; if (!hr_disp) hr_disp = 12; }
@@ -2639,12 +2687,14 @@ static int prv_ease_share(int k, int n) {
   int t = k * 1000 / n;
   return t * t / 1000 * (3000 - 2 * t) / 1000;
 }
+// How long until a move's next frame: MINUTE_FRAME_MS in a minute change, ANIM_STEP_MS in a layout move.
+static uint32_t prv_move_wait(void) { return s_minute_anim ? MINUTE_FRAME_MS : ANIM_STEP_MS; }
 // One step of a move of s_h toward `to`. A move starts when s_ease_idx is 0 and always takes the same
-// time on the animation clock (a minute change: MINUTE_MOVE_STEPS frames of ANIM_STEP_MS; a layout change:
+// time on the animation clock (a minute change: MINUTE_MOVE_STEPS frames of MINUTE_FRAME_MS; a layout change:
 // LAYOUT_MOVE_STEPS frames over LAYOUT_MOVE_MS), so a short move is simply slower. True on the last step.
 static bool prv_move_step(int to) {
   int n      = s_minute_anim ? MINUTE_MOVE_STEPS : LAYOUT_MOVE_STEPS;
-  int period = s_minute_anim ? ANIM_STEP_MS : LAYOUT_MOVE_MS / LAYOUT_MOVE_STEPS;
+  int period = s_minute_anim ? MINUTE_FRAME_MS : LAYOUT_MOVE_MS / LAYOUT_MOVE_STEPS;
   if (s_ease_idx == 0) { s_move_from = s_h; prv_clock_start(&s_move_clock); }
   s_ease_idx = prv_clock_frame(&s_move_clock, s_ease_idx, period);
   if (s_ease_idx >= n) { s_h = to; return true; }
@@ -2655,12 +2705,12 @@ static bool prv_move_step(int to) {
 static bool prv_ease_expand_step(void) {
   if (s_overshot) { s_h = s_target_h; s_overshot = false; return true; }
   if (prv_move_step(s_target_h + ANIM_OVERSHOOT)) { s_overshot = true; schedule(ANIM_SNAP_MS); return false; }
-  schedule(ANIM_STEP_MS); return false;
+  schedule(prv_move_wait()); return false;
 }
 // Up to the target, no overshoot (wide, stacked and layout changes).
 static bool prv_ease_expand_step_clean(void) {
   if (prv_move_step(s_target_h)) return true;
-  schedule(ANIM_STEP_MS); return false;
+  schedule(prv_move_wait()); return false;
 }
 // Down to the floor (s_h_min).
 static bool prv_ease_shrink_step(void) {
@@ -2684,13 +2734,12 @@ static void prv_info_slide_in(void) {
   s_info_slide = INFO_SLIDE_DIST; s_info_slide_dir = -1; s_info_slide_step = 0;
   prv_clock_start(&s_slide_clock);
 }
-// Blink down to s_h_min and back up to s_target_h. Starts as a layout change; tick_handler marks it a
-// minute change (s_minute_anim) right after calling this.
-static void prv_start_fast_blink(void) {
-  s_minute_anim = false;
+// Blink down to s_h_min and back up to s_target_h: a minute change (from tick_handler) or a layout move.
+static void prv_start_fast_blink(bool minute) {
+  s_minute_anim = minute;
   s_going_down = true; s_anim_rep = 0; s_overshot = false; s_ease_idx = 0;
   s_blink_single = true; s_expand_no_overshoot = true;
-  s_phase = PHASE_BLINK; schedule(ANIM_STEP_MS);
+  s_phase = PHASE_BLINK; schedule(prv_move_wait());
 }
 
 static void prv_start_split_v(int target_layout) {
@@ -2808,7 +2857,7 @@ static void prv_return_to_full(void) {
     s_layout = LAYOUT_FULL;
     prv_update_targets();
     s_h_min = H_MIN;
-    prv_start_fast_blink();
+    prv_start_fast_blink(false);
   }
   layer_mark_dirty(s_canvas_layer);
 }
@@ -2818,21 +2867,21 @@ static void timer_cb(void *data) {
   switch (s_phase) {
     case PHASE_ANTICIPATE:
       s_h += ANTICIPATION_PX; layer_mark_dirty(s_canvas_layer);
-      s_phase = PHASE_SQUISH; s_ease_idx = 0; s_h_min = H_MIN; schedule(ANIM_STEP_MS); break;
+      s_phase = PHASE_SQUISH; s_ease_idx = 0; s_h_min = H_MIN; schedule(prv_move_wait()); break;
     case PHASE_BLINK:
       if (s_going_down) {
         bool at_floor = prv_move_step(s_h_min); layer_mark_dirty(s_canvas_layer);
         if (at_floor) { s_going_down=false; s_overshot=false; s_ease_idx=0;
           // Digit swap at minimum -- applies to LAYOUT_INFO and both stacked layouts.
           if(s_digit_pending){s_hour=s_pending_hour;s_minute=s_pending_minute;s_digit_pending=false;} }
-        schedule(ANIM_STEP_MS);
+        schedule(prv_move_wait());
       } else {
         bool d = s_expand_no_overshoot ? prv_ease_expand_step_clean() : prv_ease_expand_step();
         layer_mark_dirty(s_canvas_layer);
         if(d) {
           int max_reps = s_blink_single ? 1 : BLINK_REPS;
           if (++s_anim_rep < max_reps) {
-            s_going_down=true; s_overshot=false; s_ease_idx=0; schedule(ANIM_STEP_MS);
+            s_going_down=true; s_overshot=false; s_ease_idx=0; schedule(prv_move_wait());
           } else {
             s_blink_single=false; s_expand_no_overshoot=false; s_minute_anim=false;
             s_phase=PHASE_DONE; layer_mark_dirty(s_canvas_layer);
@@ -2843,8 +2892,8 @@ static void timer_cb(void *data) {
       bool d=prv_ease_shrink_step(); layer_mark_dirty(s_canvas_layer);
       if(d) {
         if(s_digit_pending){s_hour=s_pending_hour;s_minute=s_pending_minute;s_digit_pending=false;}
-        s_phase=PHASE_EXPAND; s_ease_idx=0; s_overshot=false; schedule(ANIM_STEP_MS);
-      } else { schedule(ANIM_STEP_MS); } break; }
+        s_phase=PHASE_EXPAND; s_ease_idx=0; s_overshot=false; schedule(prv_move_wait());
+      } else { schedule(prv_move_wait()); } break; }
     case PHASE_EXPAND: {
       bool d = s_expand_no_overshoot ? prv_ease_expand_step_clean() : prv_ease_expand_step();
       layer_mark_dirty(s_canvas_layer);
@@ -2899,7 +2948,7 @@ static void prv_enter_info_layout(int target) {
     prv_update_targets();
     s_h_min = H_MIN;
     prv_info_slide_in();
-    prv_start_fast_blink();
+    prv_start_fast_blink(false);
   }
 }
 
@@ -3021,6 +3070,7 @@ typedef struct {
   time_t  weather_ts, uv_ts, aqi_ts;
   time_t  sunrise, sunset, sunrise_tom, solar_rx;
 } EnvCache;
+#define ENV_RESAVE_S (2 * SECONDS_PER_HOUR)   // rewrite an unchanged cache once its stored times are this old
 
 static void prv_save_env(void) {
   EnvCache c = {
@@ -3029,6 +3079,16 @@ static void prv_save_env(void) {
     .weather_ts = s_weather_ts, .uv_ts = s_uv_ts, .aqi_ts = s_aqi_ts,
     .sunrise = s_sunrise_ts, .sunset = s_sunset_ts, .sunrise_tom = s_sunrise_tom_ts, .solar_rx = s_solar_rx_ts,
   };
+  // Each delivery brings new receive times, so writing every one cost a flash write every 30 minutes and at every
+  // start. Now the blob is written only when a shown value changed or a stored time is ENV_RESAVE_S old: about a
+  // dozen writes a day (round 2 review, 2026-12-13: TB-CDU-06). Skipped writes leave the older times in flash, so
+  // after a relaunch a cached reading ages out a little early, never late.
+  EnvCache old;
+  if (persist_read_data(PERSIST_ENV_CACHE, &old, sizeof(old)) == (int)sizeof(old)
+      && old.temp_f == c.temp_f && old.temp_c == c.temp_c && old.code == c.code && old.uv == c.uv && old.aqi == c.aqi
+      && old.sunrise == c.sunrise && old.sunset == c.sunset && old.sunrise_tom == c.sunrise_tom
+      && c.weather_ts - old.weather_ts < ENV_RESAVE_S && c.uv_ts - old.uv_ts < ENV_RESAVE_S
+      && c.aqi_ts - old.aqi_ts < ENV_RESAVE_S && c.solar_rx - old.solar_rx < ENV_RESAVE_S) return;
   persist_write_data(PERSIST_ENV_CACHE, &c, sizeof(c));
 }
 
@@ -3055,7 +3115,7 @@ static void tick_handler(struct tm *t, TimeUnits units) {
       // When the wide digits already sit at (or under Quick View, below) H_MIN, a blink down to
       // H_MIN would barely move. Let it squish to H_ABSOLUTE_MIN so the minute change still shows.
       if (s_target_h <= H_MIN) s_h_min = H_ABSOLUTE_MIN;
-      prv_start_fast_blink(); s_minute_anim = true;
+      prv_start_fast_blink(true);
     } else if (s_layout == LAYOUT_STACK_L || s_layout == LAYOUT_STACK_R) {
       // Stacked blink: set s_h and s_target_h to per-pair height dh so the blink
       // animates dh -> H_ABSOLUTE_MIN -> dh (not full-screen height -> H_ABSOLUTE_MIN).
@@ -3067,7 +3127,7 @@ static void tick_handler(struct tm *t, TimeUnits units) {
       s_h = _dh;
       s_target_h = _dh;
       s_h_min = H_ABSOLUTE_MIN;  // deeper floor -> more visible animation on small digits
-      prv_start_fast_blink(); s_minute_anim = true;
+      prv_start_fast_blink(true);
     } else {
       s_minute_anim = true; s_phase = PHASE_ANTICIPATE; schedule(ANTICIPATION_MS);
     }

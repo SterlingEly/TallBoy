@@ -92,8 +92,8 @@ function loadSettings() {
         v:          2,
         infoMode:   p.infoMode   !== undefined ? p.infoMode   : d.infoMode,
         infoLayout: p.infoLayout !== undefined ? p.infoLayout : d.infoLayout,
-        wide:       fillSlots(p.wide,  d.wide),
-        stack:      fillSlots(p.stack, d.stack),
+        wide:       fillSlots(p.wide,  d.wide,  SLOT_ID_COUNT),
+        stack:      fillSlots(p.stack, d.stack, SLOT_ID_COUNT),
         tempUnit:   p.tempUnit   !== undefined ? p.tempUnit   : d.tempUnit,
         distUnit:   p.distUnit   !== undefined ? p.distUnit   : d.distUnit,
         invert:     p.invert     !== undefined ? p.invert     : d.invert,
@@ -111,22 +111,26 @@ function loadSettings() {
         colShColon: p.colShColon !== undefined ? p.colShColon : (p.colShadow !== undefined ? p.colShadow : d.colShColon),
         colShM:     p.colShM     !== undefined ? p.colShM     : (p.colShadow !== undefined ? p.colShadow : d.colShM),
         colLines:   fillSlots(p.colLines, p.colInfo !== undefined ? d.colLines.map(function() { return p.colInfo; })
-                                                                   : d.colLines)
+                                                                   : d.colLines, COLOR_COUNT)
       };
     }
   } catch(e) {}
   return defaultSettings();
 }
 
-// A saved slot list, made the full length with valid numbers. Lists saved by older pages can be shorter (fewer
-// slots existed then) or hold gaps; without this the page would show blank pickers and send undefined slots.
-// Each missing or non-numeric slot takes the default for that position.
-function fillSlots(saved, defaults) {
+// A saved list (info line slots, or line colors), made the full length with valid numbers. Lists saved by older
+// pages can be shorter (fewer slots existed then) or hold gaps; without this the page would show blank pickers and
+// send undefined slots. Each missing, non-numeric or out-of-range entry (0 to limit - 1) takes the default for that
+// position. Before 2026-12-13 only the lower bound was checked, so an unknown slot ID (a damaged save, or one from
+// a newer version) showed as None and the next Save turned it into None (round 2 review: AR2-TAL-06).
+var SLOT_ID_COUNT = 36;   // SLOT_ID_COUNT in main.c: one past the last info line ID
+var COLOR_COUNT   = 64;   // the 64 Pebble colors, stored as 6-bit indexes
+function fillSlots(saved, defaults, limit) {
   var out = defaults.slice();
   if (saved && typeof saved.length === 'number') {
     for (var i = 0; i < out.length && i < saved.length; i++) {
       var v = parseInt(saved[i], 10);
-      if (isFinite(v) && v >= 0) out[i] = v;
+      if (isFinite(v) && v >= 0 && v < limit) out[i] = v;
     }
   }
   return out;
@@ -218,20 +222,26 @@ function localTimestamp(values, index) {
 
 // The last place the phone reported, kept so a failed location request (no fix indoors, location briefly off)
 // still brings weather and sun times for where the watch most likely is, instead of nothing. Only latitude and
-// longitude are kept, on the phone, rounded to about 1 km, which is all the forecasts need. Added 2026-12-07,
-// the same as Radium 2.
+// longitude are kept, on the phone, rounded to about 1 km, which is all the forecasts need, with the time of the
+// fix. Added 2026-12-07, the same as Radium 2. A fix older than LAST_POS_MAX_AGE_MS is not used: after a trip, the
+// old place's weather would arrive as if current, so it is better to send nothing and let the watch's readings age
+// out (round 2 review, 2026-12-13: TB-LUM2-02). A position saved before then has no time and is not used.
 var LAST_POS_KEY = 'tallboy_last_position';
+var LAST_POS_MAX_AGE_MS = 3 * 60 * 60 * 1000;   // the watch's own limit for a weather reading (WEATHER_MAX_AGE)
 
 function saveLastPosition(lat, lon) {
   try {
-    localStorage.setItem(LAST_POS_KEY, JSON.stringify({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100 }));
+    localStorage.setItem(LAST_POS_KEY, JSON.stringify({ lat: Math.round(lat * 100) / 100, lon: Math.round(lon * 100) / 100,
+                                                        at: Date.now() }));
   } catch (e) { /* storage full or unavailable: the next fix tries again */ }
 }
 
 function loadLastPosition() {
   var p = null;
   try { p = JSON.parse(localStorage.getItem(LAST_POS_KEY) || 'null'); } catch (e) { return null; }
-  return (p && isNumber(p.lat) && isNumber(p.lon)) ? p : null;
+  if (!p || !isNumber(p.lat) || !isNumber(p.lon) || !isNumber(p.at)) return null;
+  var age = Date.now() - p.at;
+  return (age >= 0 && age < LAST_POS_MAX_AGE_MS) ? p : null;
 }
 
 // Calls use(lat, lon) with the phone's position, or with the last known one when the phone can't get a fix.
@@ -285,7 +295,12 @@ function addAqi(msg, d) {
 // One refresh: one position fix, the forecast and air-quality requests in parallel, then ONE message to the
 // watch with whatever arrived. One message instead of two means the watch wakes once and writes its weather
 // cache to flash once per refresh. A request that fails just leaves its fields out; if both fail, nothing is sent.
+// With Info set to Off no info line ever shows, and nothing else on the face uses weather, air quality or sun
+// times, so no refresh runs: no location fix, no requests, no message (round 2 review, 2026-12-13: TB-LUM2-01).
+// Turning Info back on refreshes at once (webviewclosed).
+var INFO_MODE_OFF = 1;   // INFO_MODE_OFF in main.c
 function fetchEnvironment() {
+  if (loadSettings().infoMode === INFO_MODE_OFF) return;
   withPosition('Weather', function(lat, lon) {
     var where = '?latitude=' + lat + '&longitude=' + lon;
     var forecastUrl = 'https://api.open-meteo.com/v1/forecast' + where
@@ -303,7 +318,7 @@ function fetchEnvironment() {
       if (--pending > 0) return;
       if (!Object.keys(msg).length) return;
       Pebble.sendAppMessage(msg,
-        function() { console.log('Weather data sent'); },
+        function() { console.log('Weather data sent'); saveLastSent(msg); },
         function(e) { console.log('Weather error: ' + sendErrorText(e)); });
     }
     getJSON(forecastUrl, function(d) { addForecast(msg, d); settle(); },
@@ -313,14 +328,46 @@ function fetchEnvironment() {
   });
 }
 
+// The last weather message the watch took, and when. The face starts often (back from the timeline, the menu or an
+// app, after a settings save), and each start used to run a location fix and both requests even when the last
+// refresh was minutes old (round 2 review, 2026-12-13: TB-CDU-04). Now a start within REFRESH_MS of the last
+// refresh sends that same message again instead, from the phone's memory, so a watch that lost its own cache (a
+// reinstall) still gets it at once, and the next real refresh comes REFRESH_MS after the last one. The watch stamps
+// a reading when it arrives, so a resent one can look up to REFRESH_MS newer than it is; that stays well inside its
+// three-hour limit, and the watch doesn't write its cache to flash for an unchanged reading.
+var REFRESH_MS = 30 * 60 * 1000;
+var LAST_SENT_KEY = 'tallboy_last_weather';
+
+function saveLastSent(msg) {
+  try { localStorage.setItem(LAST_SENT_KEY, JSON.stringify({ at: Date.now(), msg: msg })); } catch (e) {}
+}
+
+// The last sent message and its time, or null when there is none, it can't be read, or it is REFRESH_MS old.
+function loadRecentSent() {
+  var last = null;
+  try { last = JSON.parse(localStorage.getItem(LAST_SENT_KEY) || 'null'); } catch (e) { return null; }
+  if (!last || !isNumber(last.at) || !last.msg || typeof last.msg !== 'object') return null;
+  var age = Date.now() - last.at;
+  return (age >= 0 && age < REFRESH_MS) ? last : null;
+}
+
+// At a start: refresh now if the last refresh is due, else resend it and refresh when it falls due; then every
+// REFRESH_MS from there.
+function startEnvironment() {
+  var recent = loadRecentSent();
+  function every() { fetchEnvironment(); setInterval(fetchEnvironment, REFRESH_MS); }
+  if (!recent) { every(); return; }
+  Pebble.sendAppMessage(recent.msg, function() {}, function(e) { console.log('Weather resend error: ' + sendErrorText(e)); });
+  setTimeout(every, REFRESH_MS - (Date.now() - recent.at));
+}
+
 // ============================================================
 // LIFECYCLE
 // ============================================================
 Pebble.addEventListener('ready', function() {
   console.log('TallBoy JS ready');
   sendSettings(loadSettings());
-  fetchEnvironment();
-  setInterval(fetchEnvironment, 30 * 60 * 1000);
+  startEnvironment();
 });
 
 // The watch's clock style, as the watch last reported it (prv_report_clock_style in main.c): true for 24-hour,
@@ -346,7 +393,9 @@ Pebble.addEventListener('webviewclosed', function(e) {
   if (!e.response || e.response === 'CANCELLED') return;
   try {
     var s = JSON.parse(decodeURIComponent(e.response));
+    var wasOff = loadSettings().infoMode === INFO_MODE_OFF;
     // Sent as read back, so the watch always gets every key filled in, whatever the page returned.
     saveSettings(s); sendSettings(loadSettings());
+    if (wasOff && loadSettings().infoMode !== INFO_MODE_OFF) fetchEnvironment();   // Info back on: refresh now
   } catch(err) { console.log('Config parse error: ' + err); }
 });

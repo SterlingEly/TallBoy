@@ -16,7 +16,7 @@ The digits are drawn as vectors, not fonts, so they stretch to use all the heigh
 
 Behind the digits, the background color is a pace indicator: it compares your steps so far today with what you typically have done by this time of day, and shifts from red through the spectrum to magenta as you fall behind or pull ahead. Color is mood, not a number. The watch is the barometer; the phone is the app.
 
-Pick what you want to see: day, date, weather, UV index, air quality, steps, distance, calories, sleep, heart rate (on supported models), sunrise, sunset, daylight remaining, battery, Bluetooth status, and more. Anything that is missing or out of date quietly disappears instead of showing a wrong number.
+Pick what you want to see: day, date, weather, UV index, air quality, steps, distance, calories, sleep, heart rate (on supported models), sunrise, sunset, daylight remaining, battery, Bluetooth status, and more. Anything that is missing or out of date is hidden or shown as "--", never as a wrong number.
 
 TallBoy is an original design by Sterling Ely.
 
@@ -33,10 +33,10 @@ FEATURES:
 - Weather, UV index and air quality from Open-Meteo (no account or API key needed)
 - Steps, distance, active and total calories, sleep, and heart rate on supported models
 - Sunrise, sunset, daylight duration and daylight remaining
-- Hide, don't mislead: stale or unavailable data disappears rather than displaying zeros
+- Hide, don't mislead: stale or unavailable data is hidden or shown as "--" rather than as zeros
 - Info lines fit their space: each shows the longest version of its text that fits, never cut off
 - Round-screen geometry measured against the bezel for Pebble Time Round and Pebble Round 2
-- Responds to Quick Look (the notification peek)
+- Makes room for Quick Look (the notification peek); on round watches the stacked layout lets the panel cover part of the time
 - Double buzz when your phone disconnects (can be switched off; never during Quiet Time)
 
 PLATFORMS:
@@ -54,7 +54,7 @@ Feedback is appreciated: please hit me up at @sterlingely on Twitter/X with any 
 
 ## Release Notes
 
-### 1.0 (first release — number TBD)
+### 1.0 (first public release)
 - First public release.
 
 ---

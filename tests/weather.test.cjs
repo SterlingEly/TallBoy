@@ -3,7 +3,9 @@
 // It loads index.js in a vm sandbox with fake Pebble, geolocation and
 // XMLHttpRequest objects, feeds it canned API responses, and checks which
 // message keys are sent: missing fields are left out rather than sent as 0,
-// and real zero values still go through. Run with: node tests/weather.test.cjs
+// and real zero values still go through. Later cases cover the start (a recent refresh is resent, not
+// refetched), the age limit on the last known position, and range checks on saved slots. Run with:
+// node tests/weather.test.cjs
 const assert = require('node:assert/strict'), vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -100,4 +102,88 @@ runCase('a failed location fix falls back to the last known position', () => {
   // Each refresh makes two requests (forecast, air quality): the third run's are urls[2] and urls[3].
   assert.match(urls[2], /latitude=40\.71&longitude=-74\.01/);
   assert.match(urls[3], /latitude=40\.71&longitude=-74\.01/);
+});
+runCase('an old last position is not used (round 2: TB-LUM2-02)', () => {
+  const urls=[], quiet={log(){}, warn(){}, error(){}};
+  // A fix from four hours ago, and one saved before positions carried a time: neither is used.
+  for (const saved of [{lat: 40.71, lon: -74.01, at: Date.now() - 4 * 3600 * 1000}, {lat: 40.71, lon: -74.01}]) {
+    const store={tallboy_last_position: JSON.stringify(saved)};
+    const localStorage={getItem:(k)=>(k in store ? store[k] : null), setItem:(k,v)=>{store[k]=String(v);}};
+    function XHR() { this.status=200; this.responseText='{}'; }
+    XHR.prototype.open=function(method, url){ urls.push(url); };
+    XHR.prototype.send=function(){ this.onload(); };
+    const context={Pebble:{addEventListener(){},sendAppMessage(){}}, console:quiet, localStorage, XMLHttpRequest:XHR,
+      navigator:{geolocation:{getCurrentPosition(ok, fail){ fail({message: 'no fix'}); }}},
+      require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
+    vm.createContext(context); vm.runInContext(src,context); vm.runInContext('fetchEnvironment()',context);
+  }
+  assert.equal(urls.length, 0);
+});
+runCase('a start soon after a refresh resends it instead of fetching (round 2: TB-CDU-04)', () => {
+  const quiet={log(){}, warn(){}, error(){}};
+  // Runs one start ('ready') with the given phone storage; returns the messages sent, the URLs fetched and the
+  // delays of any timers the start set (none fire here).
+  function start(store) {
+    const messages=[], urls=[], timers=[];
+    const localStorage={getItem:(k)=>(k in store ? store[k] : null), setItem:(k,v)=>{store[k]=String(v);}};
+    function XHR() { this.status=200; this.responseText=JSON.stringify({current:{uv_index:4}}); }
+    XHR.prototype.open=function(method, url){ urls.push(url); };
+    XHR.prototype.send=function(){ this.onload(); };
+    let ready=null;
+    const context={Pebble:{addEventListener(name, fn){ if (name === 'ready') ready = fn; },
+                           sendAppMessage(msg, ok){ messages.push(JSON.parse(JSON.stringify(msg))); if (ok) ok(); }},
+      console:quiet, localStorage, XMLHttpRequest:XHR,
+      setTimeout(fn, ms){ timers.push(ms); }, setInterval(fn, ms){ timers.push(ms); },
+      navigator:{geolocation:{getCurrentPosition(ok){ ok({coords:{latitude:1,longitude:2}}); }}},
+      require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
+    vm.createContext(context); vm.runInContext(src,context); ready();
+    return {messages, urls, timers};
+  }
+  const store={};
+  // First start: nothing remembered, so it fetches, sends and remembers what it sent.
+  let r = start(store);
+  assert.equal(r.urls.length, 2);
+  assert.deepEqual(r.messages.at(-1), {UvIndex: 4});
+  // Ten minutes later: the same message again, no fetch, and the next refresh due in about twenty minutes.
+  const last = JSON.parse(store.tallboy_last_weather); last.at -= 10 * 60 * 1000;
+  store.tallboy_last_weather = JSON.stringify(last);
+  r = start(store);
+  assert.equal(r.urls.length, 0);
+  assert.deepEqual(r.messages.at(-1), {UvIndex: 4});
+  assert.ok(r.timers.length === 1 && r.timers[0] > 19 * 60 * 1000 && r.timers[0] <= 20 * 60 * 1000);
+  // Forty minutes after the last refresh: a fresh fetch.
+  last.at -= 30 * 60 * 1000; store.tallboy_last_weather = JSON.stringify(last);
+  r = start(store);
+  assert.equal(r.urls.length, 2);
+});
+runCase('an unknown saved slot ID takes the default instead of None (round 2: AR2-TAL-06)', () => {
+  const store={}, localStorage={getItem:(k)=>(k in store ? store[k] : null), setItem:(k,v)=>{store[k]=String(v);}};
+  const context={Pebble:{addEventListener(){},sendAppMessage(){}}, console:{log(){}}, localStorage,
+    require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
+  vm.createContext(context); vm.runInContext(src,context);
+  const d = JSON.parse(vm.runInContext('JSON.stringify(defaultSettings())',context));
+  store[vm.runInContext('STORAGE_KEY',context)] = JSON.stringify({wide: [99, 35, -1], colLines: [64, 63]});
+  const s = JSON.parse(vm.runInContext('JSON.stringify(loadSettings())',context));
+  assert.equal(s.wide[0], d.wide[0]);       // 99: past the last ID
+  assert.equal(s.wide[1], 35);              // the last ID is kept
+  assert.equal(s.wide[2], d.wide[2]);       // negative
+  assert.equal(s.colLines[0], d.colLines[0]);
+  assert.equal(s.colLines[1], 63);
+});
+runCase('Info set to Off fetches nothing; turning it on fetches at once (round 2: TB-LUM2-01)', () => {
+  const store={}, urls=[], handlers={};
+  const localStorage={getItem:(k)=>(k in store ? store[k] : null), setItem:(k,v)=>{store[k]=String(v);}};
+  function XHR() { this.status=200; this.responseText='{"current":{"uv_index":1}}'; }
+  XHR.prototype.open=function(method, url){ urls.push(url); };
+  XHR.prototype.send=function(){ this.onload(); };
+  const context={Pebble:{addEventListener(n, fn){ handlers[n]=fn; }, sendAppMessage(){}}, console:{log(){}}, localStorage,
+    XMLHttpRequest:XHR, setInterval(){}, setTimeout(){},
+    navigator:{geolocation:{getCurrentPosition(ok){ ok({coords:{latitude:1,longitude:2}}); }}},
+    require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
+  vm.createContext(context); vm.runInContext(src,context);
+  store[vm.runInContext('STORAGE_KEY',context)] = JSON.stringify({infoMode: 1});
+  handlers.ready();
+  assert.equal(urls.length, 0);
+  handlers.webviewclosed({response: encodeURIComponent(JSON.stringify({infoMode: 3}))});
+  assert.equal(urls.length, 2);
 });
