@@ -411,6 +411,7 @@ typedef struct {
   char text[INFO_FORMS_BUF];   // n_forms strings packed back to back, longest first (see INFO_FORMS_MAX)
   uint8_t n_forms;
   bool has_icon;
+  uint8_t steady_form;         // 1-based form that must fit every date, not just today's (0: none; see draw_info_line)
   IconFn icon_fn;
   bool is_battery;
   bool is_weather;
@@ -1432,6 +1433,18 @@ static int prv_text_w(const char *text, GFont font) {
 // (GTextOverflowModeFill ignores right and center alignment when the text is wider than its box;
 // TrailingEllipsis, used before v3.71, cut lines to "Wed, Se..." on 144 px screens.)
 // When the first form fits, the result is pixel-identical to the pre-v3.71 layout.
+// The width a form is fitted by: its own, except for a line's steady form, which is fitted by the widest date it
+// can ever show. Day & date's "SUN AUG 14" fits a 144 px stacked column on only about one day in eight (capitals
+// run wider than lower case), so the line used to switch between "SUN AUG 14" and "SUN 14" from day to day.
+// Sterling, 2026-12-15: "Always SUN 14" there. A box that can't hold the widest date now always shows the short
+// form, and a box that can (wide layouts, the larger watches) always shows the month.
+static int prv_date_worst_w(GFont font);
+static int prv_fit_w(const InfoLine *line, int f, int w, GFont font) {
+  if (f + 1 != line->steady_form) return w;
+  int worst = prv_date_worst_w(font);
+  return worst > w ? worst : w;
+}
+
 static void draw_info_line(GContext *ctx, InfoLine *line, int y,
                             int col_x, int col_w, GTextAlignment align) {
   if (line->n_forms == 0) return;
@@ -1447,7 +1460,7 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
   bool show_icon = has_icon;
   for (int f = 0; f < line->n_forms; f++) {
     int w = prv_text_w(form, font);
-    if (w + icon_w <= col_w + INFO_FIT_TOL) { pick = form; pick_w = w; break; }
+    if (prv_fit_w(line, f, w, font) + icon_w <= col_w + INFO_FIT_TOL) { pick = form; pick_w = w; break; }
     last = form;
     form += strlen(form) + 1;
   }
@@ -1456,7 +1469,7 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
     form = line->text;
     for (int f = 0; f < line->n_forms; f++) {
       int w = prv_text_w(form, font);
-      if (w <= col_w + INFO_FIT_TOL) { pick = form; pick_w = w; break; }
+      if (prv_fit_w(line, f, w, font) <= col_w + INFO_FIT_TOL) { pick = form; pick_w = w; break; }
       form += strlen(form) + 1;
     }
   }
@@ -1494,7 +1507,8 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
 // ============================================================
 // FormBuf collects the forms of one line into InfoLine.text. Forms go in longest first; a form
 // identical to the one before it, or one that would overflow the buffer, is skipped.
-typedef struct { char *buf; int cap; int used; int n; } FormBuf;
+// steady is the 1-based number of a form that must fit its box on every date, not just today's (see draw_info_line).
+typedef struct { char *buf; int cap; int used; int n; int steady; } FormBuf;
 
 static void prv_form_add(FormBuf *fb, const char *text) {
   if (fb->n >= INFO_FORMS_MAX) return;
@@ -1635,6 +1649,25 @@ static const char *s_month_names[]      = {"JAN","FEB","MAR","APR","MAY","JUN","
 static const char *s_month_names_long[] = {"January","February","March","April","May","June",
                                            "July","August","September","October","November","December"};
 
+// The widest "SUN AUG 14" in the info font: the widest day name plus the widest " AUG 28" (the digits are all the
+// same width). Glyph advances simply add up (no kerning), so 19 measurements cover all 84 day and month pairs.
+// Measured 2026-12-15: 85 px in Gothic 18 bold ("MON MAY 28"), 92 px in Gothic 24 bold ("MON MAR 28").
+// The font never changes on a watch, so this is worked out once.
+static int prv_date_worst_w(GFont font) {
+  static int s_worst = 0;
+  if (s_worst) return s_worst;
+  int day = 0, mon = 0;
+  for (int d = 0; d < 7; d++) { int w = prv_text_w(s_day_short[d], font); if (w > day) day = w; }
+  for (int m = 0; m < 12; m++) {
+    char buf[10];
+    snprintf(buf, sizeof(buf), " %s 28", s_month_names[m]);
+    int w = prv_text_w(buf, font);
+    if (w > mon) mon = w;
+  }
+  s_worst = day + mon;
+  return s_worst;
+}
+
 // Writes the forms of one option, longest first. Returns false to hide the line.
 // Philosophy: hide > mislead. Never show zeros or stale defaults.
 // The option list, names and forms are shared with Radium 2 (see docs/info-line-overflow-plan.md).
@@ -1663,6 +1696,7 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
       if (!t) return false;
       FORM(fb, "%s, %s %d", s_day_names[t->tm_wday], s_month_names_long[t->tm_mon], t->tm_mday);
       FORM(fb, "%s, %.3s %d", s_day_names[t->tm_wday], s_month_names_long[t->tm_mon], t->tm_mday);  // "Wednesday, Sep 30"
+      fb->steady = fb->n + 1;   // "SUN AUG 14" only where every date fits; elsewhere always "SUN 14"
       FORM(fb, "%s %s %02d", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
       FORM(fb, "%s %02d",    s_day_short[t->tm_wday], t->tm_mday);
       break;
@@ -1674,6 +1708,7 @@ static bool prv_slot_forms(FormBuf *fb, SlotType slot, struct tm *t) {
         FORM(fb, "%s %s %02d" DOT "%d %c", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday, tu, u);
         FORM(fb, "%s %02d" DOT "%d %c",    s_day_short[t->tm_wday], t->tm_mday, tu, u);
       }
+      fb->steady = fb->n + 1;   // as in SLOT_DAY_DATE
       FORM(fb, "%s %s %02d", s_day_short[t->tm_wday], s_month_names[t->tm_mon], t->tm_mday);
       FORM(fb, "%s %02d",    s_day_short[t->tm_wday], t->tm_mday);
       break;
@@ -1987,9 +2022,10 @@ static int build_lines(InfoLine *lines, int max, int *slots, const uint8_t *cols
     SlotType slot = (SlotType)slots[i];
     if (slot == SLOT_EMPTY) continue;
     InfoLine *line = &lines[count];
-    FormBuf fb = { line->text, sizeof(line->text), 0, 0 };
+    FormBuf fb = { line->text, sizeof(line->text), 0, 0, 0 };
     if (!prv_slot_forms(&fb, slot, t)) continue;
     line->n_forms = (uint8_t)fb.n;
+    line->steady_form = (uint8_t)fb.steady;
     bool ib, iw, id; int ie;
     line->icon_fn    = prv_slot_icon(slot, &ib, &iw, &id, &ie);
     line->is_battery = ib; line->is_weather = iw; line->is_debug_sq = id; line->icon_extra = ie;

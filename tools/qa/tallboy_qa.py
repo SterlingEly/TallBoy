@@ -143,6 +143,13 @@ SCENARIOS = {
     # Sun times follow a 24h watch.
     "sun_24h": dict(info=STACK_R, clock="24h", stack=[DAY_DATE, SUN_TIMES, SUNRISE, SUNSET, WEATHER, EMPTY, EMPTY, EMPTY],
                     when=datetime.datetime(2026, 9, 30, 18, 30, tzinfo=TZ)),
+    # 2026-12-15 "Always SUN 14": Friday, July 10 is one of the few dates whose "FRI JUL 10" squeezes into a 144 px
+    # stacked line. Narrow lines must still read "FRI 10" (the short form is picked by the widest date, so it never
+    # changes from day to day); the wide layout and the larger watches keep the month.
+    "stack_sun14": dict(info=STACK_L, stack=[DAY_DATE, DAY_DATE_TEMP, STEPS, PACE, EMPTY, EMPTY, EMPTY, EMPTY],
+                        when=datetime.datetime(2026, 7, 10, 10, 8, tzinfo=TZ)),
+    "wide_sun14": dict(info=WIDE, wide=[DAY_DATE, DAY_DATE_TEMP, EMPTY, STEPS, PACE, EMPTY],
+                       when=datetime.datetime(2026, 7, 10, 10, 8, tzinfo=TZ)),
 }
 
 # Wide layout with every split of lines above and below the digits, "split_<above>_<below>" (Sterling, 2026-12-09:
