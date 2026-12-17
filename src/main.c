@@ -1379,23 +1379,70 @@ static void prv_round_bezel_clamp(int bound, int h_col, int cy, int *h_out, int 
   if (h < 2) h = 2;
   *h_out = h; *cy_out = top + h / 2;
 }
+// Each side of the digits has its own edge (Sterling, 2026-12-17: "the digits don't need to distort
+// symmetrically top and bottom. The info lines should push up or down the digits bounds separately").
+// A side with something next to it (info lines, or the Quick View peek below) gets one flat edge for
+// every column: the inner columns' edge, pulled in where needed so the shorter outer columns reach it
+// too. Before, each column was centred on the zone and simply capped at its bezel bound, so the outer
+// columns ended short of the inner ones and the edge stepped along the curve (most visible on Time
+// Round with a line above and below). A side with nothing next to it still follows the curve.
+//   flat_top / flat_bot  which sides are pushed
+//   h, cy, obs_bot       the shared animation height, the zone centre, the lowest y allowed (peek)
+// Out: the flat top and bottom y (each used only when its side is pushed).
+static void prv_round_flat_edges(bool flat_top, bool flat_bot, int h, int cy, int obs_bot,
+                                 int *ref_top, int *ref_bot) {
+  int mid = SCREEN_H / 2;
+  int ih, ic;
+  prv_round_bezel_clamp(ROUND_INNER_H, prv_round_col_h(h, ROUND_INNER_H, s_target_h), cy, &ih, &ic);
+  int top = ic - ih / 2, bot = top + ih;
+  if (flat_top && top < mid - ROUND_OUTER_H / 2) top = mid - ROUND_OUTER_H / 2;   // outer columns reach it
+  if (flat_bot && bot > mid + ROUND_OUTER_H / 2) bot = mid + ROUND_OUTER_H / 2;
+  if (flat_bot && bot > obs_bot) bot = obs_bot;
+  *ref_top = top; *ref_bot = bot;
+}
+// Places one column (bezel bound `bound`, wanted height h_col) against the flat edge(s). The column keeps
+// its own height where its bezel band allows and gives up height only at the side that is not pushed.
+// With neither side pushed it leaves *h_io / *cy_io as prv_round_bezel_clamp set them.
+static void prv_round_flat_col(bool flat_top, bool flat_bot, int ref_top, int ref_bot,
+                               int bound, int h_col, int *h_io, int *cy_io) {
+  if (!flat_top && !flat_bot) return;
+  int mid = SCREEN_H / 2;
+  int band_top = mid - bound / 2, band_bot = mid + bound / 2;
+  int top, bot;
+  if (flat_top && flat_bot) { top = ref_top; bot = ref_bot; }
+  else if (flat_bot)        { bot = ref_bot; top = bot - h_col; }
+  else                      { top = ref_top; bot = top + h_col; }
+  if (top < band_top) top = band_top;
+  if (bot > band_bot) bot = band_bot;
+  int hh = (bot - top) & ~1;            // even, as draw_digit_vec wants; the odd pixel goes to the free side
+  if (hh < 2) hh = 2;
+  *h_io  = hh;
+  *cy_io = flat_bot ? (bot - hh / 2) : (top + hh / 2);
+}
 static void draw_digits_full_round(GContext *ctx, int h_tens, int h_ones, int m_tens, int m_ones,
                                     int h, int cy, int dx, int dy,
                                     int ub_top, int ub_bot, int obs_bot,
+                                    bool flat_top, bool flat_bot,
                                     GColor col_h, GColor col_m, GColor col_colon) {
   const int dv[4] = { h_tens, h_ones, m_tens, m_ones };
+  int ref_top, ref_bot;
+  prv_round_flat_edges(flat_top, flat_bot, h, cy, obs_bot, &ref_top, &ref_bot);
   for (int d = 0; d < 4; d++) {
     int x, bound, hc, cc;
     prv_round_full_col(d, &x, &bound);
     int hb, cb;
-    prv_round_bezel_clamp(bound, prv_round_col_h(h, bound, s_target_h), cy, &hb, &cb);
+    int h_col = prv_round_col_h(h, bound, s_target_h);
+    prv_round_bezel_clamp(bound, h_col, cy, &hb, &cb);
+    prv_round_flat_col(flat_top, flat_bot, ref_top, ref_bot, bound, h_col, &hb, &cb);
     prv_round_fit(hb, cb, obs_bot, &hc, &cc);
     graphics_context_set_fill_color(ctx, d < 2 ? col_h : col_m);
     draw_digit_vec(ctx, dv[d], x, cc, hc, dx, dy);
   }
-  // The colon takes the inner columns' height, as before.
+  // The colon takes the inner columns' height and place, as before.
   int hi, ci, hb, cb;
-  prv_round_bezel_clamp(ROUND_INNER_H, prv_round_col_h(h, ROUND_INNER_H, s_target_h), cy, &hb, &cb);
+  int h_in = prv_round_col_h(h, ROUND_INNER_H, s_target_h);
+  prv_round_bezel_clamp(ROUND_INNER_H, h_in, cy, &hb, &cb);
+  prv_round_flat_col(flat_top, flat_bot, ref_top, ref_bot, ROUND_INNER_H, h_in, &hb, &cb);
   prv_round_fit(hb, cb, obs_bot, &hi, &ci);
   draw_colon_vec(ctx, COLON_SLOT_X - prv_lz_row_shift(), ci, hi, dx, dy, ub_top, ub_bot, col_colon);
 }
@@ -2538,11 +2585,12 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     // On round, center digits at the true midpoint of the unobstructed area.
     // The outer/inner heights differ per column, so MARGIN_OUTER + h/2 would be off-center.
     // v3.70: tops stay pinned to the full-screen layout; a Timeline peek only lifts the digit bottoms
-    // (obs_bot minus HALF_UNIT). Wide / stacked ignore the peek (prv_view_bounds is the full screen).
+    // (obs_bot minus HALF_UNIT), to one flat line (prv_round_flat_edges). Wide / stacked ignore the
+    // peek (prv_view_bounds is the full screen).
     int cy = ub_top + ub_h / 2;
     int lim = obs_bot - HALF_UNIT;
-    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, lim, s_shadow_h, s_shadow_m, s_shadow_colon);
-    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, 0, 0, ub_top, ub_bot, lim, s_fg_hr, s_fg_mn, s_fg_colon);
+    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, lim, false, obs_bot < SCREEN_H, s_shadow_h, s_shadow_m, s_shadow_colon);
+    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, 0, 0, ub_top, ub_bot, lim, false, obs_bot < SCREEN_H, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
     int cy = ub_top + MARGIN_OUTER + s_target_h / 2;
     draw_digits_full(ctx, h_tens, h_ones, m_tens, m_ones, s_h, cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, s_shadow_h, s_shadow_m, s_shadow_colon);
@@ -2587,8 +2635,8 @@ static void draw_layer(Layer *layer, GContext *ctx) {
       int half = prv_round_chord_half(y, y + INFO_GLYPH_H) - UNIT;
       if (half > 10) draw_info_line(ctx, &s_below_lines[i], y + slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter);
     }
-    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, s_shadow_h, s_shadow_m, s_shadow_colon);
-    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, s_fg_hr, s_fg_mn, s_fg_colon);
+    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, an > 0, bn > 0 || quick_view, s_shadow_h, s_shadow_m, s_shadow_colon);
+    draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, an > 0, bn > 0 || quick_view, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
     int an = build_lines(s_above_lines, WIDE_LINES, above_s, WIDE_LINE_COLS(0), 3, tm_now);
     int bn = build_lines(s_below_lines, WIDE_LINES, below_s, WIDE_LINE_COLS(3), 3, tm_now);
