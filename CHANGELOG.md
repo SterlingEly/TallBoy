@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Install from the phone (2026-12-21; build check, docs)
+- **`wscript` now stops the build if the manifest has no `resources` block.** The Pebble app on iPhone refuses such a `.pbw` with "error side loading app" (Bar Graph hit it; an empty block fixed it). PROJECT_CONTEXT notes how to install a `.pbw` straight from the phone.
+
 ### Round: each side pushes its own digit edge (2026-12-17; built 7/7, emulator only)
 - Wide mode on Round 2 and Time Round: a side with info lines next to it, or the Quick View peek below, now gets one flat digit edge for all four columns. Before, each column was centred and capped at its own bezel bound, so the shorter outer digits ended early and the edge stepped along the curve (most visible on Time Round with a line each side). A side with nothing next to it still follows the curve. Top and bottom are pushed separately, as on the rects (Sterling: "the digits don't need to distort symmetrically top and bottom"). Round 2 Quick View already cut every digit at the peek and looks the same.
 
