@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Quicker stacked switch and minute change (2026-12-22; internal v3.82)
+- **The split into a stacked layout and the merge back now take about 0.8 s** (510 + 290 ms), down from 0.94 s. Sterling, on the wrist: "Tallboy stacked switch def could be a lil bit faster."
+- **The minute change now takes about 0.86 s down and back up** (13 frames of 33 ms each way), down from 1 s. Sterling: "Time change too." Other moves keep their timing.
+
 ### Permissions explained; rounded position for weather (2026-12-22; internal v3.81)
 - **Store listing and README now say what each permission is for** (Health, Location, Internet). Sterling asked for "a user-friendly note as to what each is used for"; the Pebble phone app has no field for a note per permission (the SDK's manifest only takes a label for permissions a plugin defines), so the note lives in the listing and README.
 - **Nothing dropped:** all three are used (health metrics on the watch; location and Internet only for Open-Meteo weather, UV, air quality and sun times). Internet was already limited to the two Open-Meteo hosts.

@@ -287,12 +287,14 @@ typedef enum {
 // previews that drew faster than a watch does, and read as far too quick (Sterling, Dec 12), so the times are
 // back at the wrist's old pace: 33 ms a frame (800 + 460 ms). On the wrist (Dec 22) that felt slow next to the
 // older builds (v3.70, v3.74), whose 10 ms timer let the watch draw as fast as it could: Sterling asked for "a bit
-// faster, closer to old version", so the split now takes about three quarters of that time, 25 ms a frame.
+// faster, closer to old version", so the split took about three quarters of that time (600 + 340 ms). Later the
+// same day: "Tallboy stacked switch def could be a lil bit faster", so it is about 15% quicker again, 0.8 s in all
+// (510 + 290 ms, about 21 ms a frame). Still slower than the Dec 11 emulator times that read as too quick.
 #define SPLIT_V_FRAMES  24
 #define SPLIT_H_FRAMES  14
-#define SPLIT_V_MS      600
-#define SPLIT_H_MS      340
-#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 24 ms: the timer between split frames
+#define SPLIT_V_MS      510
+#define SPLIT_H_MS      290
+#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 20 ms: the timer between split frames
 
 // The wide info lines slide in over a set time while the digits blink down to the wide size.
 #define INFO_SLIDE_FRAMES  12
@@ -310,8 +312,8 @@ static int prv_lerp_h(int a, int b, int step) {
   return a + ((b - a) * step) / SPLIT_H_FRAMES;
 }
 
-// Frame timers. A minute change wakes every MINUTE_FRAME_MS, about 30 frames a second: the same 1 s down and back
-// up as before in half the wakeups and redraws (round 2 review, 2026-12-13: TB-CDU-02; it woke every 16 ms until
+// Frame timers. A minute change wakes every MINUTE_FRAME_MS, about 30 frames a second: the same duration down and
+// back up as before in half the wakeups and redraws (round 2 review, 2026-12-13: TB-CDU-02; it woke every 16 ms until
 // then). Layout moves still wake every ANIM_STEP_MS, as tuned on the wrist (TB-LUM2-06 waits on the wrist test).
 // Between minutes nothing runs: the face redraws once a minute on the tick, and shake, Quick View, battery and
 // Bluetooth redraw on their own events.
@@ -320,8 +322,10 @@ static int prv_lerp_h(int a, int b, int step) {
 // Every height move (down, then back up) takes a set number of steps however far it goes, so each watch
 // and layout takes the same time (Sterling, 2026-12-08). Until then the steps were fixed pixels, so chalk,
 // the 144 px rects and the shorter stacked rows all finished well before gabbro's tall full digits.
-#define MINUTE_CHANGE_MS  1000                                       // a minute change, down and back up
-#define MINUTE_MOVE_STEPS ((MINUTE_CHANGE_MS / 2) / MINUTE_FRAME_MS) // 15 steps each way
+// The minute change was 1 s; on the wrist (Sterling, 2026-12-22, "Time change too", with the stacked switch)
+// it is a little quicker: 13 frames of 33 ms each way, about 0.86 s down and back up.
+#define MINUTE_CHANGE_MS  860                                        // a minute change, down and back up
+#define MINUTE_MOVE_STEPS ((MINUTE_CHANGE_MS / 2) / MINUTE_FRAME_MS) // 13 steps each way
 #define LAYOUT_MOVE_STEPS 12                                         // a layout change (shake, return): 12 steps each way
 #define LAYOUT_MOVE_MS    400                                        // ...over 0.4 s, the wrist's old pace (see SPLIT_V_MS)
 #define ANIM_SNAP_MS      80
