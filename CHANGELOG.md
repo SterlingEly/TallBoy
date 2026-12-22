@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Wrist-set move times, and the times now hold on a watch (2026-12-22; internal v3.83)
+- **Sterling's times from the wrist** ("Maybe .6 sec? (So .3 x 2 for wide and .4 & .2 for stacked??) Tallboy time change should be a bit faster. Maybe .5?"): the stacked switch is 0.6 s (0.4 s vertical, 0.2 s sideways; was 0.8 s), the wide and shake layout moves 0.6 s (0.3 s down, 0.3 s up; was 0.8 s), the wide info lines slide in over 0.3 s, and the minute change 0.5 s down and back up (was 0.86 s).
+- **The times are now what the watch shows (TB-LUM2-06).** Each move's timer now wakes once per frame, and a frame is never drawn before the clock says it is due. Before, layout moves woke every 16 ms with frames 33 ms apart and drew a frame on every wake, so the wide move could finish in about half its set time. A wide move may feel a touch slower than the last build even though its set time dropped, because it no longer runs early.
+
 ### Quicker stacked switch and minute change (2026-12-22; internal v3.82)
 - **The split into a stacked layout and the merge back now take about 0.8 s** (510 + 290 ms), down from 0.94 s. Sterling, on the wrist: "Tallboy stacked switch def could be a lil bit faster."
 - **The minute change now takes about 0.86 s down and back up** (13 frames of 33 ms each way), down from 1 s. Sterling: "Time change too." Other moves keep their timing.

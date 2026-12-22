@@ -289,16 +289,17 @@ typedef enum {
 // older builds (v3.70, v3.74), whose 10 ms timer let the watch draw as fast as it could: Sterling asked for "a bit
 // faster, closer to old version", so the split took about three quarters of that time (600 + 340 ms). Later the
 // same day: "Tallboy stacked switch def could be a lil bit faster", so it is about 15% quicker again, 0.8 s in all
-// (510 + 290 ms, about 21 ms a frame). Still slower than the Dec 11 emulator times that read as too quick.
-#define SPLIT_V_FRAMES  24
-#define SPLIT_H_FRAMES  14
-#define SPLIT_V_MS      510
-#define SPLIT_H_MS      290
-#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 20 ms: the timer between split frames
+// (510 + 290 ms). Later still (Sterling, 2026-12-22, from the wrist): "Maybe .6 sec? ... .4 & .2 for stacked",
+// so 0.6 s in all. Both parts use 20 ms frames, so the timer and the clock agree (see ANIMATION CLOCK).
+#define SPLIT_V_FRAMES  20
+#define SPLIT_H_FRAMES  10
+#define SPLIT_V_MS      400
+#define SPLIT_H_MS      200
+#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 20 ms: the timer between split frames, both parts
 
 // The wide info lines slide in over a set time while the digits blink down to the wide size.
 #define INFO_SLIDE_FRAMES  12
-#define INFO_SLIDE_MS      400    // the same time as one way of a layout move (LAYOUT_MOVE_MS)
+#define INFO_SLIDE_MS      300    // the same time as one way of a layout move (LAYOUT_MOVE_MS)
 #define INFO_SLIDE_DIST    (UNIT * 4)
 
 static int prv_lerp_v(int a, int b, int step) {
@@ -312,22 +313,27 @@ static int prv_lerp_h(int a, int b, int step) {
   return a + ((b - a) * step) / SPLIT_H_FRAMES;
 }
 
-// Frame timers. A minute change wakes every MINUTE_FRAME_MS, about 30 frames a second: the same duration down and
-// back up as before in half the wakeups and redraws (round 2 review, 2026-12-13: TB-CDU-02; it woke every 16 ms until
-// then). Layout moves still wake every ANIM_STEP_MS, as tuned on the wrist (TB-LUM2-06 waits on the wrist test).
+// Frame timers. Every move wakes once per frame, at its own frame period: a minute change every MINUTE_FRAME_MS
+// (round 2 review, 2026-12-13: TB-CDU-02; it woke every 16 ms until then), a layout move every
+// LAYOUT_MOVE_MS / LAYOUT_MOVE_STEPS. Until 2026-12-22 layout moves woke every 16 ms while their
+// frames were 33 ms apart, and since every wake drew the next frame, a 0.8 s move could finish in about half that
+// on a watch (TB-LUM2-06). Now the timer matches the frames and the clock never runs ahead, so the times below are
+// what the eye sees.
 // Between minutes nothing runs: the face redraws once a minute on the tick, and shake, Quick View, battery and
 // Bluetooth redraw on their own events.
-#define ANIM_STEP_MS      16
-#define MINUTE_FRAME_MS   33
+#define MINUTE_FRAME_MS   ((MINUTE_CHANGE_MS / 2) / MINUTE_MOVE_STEPS)   // 31 ms
 // Every height move (down, then back up) takes a set number of steps however far it goes, so each watch
 // and layout takes the same time (Sterling, 2026-12-08). Until then the steps were fixed pixels, so chalk,
 // the 144 px rects and the shorter stacked rows all finished well before gabbro's tall full digits.
-// The minute change was 1 s; on the wrist (Sterling, 2026-12-22, "Time change too", with the stacked switch)
-// it is a little quicker: 13 frames of 33 ms each way, about 0.86 s down and back up.
-#define MINUTE_CHANGE_MS  860                                        // a minute change, down and back up
-#define MINUTE_MOVE_STEPS ((MINUTE_CHANGE_MS / 2) / MINUTE_FRAME_MS) // 13 steps each way
-#define LAYOUT_MOVE_STEPS 12                                         // a layout change (shake, return): 12 steps each way
-#define LAYOUT_MOVE_MS    400                                        // ...over 0.4 s, the wrist's old pace (see SPLIT_V_MS)
+// The minute change was 1 s, then 0.86 s; on the wrist (Sterling, 2026-12-22): "Tallboy time change should be a bit
+// faster. Maybe .5?", so 0.5 s down and back up: 8 frames of 31 ms each way. (The full view adds its small
+// overshoot snap, ANIM_SNAP_MS, at the end.)
+#define MINUTE_CHANGE_MS  500                                        // a minute change, down and back up
+#define MINUTE_MOVE_STEPS 8                                          // frames each way
+// A layout change (shake, return, wide): 12 steps each way over 0.3 s, 0.6 s down and back up (Sterling,
+// 2026-12-22: "Maybe .6 sec? (So .3 x 2 for wide"; it was 0.4 s each way).
+#define LAYOUT_MOVE_STEPS 12
+#define LAYOUT_MOVE_MS    300
 #define ANIM_SNAP_MS      80
 #define ANIM_OVERSHOOT    UNIT
 #define ANTICIPATION_PX   HALF_UNIT
@@ -2756,14 +2762,18 @@ static AnimClock s_slide_clock;   // the wide info slide
 
 static void __attribute__((noinline)) prv_clock_start(AnimClock *c) { time_ms(&c->sec, &c->ms); }
 
-// The frame a move should show now: at least `frame + 1`, more if the clock says the watch has fallen behind.
+// The frame a move should show now: the frame the clock says is due, rounded to the nearest, so a timer that
+// wakes a millisecond early still draws its frame; more than one step if the watch has fallen behind; never ahead
+// of the clock (until 2026-12-22 every wake drew at least the next frame, so a timer faster than the frames ran
+// the move early: TB-LUM2-06). The first call draws frame 1 at once, so a move starts on its first wake.
 // period_ms is the move's time over its frame count. 32-bit safe: a move lasts at most a few seconds.
 static int __attribute__((noinline)) prv_clock_frame(const AnimClock *c, int frame, int period_ms) {
   time_t sec; uint16_t ms;
   time_ms(&sec, &ms);
   int elapsed = (int)(sec - c->sec) * 1000 + (int)ms - (int)c->ms;
-  int due = elapsed / period_ms;
-  return due > frame + 1 ? due : frame + 1;
+  int due = (elapsed + period_ms / 2) / period_ms;
+  if (due < 1) due = 1;
+  return due > frame ? due : frame;
 }
 
 static void timer_cb(void *data);
@@ -2777,8 +2787,8 @@ static int prv_ease_share(int k, int n) {
   int t = k * 1000 / n;
   return t * t / 1000 * (3000 - 2 * t) / 1000;
 }
-// How long until a move's next frame: MINUTE_FRAME_MS in a minute change, ANIM_STEP_MS in a layout move.
-static uint32_t prv_move_wait(void) { return s_minute_anim ? MINUTE_FRAME_MS : ANIM_STEP_MS; }
+// How long until a move's next frame: one frame period of the move that is running.
+static uint32_t prv_move_wait(void) { return s_minute_anim ? MINUTE_FRAME_MS : LAYOUT_MOVE_MS / LAYOUT_MOVE_STEPS; }
 // One step of a move of s_h toward `to`. A move starts when s_ease_idx is 0 and always takes the same
 // time on the animation clock (a minute change: MINUTE_MOVE_STEPS frames of MINUTE_FRAME_MS; a layout change:
 // LAYOUT_MOVE_STEPS frames over LAYOUT_MOVE_MS), so a short move is simply slower. True on the last step.
@@ -3003,7 +3013,7 @@ static void timer_cb(void *data) {
       else { s_h = s_target_h; s_phase = PHASE_DONE; layer_mark_dirty(s_canvas_layer); } break;
     case PHASE_LAUNCH:   // the launch runs on its own timer (prv_launch_step), never this one
     case PHASE_DONE:
-      if (s_info_slide_dir != 0) schedule(SPLIT_MS);
+      if (s_info_slide_dir != 0) schedule(INFO_SLIDE_MS / INFO_SLIDE_FRAMES);
       break;
   }
 }
