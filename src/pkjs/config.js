@@ -227,10 +227,13 @@ module.exports = {
           + K.radios('inv', [{ label: 'White on black', value: 0 }, { label: 'Black on white', value: 1 }], s.invert));
 
     var body = K.header('TallBoy')
-      + (clock24h === true ? '' : K.section('Time', time))   // 12-hour only (Sterling, 2026-12-11: "Hide it")
       + K.section('Info Display', infoDisplay)
       + K.section('Info Lines', lines, 'info-lines')
       + look
+      // Time sits low in the menu (Sterling, 2026-12-22: "let's move it lower in the menu"): it holds
+      // only the leading zero switch, which most people set once. 12-hour watches only
+      // (Sterling, 2026-12-11: "Hide it" on 24-hour watches).
+      + (clock24h === true ? '' : K.section('Time', time))
       + K.section('Alerts', alerts);
 
     // Page script. Values the page doesn't show (theme colors on a black & white watch, invert on a color one)

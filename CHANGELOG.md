@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Time section moved lower in the settings (2026-12-22; internal v3.80)
+- **The Time section (the one Leading zero switch) now sits just above Alerts**, near the bottom of the settings page, instead of first. Sterling: "I don't totally hate killing the leading zero, but I don't love it either: let's move it lower in the menu." Same setting and saved value; still shown only on 12-hour watches.
+
 ### Simpler leading zero control, tidier picker headings (2026-12-22; settings kit 9; internal v3.79)
 - **Leading zero is now one switch** ("Leading zero", on by default: on shows 08:04, off shows 8:04) instead of two buttons labelled "08:04" and "8:04". Sterling: "The leading zero selector could be simpler/clearer". Same setting and saved value as before.
 - **Info line picker headings are now "── ACTIVITY"**, with no rule after the name: the trailing rule ended at a different place for each group and wrapped onto its own line after "SUN & LIGHT" in the iPhone picker. Sterling liked the separators; this keeps them and stops the wrap.
