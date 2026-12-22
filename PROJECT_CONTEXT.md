@@ -55,7 +55,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 | Build | Date | Public / internal | Commit | Notes |
 |---|---|---|---|---|
 | 1 | 2026-12-21 | v1.0 / v3.75 | `e7e310b` | First build installed on the watch from the phone. |
-| 2 | 2026-12-22 | v1.0 / v3.76 | (this commit) | Settings kit 8: presets four across, color tree with +/- boxes on the left and group lines. |
+| 2 | 2026-12-22 | v1.0 / v3.76 | `bbe090d` | Settings kit 8: presets four across, color tree with +/- boxes on the left and group lines. |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
