@@ -61,7 +61,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 | 5 | 2026-12-22 | v1.0 / v3.79 | `0ddbef8` | Leading zero is one switch; info line picker headings keep only the leading rule. |
 | 6 | 2026-12-22 | v1.0 / v3.80 | `5d348d1` | Time section (Leading zero) moved down, just above Alerts. |
 | 7 | 2026-12-22 | v1.0 / v3.81 | `68a3dba` | Open-Meteo gets a rounded position (about 1 km); permissions explained in the listing and README. |
-| 8 | 2026-12-22 | v1.0 / v3.82 | (this commit) | Quicker stacked switch (0.8 s, was 0.94 s) and minute change (0.86 s, was 1 s). |
+| 8 | 2026-12-22 | v1.0 / v3.82 | `86dc7dc` | Quicker stacked switch (0.8 s, was 0.94 s) and minute change (0.86 s, was 1 s). |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
