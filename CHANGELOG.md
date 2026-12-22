@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### The colon is never the most prominent part (2026-12-22; internal v3.78)
+- **On the two-tone Special presets (Inferno to Fire & Ice), the colon now takes a third, quieter color** instead of white: the mix of the hour and minute colors, a step or two darker, so it always reads less strongly than either digit (for example dark red on Inferno, grey on Fire & Ice). Sterling's rule: "the colon should not be the most prominent element on the faces (that should be the digits… or digits and colon)"; with two digit colors, "that color can use a third theme color that's less prominent than the digits".
+
 ### Faster split into stacked (2026-12-22; internal v3.77)
 - **The split from the full time to a stacked layout, and the merge back, now take about 0.94 s instead of 1.26 s** (600 + 340 ms, 25 ms a frame). Sterling, on the wrist: "the tallboy stacked transition animation should be a bit faster, closer to old version." Other moves keep their timing.
 

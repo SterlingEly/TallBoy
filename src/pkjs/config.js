@@ -40,7 +40,10 @@ var COLOR_KEYS = ['colBg', 'colDigH', 'colColon', 'colDigM', 'colShadow', 'colSh
 // the colon. White colons with muted digits is weird"; until then the digits took the lit colors, often pale or
 // dark shades, beside a white colon). The Special row (indexes 24-31) is the exception: those themes are built on
 // two bright accents, so their hours and minutes keep the theme's lit colors (falling back to the time color if
-// one is under 3:1 on the background), with the colon in the time color.
+// one is under 3:1 on the background). Their colon can't match both, and the rule (Sterling, 2026-12-22) is that
+// the colon is never the most prominent element: the digits are. So it takes a third, quieter color, quietColon()
+// below: the mix of the two digit colors, one Pebble step darker (lighter on a light background) until it reads
+// less strongly than either digit.
 // Every info line takes the theme's inner info-line tint (or the outer one, or the time
 // color, if that is under 3:1 on the background); the shadow the unlit shades, the hour's behind the hours and
 // colon and the minute's behind the minutes, for a little depth. A preset sets every line alike; each line can
@@ -57,6 +60,28 @@ function readable(bg) {   // the first color that reads on bg at 3:1 or more; th
   for (var i = 1; i < arguments.length - 1; i++) if (contrast(arguments[i], bg) >= 3) return arguments[i];
   return arguments[arguments.length - 1];
 }
+// Pebble colors have four levels a channel (00, 55, aa, ff). step() moves each channel one level toward black
+// (dir -1) or white (+1); snap() rounds a mixed color to the nearest Pebble color.
+function snap(v) { return Math.round(v / 85) * 85; }
+function toHex(r, g, b) { return '#' + [r, g, b].map(function(v) { return ('0' + v.toString(16)).slice(-2); }).join(''); }
+function rgb(hex) { var n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function step(hex, dir) {
+  var c = rgb(hex).map(function(v) { return Math.max(0, Math.min(255, v + dir * 85)); });
+  return toHex(c[0], c[1], c[2]);
+}
+// The colon for a two-tone time: less prominent than both digits (lower contrast on the background than either),
+// but still there (at least 1.5:1). Starts from the mix of the two digit colors, stepped toward the background.
+function quietColon(bg, h, m) {
+  var a = rgb(h), b = rgb(m), dir = lum(bg) < 0.5 ? -1 : 1;
+  var c = toHex(snap((a[0] + b[0]) / 2), snap((a[1] + b[1]) / 2), snap((a[2] + b[2]) / 2));
+  var limit = Math.min(contrast(h, bg), contrast(m, bg));
+  for (var i = 0; i < 4 && contrast(c, bg) >= limit * 0.6; i++) {
+    var next = step(c, dir);
+    if (contrast(next, bg) < 1.5) break;
+    c = next;
+  }
+  return c;
+}
 var SPECIAL_FROM = 24;   // first theme of the Special row (THEMES is four rows of eight)
 var PRESETS = K.THEMES.map(function(t, i) {
   var p = (i === 3)
@@ -66,6 +91,7 @@ var PRESETS = K.THEMES.map(function(t, i) {
         colDigH: i >= SPECIAL_FROM ? readable(t.bg, t.lH, t.tt) : t.tt,
         colDigM: i >= SPECIAL_FROM ? readable(t.bg, t.lM, t.tt) : t.tt,
         colColon: t.tt, colShadow: t.dH, colShColon: t.dH, colShM: t.dM };
+  if (i >= SPECIAL_FROM && p.colDigH !== p.colDigM) p.colColon = quietColon(t.bg, p.colDigH, p.colDigM);
   var info = (i === 3) ? '#ffffff' : readable(t.bg, t.l2, t.l1, t.tt);
   LINE_KEYS.forEach(function(k) { p[k] = info; });
   return p;
