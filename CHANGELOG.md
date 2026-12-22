@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Presets: the digits match the colon (2026-12-22; internal v3.76)
+- **Picking a preset now colors both digits and the colon in the theme's time color** (white on dark themes, black on light ones). Sterling, comparing the themes on the faces page: "the digits should stand out and be the same color as the colon. White colons with muted digits is weird." Before, the digits took the theme's lit colors (pale or dark shades on most themes) beside a white colon. The Special row (Inferno to Fire & Ice), built on two bright accents, keeps its two-tone digits. Only what a preset sets changes; saved colors stay until you pick a preset.
+
 ### Settings page: presets four across, clearer color tree (2026-12-22; settings kit 8; internal v3.76)
 - **Presets show four to a row** (two rows per group), so names like "Scarlet" and "Midnight" fit; eight across cut them short. Sterling, comparing the old and new pages on his phone: "color themes def should be a 4 column x 2 row grid".
 - **The color tree combines the two earlier looks**, at his word: the +/- box is back on the left of each row that folds (it reads "−" when open) and an open group draws a thin line down its side, from the older page; the capital top-level rows on their own shade and the diagonal split swatches stay, from the newer one. The kit is shared, so Radium 2, TallBoy and Bar Graph 2 change together.

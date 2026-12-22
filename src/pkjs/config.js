@@ -35,9 +35,13 @@ var COLOR_KEYS = ['colBg', 'colDigH', 'colColon', 'colDigM', 'colShadow', 'colSh
 
 // ------------------------------------------------------------
 // PRESETS for the Standard colors: the 32 shared themes in settings_kit.js (THEMES), mapped onto TallBoy's colors.
-// The digits are the time, so they take the theme's lit colors (hours and minutes may differ in hue, as on
-// Radium); a lit color too close to the background (under 3:1) falls back to the time color, white or black.
-// The colon takes the time color; every info line the theme's inner info-line tint (or the outer one, or the time
+// The digits and the colon take the theme's time color (white on dark themes, black on light ones), so the time
+// stands out and reads as one piece (Sterling, 2026-12-22: "the digits should stand out and be the same color as
+// the colon. White colons with muted digits is weird"; until then the digits took the lit colors, often pale or
+// dark shades, beside a white colon). The Special row (indexes 24-31) is the exception: those themes are built on
+// two bright accents, so their hours and minutes keep the theme's lit colors (falling back to the time color if
+// one is under 3:1 on the background), with the colon in the time color.
+// Every info line takes the theme's inner info-line tint (or the outer one, or the time
 // color, if that is under 3:1 on the background); the shadow the unlit shades, the hour's behind the hours and
 // colon and the minute's behind the minutes, for a little depth. A preset sets every line alike; each line can
 // then be changed on its own. TallBoy's own Classic (white on black) takes the theme list's Classic slot.
@@ -53,11 +57,14 @@ function readable(bg) {   // the first color that reads on bg at 3:1 or more; th
   for (var i = 1; i < arguments.length - 1; i++) if (contrast(arguments[i], bg) >= 3) return arguments[i];
   return arguments[arguments.length - 1];
 }
+var SPECIAL_FROM = 24;   // first theme of the Special row (THEMES is four rows of eight)
 var PRESETS = K.THEMES.map(function(t, i) {
   var p = (i === 3)
     ? { label: 'Classic', colBg: '#000000', colDigH: '#ffffff', colDigM: '#ffffff', colColon: '#ffffff',
         colShadow: '#000000', colShColon: '#000000', colShM: '#000000' }
-    : { label: t.label, colBg: t.bg, colDigH: readable(t.bg, t.lH, t.tt), colDigM: readable(t.bg, t.lM, t.tt),
+    : { label: t.label, colBg: t.bg,
+        colDigH: i >= SPECIAL_FROM ? readable(t.bg, t.lH, t.tt) : t.tt,
+        colDigM: i >= SPECIAL_FROM ? readable(t.bg, t.lM, t.tt) : t.tt,
         colColon: t.tt, colShadow: t.dH, colShColon: t.dH, colShM: t.dM };
   var info = (i === 3) ? '#ffffff' : readable(t.bg, t.l2, t.l1, t.tt);
   LINE_KEYS.forEach(function(k) { p[k] = info; });
