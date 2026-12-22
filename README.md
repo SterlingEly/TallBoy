@@ -99,6 +99,16 @@ Weather, UV and AQI data ages out after 3 hours without a phone update. Sunrise 
 
 ---
 
+## Permissions
+
+The Pebble phone app asks for these when the face is installed. It has no place for a note on each, so this is what they are for:
+
+- **Health:** steps, distance, calories, heart rate and sleep for the info lines and the pace colors. Read on the watch.
+- **Location:** weather, UV, air quality, sunrise and sunset. Only a position rounded to two decimals (about 1 km) is sent to Open-Meteo, about every 30 minutes, and not at all with Info set to Off.
+- **Internet:** Open-Meteo only (`api.open-meteo.com` and `air-quality-api.open-meteo.com`), declared that narrowly in the manifest. No account, ads or tracking.
+
+---
+
 ## Target platforms
 
 All 7 Pebble platforms: aplite, basalt, chalk, diorite, emery, flint, gabbro.

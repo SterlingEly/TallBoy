@@ -4,6 +4,11 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Permissions explained; rounded position for weather (2026-12-22; internal v3.81)
+- **Store listing and README now say what each permission is for** (Health, Location, Internet). Sterling asked for "a user-friendly note as to what each is used for"; the Pebble phone app has no field for a note per permission (the SDK's manifest only takes a label for permissions a plugin defines), so the note lives in the listing and README.
+- **Nothing dropped:** all three are used (health metrics on the watch; location and Internet only for Open-Meteo weather, UV, air quality and sun times). Internet was already limited to the two Open-Meteo hosts.
+- **Open-Meteo now gets a rounded position** (two decimals, about 1 km) instead of the exact fix. Weather and sun times are unchanged at that scale.
+
 ### Time section moved lower in the settings (2026-12-22; internal v3.80)
 - **The Time section (the one Leading zero switch) now sits just above Alerts**, near the bottom of the settings page, instead of first. Sterling: "I don't totally hate killing the leading zero, but I don't love it either: let's move it lower in the menu." Same setting and saved value; still shown only on 12-hour watches.
 

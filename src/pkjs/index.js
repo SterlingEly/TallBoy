@@ -302,7 +302,9 @@ var INFO_MODE_OFF = 1;   // INFO_MODE_OFF in main.c
 function fetchEnvironment() {
   if (loadSettings().infoMode === INFO_MODE_OFF) return;
   withPosition('Weather', function(lat, lon) {
-    var where = '?latitude=' + lat + '&longitude=' + lon;
+    // Send Open-Meteo only a rounded position: two decimals is about a kilometre, plenty for the weather, UV,
+    // air quality and sun times, and it keeps the exact spot on the phone (it was the exact fix before 2026-12-22).
+    var where = '?latitude=' + Math.round(lat * 100) / 100 + '&longitude=' + Math.round(lon * 100) / 100;
     var forecastUrl = 'https://api.open-meteo.com/v1/forecast' + where
       + '&current=temperature_2m,weather_code,uv_index'
       + '&daily=sunrise,sunset&temperature_unit=celsius'

@@ -39,6 +39,11 @@ FEATURES:
 - Makes room for Quick Look (the notification peek); on round watches the stacked layout lets the panel cover part of the time
 - Double buzz when your phone disconnects (can be switched off; never during Quiet Time)
 
+PERMISSIONS (what each one is for):
+- Health: steps, distance, calories, heart rate and sleep for the info lines and the pace colors. Read on the watch.
+- Location: finds your weather, UV, air quality, sunrise and sunset. Only a rounded position (about 1 km) goes to Open-Meteo, about every 30 minutes, and never with Info set to Off.
+- Internet: reaches only Open-Meteo, for weather and air quality. No account, no ads, no tracking.
+
 PLATFORMS:
 Pebble Classic/Steel · Pebble Time/Steel · Pebble Time Round · Pebble 2 · Pebble Time 2 · Pebble 2 Duo · Pebble Round 2
 
