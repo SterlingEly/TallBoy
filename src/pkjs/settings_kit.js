@@ -6,7 +6,9 @@
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
 // Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
-//   Kit version: 7 (2026-12-10: "Light left" is now "Day/night left", since after sunset it counts to sunrise)
+//   Kit version: 8 (2026-12-22: presets in rows of four; color tree folds from a +/- box on the left, with a
+//                line down the side of each open group, keeping the capital top-level rows and split swatches)
+//   Earlier: 7 (2026-12-10: "Light left" is now "Day/night left", since after sunset it counts to sunrise)
 //   Earlier: 6 (2026-12-10: info line pickers head each group with a greyed, unselectable line)
 //   Earlier: 4 (2026-12-09: swatches, presets, folding rows and the picker work from a keyboard)
 //                (and the same day: the Fire & Ice preset replaces Prism, last in the Special row)
@@ -238,19 +240,28 @@ function swatch(key) {
 
 // A color tree: rows that fold open, each with an optional swatch, as deep as needed (Radium uses four levels).
 // node: { id, label, key, kids: [nodes] }. key is the swatch's color key; kids makes the row fold.
+// Layout (kit 8, Sterling 2026-12-22: the best of the two earlier looks): a row that folds starts with a +/- box on
+// the left; a row that doesn't gets an empty box-sized gap, so labels at one level line up. An open group draws a
+// thin line down from under its box to its last row, so the hierarchy reads at a glance. Each level is indented
+// by TREE_INDENT px, which puts a child's box under its parent's label. Top-level rows keep their capitals and
+// their own shade, and a mixed swatch keeps its diagonal split (the page's onColors() paints those).
+var TREE_PAD = 14, TREE_BOX = 26, TREE_INDENT = 34;
 function tree(nodes, level) {
   level = level || 0;
-  var out = '';
+  var out = '', pad = TREE_PAD + level * TREE_INDENT;
   for (var i = 0; i < nodes.length; i++) {
     var n = nodes[i];
     var sw = n.key ? swatch(n.key) : '';
     if (n.kids && n.kids.length) {
-      out += '<div class="tr l' + level + ' fold" role="button" tabindex="0" aria-expanded="false" id="fd-' + n.id + '"'
-           + ' onclick="K.tree(\'' + n.id + '\')"><label>' + esc(n.label) + '</label>'
-           + '<div class="right">' + sw + '<span class="xb" id="xb-' + n.id + '">+</span></div></div>'
-           + '<div class="kids" id="kd-' + n.id + '">' + tree(n.kids, level + 1) + '</div>';
+      out += '<div class="tr l' + level + ' fold" style="padding-left:' + pad + 'px" role="button" tabindex="0"'
+           + ' aria-expanded="false" id="fd-' + n.id + '" onclick="K.tree(\'' + n.id + '\')">'
+           + '<span class="xb" id="xb-' + n.id + '" aria-hidden="true">+</span><label>' + esc(n.label) + '</label>' + sw + '</div>'
+           // The group's side line sits under the middle of this row's box (see .kids:after).
+           + '<div class="kids" id="kd-' + n.id + '" style="--lx:' + (pad + TREE_BOX / 2) + 'px">'
+           + tree(n.kids, level + 1) + '</div>';
     } else {
-      out += '<div class="tr l' + level + '"><label>' + esc(n.label) + '</label>' + sw + '</div>';
+      out += '<div class="tr l' + level + '" style="padding-left:' + pad + 'px"><span class="xb-gap"></span>'
+           + '<label>' + esc(n.label) + '</label>' + sw + '</div>';
     }
   }
   return out;
@@ -511,29 +522,33 @@ var CSS = ''
   + '.slide-lbl{font-size:15px;color:#ddd;display:flex;justify-content:space-between;margin-bottom:8px}'
   + '.slide-lbl span{color:var(--accent);font-weight:bold}'
   + 'input[type=range]{width:100%;accent-color:var(--accent)}'
-  // Color tree: level 0 rows are bold capitals; each deeper level is indented, smaller and on a darker ground.
-  + '.tr{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #222}'
+  // Color tree: level 0 rows are bold capitals on their own shade; each deeper level is indented (left padding set
+  // per row by tree()), smaller and on a darker ground. A folding row starts with a +/- box; an open group draws a
+  // line down its left side from under that box (.kids:after, drawn over the rows' backgrounds).
+  + '.tr{display:flex;align-items:center;gap:10px;border-bottom:1px solid #222;padding-right:14px}'
   + '.tr.fold{cursor:pointer;user-select:none}'
   + '.tr label{flex:1;cursor:inherit}'
-  + '.tr .right{display:flex;align-items:center;gap:8px}'
-  + '.l0{padding:9px 14px}.l0 label{font-size:13px;font-weight:bold;text-transform:uppercase;letter-spacing:.06em;color:#fff}'
-  + '.l1{padding:7px 14px 7px 28px;background:#141414}.l1 label{font-size:14px;color:#aaa}'
-  + '.l2{padding:6px 14px 6px 42px;background:#0e0e0e}.l2 label{font-size:13px;color:#888}'
-  + '.l3{padding:5px 14px 5px 56px;background:#090909}.l3 label{font-size:12px;color:#777}'
-  + '.kids{display:none}.kids.open{display:block}'
-  + '.xb{font-size:18px;color:#555;line-height:1;width:22px;text-align:center;transition:transform .2s}'
-  + '.xb.open{transform:rotate(45deg);color:var(--accent)}'
+  + '.l0{padding-top:9px;padding-bottom:9px;background:#1f1f1f}.l0 label{font-size:13px;font-weight:bold;text-transform:uppercase;letter-spacing:.06em;color:#fff}'
+  + '.l1{padding-top:7px;padding-bottom:7px;background:#141414}.l1 label{font-size:14px;color:#aaa}'
+  + '.l2{padding-top:6px;padding-bottom:6px;background:#0e0e0e}.l2 label{font-size:13px;color:#888}'
+  + '.l3{padding-top:5px;padding-bottom:5px;background:#090909}.l3 label{font-size:12px;color:#777}'
+  + '.kids{display:none;position:relative}.kids.open{display:block}'
+  + '.kids:after{content:"";position:absolute;left:var(--lx);top:0;bottom:0;border-left:1px solid #444;pointer-events:none}'
+  + '.xb,.xb-gap{width:26px;height:26px;flex:none;box-sizing:border-box}'
+  + '.xb{border:1px solid #444;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;color:#aaa}'
+  + '.xb.open{border-color:var(--accent);color:var(--accent)}'
   + '.swatch{width:32px;height:24px;border-radius:4px;cursor:pointer;border:2px solid #333;flex-shrink:0}'
   // A visible ring on whatever the keyboard has focused (focus-visible: not shown after a tap).
   + '[role=button]:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}'
   // Presets
   + '.presets{padding:4px 14px 10px}'
   + '.preset-row-label{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#888;padding:8px 0 4px}'
-  + '.preset-row{display:flex;gap:6px;margin-bottom:4px}'
-  + '.preset{flex:1;min-width:0;border-radius:8px;border:2px solid #333;padding:8px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px}'
+  // Rows of four (Sterling, 2026-12-22): eight across cut names short ("Scarle"); each group of eight wraps to 4 x 2.
+  + '.preset-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:4px}'
+  + '.preset{min-width:0;border-radius:8px;border:2px solid #333;padding:8px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px}'
   + '.preset:active{opacity:.7}'
   + '.preset-pip{width:20px;height:3px;border-radius:2px}'
-  + '.preset-label{font-size:10px;white-space:nowrap;overflow:hidden;max-width:100%}'
+  + '.preset-label{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}'
   // Color picker (one modal for the page)
   + '.modal-bg{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.8);z-index:100;align-items:center;justify-content:center}'
   + '.modal-bg.open{display:flex}'
@@ -562,7 +577,7 @@ var CLIENT = ''
   + 'var COLORS={},CASCADE={},LABELS={};'
   + 'var K={'
   + 'tree:function(id){var k=document.getElementById("kd-"+id),b=document.getElementById("xb-"+id);'
-  +   'var o=k.classList.toggle("open");b.classList.toggle("open",o);'
+  +   'var o=k.classList.toggle("open");b.classList.toggle("open",o);b.textContent=o?"\u2212":"+";'
   +   'var f=document.getElementById("fd-"+id);if(f)f.setAttribute("aria-expanded",o?"true":"false");},'
   + 'paint:function(key){var e=document.getElementById("sw-"+key);if(e&&COLORS[key])e.style.background=COLORS[key];},'
   + 'paintAll:function(){for(var k in COLORS)K.paint(k);if(typeof onColors==="function")onColors();},'
