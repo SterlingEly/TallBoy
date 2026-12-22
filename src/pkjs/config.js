@@ -110,12 +110,12 @@ module.exports = {
 
     // ----------------------------------------------------------------
     // TIME: the hour on a 12-hour clock. LeadingZero 1 keeps "08:04" (the default), 0 drops the zero and the
-    // digits recenter. Same control as Radium's page.
+    // digits recenter. One switch (2026-12-22; Sterling found the two "08:04" / "8:04" buttons unclear), the same
+    // control as Radium's page.
     // ----------------------------------------------------------------
-    var time = K.caption('12-hour time')
-      + K.radios('lz', [{ label: '08:04', value: 1 }, { label: '8:04', value: 0 }],
-                 s.leadingZero !== undefined ? s.leadingZero : 1)
-      + K.note('The clock follows your Pebble\'s 12/24-hour setting. 24-hour time always shows two digits.');
+    var time = K.toggle('lz', 'Leading zero', s.leadingZero !== undefined ? s.leadingZero : 1)
+      + K.note('On shows 08:04, off shows 8:04. Only for 12-hour time: 24-hour time always shows two digits, '
+             + 'and the clock follows your Pebble\'s 12/24-hour setting.');
 
     // ----------------------------------------------------------------
     // INFO DISPLAY: when the info lines show, and where.
@@ -261,7 +261,7 @@ module.exports = {
       + 'function save(){var wide=[],stack=[],i;'
       +   'for(i=0;i<6;i++)wide.push(sel("w"+i));for(i=0;i<8;i++)stack.push(sel("s"+i));'
       +   'var o={v:2,infoMode:rad("im"),infoLayout:rad("il"),wide:wide,stack:stack,tempUnit:rad("tu"),'
-      +   'distUnit:has("du")?rad("du"):SAVED.distUnit,leadingZero:has("lz")?rad("lz"):SAVED.leadingZero,btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
+      +   'distUnit:has("du")?rad("du"):SAVED.distUnit,leadingZero:document.getElementById("lz")?tog("lz"):SAVED.leadingZero,btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
       +   'colorMode:has("cs")?(rad("cs")===1?1:rad("cm")):SAVED.colorMode,colLines:[]};'
       +   'for(var k in COLORS){if(LINES.indexOf(k)<0)o[k]=idx(COLORS[k]);}'
       +   'for(i=0;i<LINES.length;i++)o.colLines.push(idx(COLORS[LINES[i]]));'

@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Simpler leading zero control, tidier picker headings (2026-12-22; settings kit 9; internal v3.79)
+- **Leading zero is now one switch** ("Leading zero", on by default: on shows 08:04, off shows 8:04) instead of two buttons labelled "08:04" and "8:04". Sterling: "The leading zero selector could be simpler/clearer". Same setting and saved value as before.
+- **Info line picker headings are now "── ACTIVITY"**, with no rule after the name: the trailing rule ended at a different place for each group and wrapped onto its own line after "SUN & LIGHT" in the iPhone picker. Sterling liked the separators; this keeps them and stops the wrap.
+
 ### The colon is never the most prominent part (2026-12-22; internal v3.78)
 - **On the two-tone Special presets (Inferno to Fire & Ice), the colon now takes a third, quieter color** instead of white: the mix of the hour and minute colors, a step or two darker, so it always reads less strongly than either digit (for example dark red on Inferno, grey on Fire & Ice). Sterling's rule: "the colon should not be the most prominent element on the faces (that should be the digits… or digits and colon)"; with two digit colors, "that color can use a third theme color that's less prominent than the digits".
 

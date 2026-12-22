@@ -6,7 +6,9 @@
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
 // Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
-//   Kit version: 8 (2026-12-22: presets in rows of four; color tree folds from a +/- box on the left, with a
+//   Kit version: 9 (2026-12-22: info line group headings keep only the leading rule, "── ACTIVITY", so a long
+//                group name can't wrap a stray "──" onto its own line in the phone's picker)
+//   Earlier: 8 (2026-12-22: presets in rows of four; color tree folds from a +/- box on the left, with a
 //                line down the side of each open group, keeping the capital top-level rows and split swatches)
 //   Earlier: 7 (2026-12-10: "Light left" is now "Day/night left", since after sunset it counts to sunrise)
 //   Earlier: 6 (2026-12-10: info line pickers head each group with a greyed, unselectable line)
@@ -164,7 +166,9 @@ function infoSelect(id, cur, o) {
       if (why && opt.v !== cur) continue;
       opts += '<option value="' + opt.v + '"' + (opt.v === cur ? ' selected' : '') + '>' + esc(opt.n + why) + '</option>';
     }
-    if (opts) out += '<option disabled>' + esc('\u2500\u2500 ' + INFO_GROUPS[g].toUpperCase() + ' \u2500\u2500') + '</option>' + opts;
+    // Group heading: a leading rule and the name ("── ACTIVITY"). A trailing rule as well (kit 6-8) ended at a
+    // different place for each name and wrapped onto a line of its own after "SUN & LIGHT" on an iPhone.
+    if (opts) out += '<option disabled>' + esc('\u2500\u2500 ' + INFO_GROUPS[g].toUpperCase()) + '</option>' + opts;
   }
   return out + '</select>';
 }
