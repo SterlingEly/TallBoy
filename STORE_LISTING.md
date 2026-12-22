@@ -6,7 +6,7 @@
 TallBoy
 
 ## Short Description
-Huge vector-drawn digits that fill your screen, squish on every minute, and sit on a background color that shows how your day is going.
+Squishy time, colored by your movement. Huge vector-drawn digits that fill your screen, squish on every minute, and sit on a background color that shows how your day is going.
 
 ## Full Description
 

@@ -1,5 +1,7 @@
 # TallBoy
 
+*Squishy time, colored by your movement.*
+
 A Pebble watchface built around oversized vector-drawn digits that dynamically scale to fill the available screen height — squishing and expanding as an animation mechanic on every minute change.
 
 **Design:** Sterling Ely  
