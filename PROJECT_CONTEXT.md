@@ -59,7 +59,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 | 3 | 2026-12-22 | v1.0 / v3.77 | `e7fee53` | Faster split into stacked and back (0.94 s, was 1.26 s). |
 | 4 | 2026-12-22 | v1.0 / v3.78 | `9d398eb` | Two-tone Special presets: the colon takes a third, quieter color. |
 | 5 | 2026-12-22 | v1.0 / v3.79 | `0ddbef8` | Leading zero is one switch; info line picker headings keep only the leading rule. |
-| 6 | 2026-12-22 | v1.0 / v3.80 | (this commit) | Time section (Leading zero) moved down, just above Alerts. |
+| 6 | 2026-12-22 | v1.0 / v3.80 | `5d348d1` | Time section (Leading zero) moved down, just above Alerts. |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
