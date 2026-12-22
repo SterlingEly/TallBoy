@@ -44,18 +44,19 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 - **2026-12-07 design calls** (no version bump; `CHANGELOG.md` has the list): the pace floor after midnight, black above 1000%, 12/24h sun times, cached weather, the Bluetooth mark in the colon, heart rate only on HR watches, first-run lines. Emulator only. (2026-12-10: the Bluetooth mark moved from the colon to the bottom-right corner, shown when no bottom lines are drawn; aplite got its own first-run lines; the info line pickers head each group with a greyed line, settings kit 6; "Light left" is labelled "Day/night left", kit 7. Later the same day Sterling dropped the standalone lost-phone mark from all faces: "Drop from all. Looks ugly floating alone and BT disconnects a lot"; a lost phone shows only on a chosen Bluetooth line. This settles TB-CD-16/18.) Pace palettes settled 2026-12-09 (Sterling's picks): Dark and Medium unchanged, Light now the softer pastels, and a fourth palette, Vivid (bold colors, black digits; value 5). See `CHANGELOG.md`.
 - **Docs:** this file covers v3.62 onward; [`docs/history.md`](docs/history.md) covers v0.1–v3.61 and rejected approaches; [`docs/images/`](docs/images/) holds design and test images.
 
-**Internal version: v3.76** (2026-12-22) — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
+**Internal version: v3.77** (2026-12-22) — active development, not yet formally released. (Internal numbers are development checkpoints, not public releases.) An unpublished `STORE_LISTING.md` exists (added 2026-10-24); while TallBoy is unpublished that file *is* the listing (no "draft" label), and there is no store link. Convention: new listings and later update drafts start from the live Radium 2 repebble listing.
 
 ### Versions and test builds (Sterling's rule, 2026-12-21)
 
 - **Public version** changes only when Sterling puts a new version in the store. Planned first release: **1.0** (Sterling may make it a little higher; his call).
-- **Internal version** is the development checkpoint and moves with the work (commits), so it runs ahead of the public number. Both are tracked and both can be referred to. Internal is now **v3.76** (2026-12-22, settings kit 8; v3.75 on 2026-12-21; it was v3.74 before the December work was counted).
+- **Internal version** is the development checkpoint and moves with the work (commits), so it runs ahead of the public number. Both are tracked and both can be referred to. Internal is now **v3.77** (2026-12-22, faster stacked split; v3.76 earlier that day, settings kit 8; v3.75 on 2026-12-21; it was v3.74 before the December work was counted).
 - **Test builds** handed over for watch testing are numbered per face, starting at 1, and named `TallBoy - v1.0 - int v<internal> - build N - <commit>.pbw`. Add a row here for every build handed over.
 
 | Build | Date | Public / internal | Commit | Notes |
 |---|---|---|---|---|
 | 1 | 2026-12-21 | v1.0 / v3.75 | `e7e310b` | First build installed on the watch from the phone. |
 | 2 | 2026-12-22 | v1.0 / v3.76 | `f9eee3b` | Settings kit 8 (presets four across, color tree with +/- boxes and group lines); presets color the digits like the colon. |
+| 3 | 2026-12-22 | v1.0 / v3.77 | (this commit) | Faster split into stacked and back (0.94 s, was 1.26 s). |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below

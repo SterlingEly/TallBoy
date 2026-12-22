@@ -285,12 +285,14 @@ typedef enum {
 // Before the animations ran on the clock, each frame simply drew as fast as the watch could, about 30 a second, so
 // on the wrist a split took about 24 + 14 frames of ~33 ms. The Dec 11 times (480 + 280 ms) came from emulator
 // previews that drew faster than a watch does, and read as far too quick (Sterling, Dec 12), so the times are
-// back at the wrist's old pace: 33 ms a frame.
+// back at the wrist's old pace: 33 ms a frame (800 + 460 ms). On the wrist (Dec 22) that felt slow next to the
+// older builds (v3.70, v3.74), whose 10 ms timer let the watch draw as fast as it could: Sterling asked for "a bit
+// faster, closer to old version", so the split now takes about three quarters of that time, 25 ms a frame.
 #define SPLIT_V_FRAMES  24
 #define SPLIT_H_FRAMES  14
-#define SPLIT_V_MS      800
-#define SPLIT_H_MS      460
-#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 32 ms: the timer between split frames
+#define SPLIT_V_MS      600
+#define SPLIT_H_MS      340
+#define SPLIT_MS        (SPLIT_H_MS / SPLIT_H_FRAMES)   // 24 ms: the timer between split frames
 
 // The wide info lines slide in over a set time while the digits blink down to the wide size.
 #define INFO_SLIDE_FRAMES  12
