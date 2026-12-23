@@ -24,6 +24,10 @@ var WIDE_LINES = { aplite: 2, basalt: 2, diorite: 2, flint: 2, chalk: 1, gabbro:
 // eight. The page still offers eight on round, because a line with no data (weather before the first fetch, say)
 // gives its place to the next one down.
 var ROUND_STACK_LINES = { chalk: 6, gabbro: 8 };
+// Watches that can draw a large wide line (HAS_LARGE in src/main.c): one large line a side in place of the small
+// ones, picked per side (Sterling, 2026-12-16: "you'd pick large and get 1 slot or small and get 2"). Aplite is
+// short of memory and the Time Round's one small line a side already fills its space ("Chalk stays at 1/1 small").
+var HAS_LARGE = { basalt: 1, diorite: 1, flint: 1, emery: 1, gabbro: 1 };
 
 // The Standard colors (color mode 1; "Theme" and "Static" in older notes). TallBoy stores each as a 6-bit GColor value
 // (0 = black, 63 = white). On the page they live in the COLORS map as '#rrggbb' under these keys; the fourteen info
@@ -142,12 +146,23 @@ module.exports = {
     // first value, so the picker doesn't offer them. (Gabbro keeps them: both fit on its inner lines.)
     var skip = platform === 'aplite' ? [34] : platform === 'chalk' ? [34, 35] : [];
     var wideLabels = ['Above 1', 'Above 2', 'Above 3', 'Below 1', 'Below 2', 'Below 3'];
+    var large = HAS_LARGE[platform] ? (s.wideLarge || 0) : 0;
     // Each layout's lines sit in their own block, so the page script (relevance()) can show only the chosen one.
     var lines = '<div id="wide-lines">' + K.caption('Wide layout')
       + K.note(wideN < 3 ? 'Up to ' + wideN + ' above the time and ' + wideN + ' below on this watch.'
-                          : 'Three lines above the time, three below.');
+                          : 'Three lines above the time, three below.')
+      + (HAS_LARGE[platform] ? K.note('Large shows one line on that side, in bigger text.') : '');
     for (var i = 0; i < 6; i++) {
-      lines += K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true, skip: skip }), (i % 3) >= wideN);
+      // Large watches get a Small/Large switch at the head of each side. With Large picked, the side draws only its
+      // first line, so its other rows hide (the page script's relevance(); they keep their values).
+      if (HAS_LARGE[platform] && i % 3 === 0) {
+        var side = i < 3 ? 0 : 1;
+        lines += K.field(side ? 'Below size' : 'Above size',
+                         K.radios('lg' + side, [{ label: 'Small', value: 0 }, { label: 'Large', value: 1 }], (large >> side) & 1));
+      }
+      lines += '<div id="wrow' + i + '">'
+        + K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true, skip: skip }), (i % 3) >= wideN)
+        + '</div>';
     }
     lines += '</div>';
     var stackN = ROUND_STACK_LINES[platform];
@@ -239,6 +254,7 @@ module.exports = {
     // Page script. Values the page doesn't show (theme colors on a black & white watch, invert on a color one)
     // are sent back as they were saved.
     var script = 'var SAVED=' + JSON.stringify({ invert: s.invert, colorMode: s.colorMode, distUnit: s.distUnit,
+                                             wideLarge: s.wideLarge || 0,
                                              leadingZero: s.leadingZero !== undefined ? s.leadingZero : 1 }) + ';'
       + 'COLORS=' + JSON.stringify(colors) + ';'
       + 'var LINES=' + JSON.stringify(LINE_KEYS) + ';'
@@ -247,6 +263,8 @@ module.exports = {
       + 'CASCADE={TimeAll:["colDigH","colColon","colDigM"],ShadowAll:["colShadow","colShColon","colShM"],'
       +   'LinesAll:LINES};'
       + 'var WIDE_ROWS=' + wideRows.length + ';'   // the first rows under Info Lines are the wide ones
+      // the wide slot (0-5) each of those rows colors, so a Large side can hide the rows of the lines it doesn't draw
+      + 'var WIDE_KEYS=' + JSON.stringify(wideRows.map(function (w) { return parseInt(w.key.slice(4), 10); })) + ';'
       + 'LABELS={TimeAll:"Time",ShadowAll:"Shadow",LinesAll:"Info lines",'
       +   'colDigH:"Hour digits",colColon:"Colon",colDigM:"Minute digits",colShadow:"Hour shadow",'
       +   'colShColon:"Colon shadow",colShM:"Minute shadow",colBg:"Background"};'
@@ -264,7 +282,7 @@ module.exports = {
       + 'function save(){var wide=[],stack=[],i;'
       +   'for(i=0;i<6;i++)wide.push(sel("w"+i));for(i=0;i<8;i++)stack.push(sel("s"+i));'
       +   'var o={v:2,infoMode:rad("im"),infoLayout:rad("il"),wide:wide,stack:stack,tempUnit:rad("tu"),'
-      +   'distUnit:has("du")?rad("du"):SAVED.distUnit,leadingZero:document.getElementById("lz")?tog("lz"):SAVED.leadingZero,btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
+      +   'distUnit:has("du")?rad("du"):SAVED.distUnit,wideLarge:has("lg0")?(rad("lg0")|rad("lg1")<<1):SAVED.wideLarge,leadingZero:document.getElementById("lz")?tog("lz"):SAVED.leadingZero,btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
       +   'colorMode:has("cs")?(rad("cs")===1?1:rad("cm")):SAVED.colorMode,colLines:[]};'
       +   'for(var k in COLORS){if(LINES.indexOf(k)<0)o[k]=idx(COLORS[k]);}'
       +   'for(i=0;i<LINES.length;i++)o.colLines.push(idx(COLORS[LINES[i]]));'
@@ -277,11 +295,15 @@ module.exports = {
       + 'function relevance(){var m=rad("im"),l=rad("il"),on=m!==1,all=m===0,wide=all||l===0,stk=all||l!==0;'
       +   'vis("layout-pick",on);vis("info-lines",on);vis("wide-lines",wide);vis("stack-lines",stk);'
       +   'vis("fd-lines",on);vis("kd-lines",on);'
+      // A Large side draws only its first line, so its second and third rows (and their colors) hide.
+      +   'var lgA=has("lg0")&&rad("lg0")===1,lgB=has("lg1")&&rad("lg1")===1;'
+      +   'vis("wrow1",!lgA);vis("wrow2",!lgA);vis("wrow4",!lgB);vis("wrow5",!lgB);'
       +   'var kl=document.getElementById("kd-lines");'   // no color tree on black & white watches
-      +   'if(kl){for(var r=0;r<kl.children.length;r++)kl.children[r].style.display=(r<WIDE_ROWS?wide:stk)?"":"none";'
+      +   'if(kl){for(var r=0;r<kl.children.length;r++){var big=r<WIDE_ROWS&&WIDE_KEYS[r]%3>0&&(WIDE_KEYS[r]<3?lgA:lgB);'
+      +   'kl.children[r].style.display=(r<WIDE_ROWS?wide&&!big:stk)?"":"none";}'
       +   'onColors();}'
       +   'if(has("cs")){var th=rad("cs")===1;vis("pace-opts",!th);vis("theme-note",th);vis("presets-sect",th);vis("colors-sect",th);}}'
-      + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="im"],input[name="il"],input[name="cs"]\'),'
+      + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="im"],input[name="il"],input[name="cs"],input[name="lg0"],input[name="lg1"]\'),'
       +   'function(e){e.addEventListener("change",relevance);});'
       + 'relevance();K.paintAll();';
 

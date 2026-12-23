@@ -24,6 +24,7 @@ TallBoy is an original design by Sterling Ely.
 FEATURES:
 - Oversized vector-drawn digits that fill the available height and animate on every minute change
 - Three layouts: full-screen time, wide (info lines above and below), and stacked left/right (time on one side, info column on the other), on every platform including round
+- In the wide layout, either side can show one large line instead of the small ones (all but the Classic and Time Round)
 - Shake to show or hide your info lines, show them for a minute, or keep them always on
 - Pace-based background color: today's steps compared with your typical steps at this time of day, shown as a color spectrum
 - Four pace palettes (dark, medium, vivid, light), or a fixed theme: 32 presets, then your own colors for the time, shadow, each info line and the background

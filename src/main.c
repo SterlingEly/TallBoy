@@ -241,6 +241,35 @@ typedef enum {
   #define WIDE_LINES  2   // gabbro, and aplite, basalt, diorite and flint
 #endif
 
+// Large wide lines (Sterling, 2026-12-16 and 12-17): each side of the wide layout shows either its small lines (up
+// to WIDE_LINES) or ONE large line, picked per side on the settings page ("you'd pick large and get 1 slot or small
+// and get 2"), never automatically; small and large never mix on one side. A large line must fit the widest day &
+// date ("Should def fit Wed Dec 13 on all applicable platforms"), and should look like Bar Graph's date and the
+// phone widgets: Leco 26 Bold, Bar Graph's own date font, on the Time 2 and Round 2 ("when using leco, all caps"),
+// and Gothic 28 Bold on the 144 px watches, where nothing bigger fits "WED MAY 28". Not on aplite (short of memory)
+// or the Time Round (one small line a side already fills its space). A large line uses the 16 px icons.
+//   LG_PAD      the font's empty space above the capitals in its text box, so caps start at the line's y + 1
+//   LG_CAP      capital height        LG_GLYPH_H  the line's height in the layout        LG_BOX_H  text box height
+#if defined(PBL_PLATFORM_EMERY) || defined(PBL_PLATFORM_GABBRO)
+  #define HAS_LARGE    1
+  #define LG_FONT_KEY  FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM
+  #define LG_PAD       7
+  #define LG_CAP       18
+  #define LG_GLYPH_H   20
+  #define LG_BOX_H     34
+  #define LG_CAPS      1    // Leco draws lower case as small capitals; large lines are written in capitals instead
+#elif defined(PBL_PLATFORM_BASALT) || defined(PBL_PLATFORM_DIORITE) || defined(PBL_PLATFORM_FLINT)
+  #define HAS_LARGE    1
+  #define LG_FONT_KEY  FONT_KEY_GOTHIC_28_BOLD
+  #define LG_PAD       9
+  #define LG_CAP       18
+  #define LG_GLYPH_H   23
+  #define LG_BOX_H     36
+  #define LG_CAPS      0
+#else
+  #define HAS_LARGE    0
+#endif
+
 #define ICON_LARGE       (ICON_W == 16)
 #define MARGIN_CANVAS   UNIT
 #define MARGIN_DIGIT    UNIT
@@ -533,6 +562,9 @@ static bool s_cfg_no_lead_zero = false;
 // as Radium's and Bar Graph's (Sterling, 2026-12-10: "Let's give them all the same double buzz on BT loss. (Maybe
 // that should be an option?)").
 static bool s_cfg_bt_buzz = true;
+// Large wide lines (see HAS_LARGE): bit 0 the line above the digits, bit 1 the line below. Off (small lines) by
+// default. Saved as bits 10 and 11 of the flags key, so older settings read as small on both sides.
+static uint8_t s_cfg_wide_large = 0;
 static InfoMode   s_cfg_info_mode   = INFO_MODE_SHAKE;    // "Shake" until the phone sends settings (2026-12-10; was "1 min")
 // Shake shows the stacked column on rect watches and the wide view on round ones (Sterling, 2026-12-11).
 static InfoLayout s_cfg_info_layout = PBL_IF_ROUND_ELSE(INFO_LAYOUT_WIDE, INFO_LAYOUT_STACK_L);
@@ -599,7 +631,11 @@ static void prv_save_config(void) {
                 | ((int)s_cfg_info_layout << 5)
                 | (s_cfg_invert           ? (1 << 7) : 0)
                 | (s_cfg_no_lead_zero     ? (1 << 8) : 0)
-                | (s_cfg_bt_buzz          ? 0 : (1 << 9));
+                | (s_cfg_bt_buzz          ? 0 : (1 << 9))
+#if HAS_LARGE
+                | ((int32_t)(s_cfg_wide_large & 3) << 10)
+#endif
+                ;
   prv_persist_int_if_changed(PERSIST_CFG_FLAGS, flags);
   uint8_t slots[WIDE_SLOTS + STACK_SLOTS];
   for (int i = 0; i < WIDE_SLOTS;  i++) slots[i] = (uint8_t)s_cfg_wide[i];
@@ -657,6 +693,9 @@ static void prv_load_config(void) {
     s_cfg_invert       = (flags & (1 << 7)) != 0;
     s_cfg_no_lead_zero = (flags & (1 << 8)) != 0;
     s_cfg_bt_buzz      = (flags & (1 << 9)) == 0;
+#if HAS_LARGE
+    s_cfg_wide_large   = (uint8_t)((flags >> 10) & 3);
+#endif
     // A damaged value falls back to the shipping default ("Shake"), never to Debug.
     s_cfg_info_mode   = (mode   < 5) ? (InfoMode)mode     : INFO_MODE_SHAKE;
     s_cfg_info_layout = (layout < 3) ? (InfoLayout)layout : PBL_IF_ROUND_ELSE(INFO_LAYOUT_WIDE, INFO_LAYOUT_STACK_L);
@@ -1504,20 +1543,36 @@ static int prv_fit_w(const InfoLine *line, int f, int w, GFont font) {
   return worst > w ? worst : w;
 }
 
+// large draws a large wide line (see HAS_LARGE): its own font, the 16 px icons, and only the steady day & date form
+// ("WED DEC 16", like Bar Graph's date) rather than the longer ones.
 static void draw_info_line(GContext *ctx, InfoLine *line, int y,
-                            int col_x, int col_w, GTextAlignment align) {
+                            int col_x, int col_w, GTextAlignment align, bool large) {
   if (line->n_forms == 0) return;
+#if HAS_LARGE
+  GFont font = fonts_get_system_font(large ? LG_FONT_KEY : INFO_FONT_KEY);
+  const int ICW = large ? 16 : ICON_W;
+  const bool icon_large = large || ICON_LARGE;
+#if LG_CAPS
+  // Leco large lines are written in capitals ("when using leco, all caps", Sterling 2026-12-17). Only a-z change;
+  // the degree sign and other UTF-8 bytes are left alone. The forms are rebuilt every frame, so this is safe.
+  if (large) for (char *c = line->text; c < line->text + sizeof(line->text); c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+#endif
+#else
+  (void)large;
   GFont font = fonts_get_system_font(INFO_FONT_KEY);
   const int ICW = ICON_W;
+  const bool icon_large = ICON_LARGE;
+#endif
   const int ICG = HALF_UNIT;
   bool has_icon = line->has_icon || line->is_debug_sq;
   int icon_w = has_icon ? ICW + ICG : 0;
 
-  // Walk the packed forms: longest first.
+  // Walk the packed forms: longest first. A large day & date starts at its steady form.
   const char *form = line->text, *pick = NULL, *last = line->text;
   int pick_w = 0;
   bool show_icon = has_icon;
   for (int f = 0; f < line->n_forms; f++) {
+    if (large && line->steady_form > 0 && f + 1 < line->steady_form) { last = form; form += strlen(form) + 1; continue; }
     int w = prv_text_w(form, font);
     if (prv_fit_w(line, f, w, font) + icon_w <= col_w + INFO_FIT_TOL) { pick = form; pick_w = w; break; }
     last = form;
@@ -1527,6 +1582,7 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
     show_icon = false;
     form = line->text;
     for (int f = 0; f < line->n_forms; f++) {
+      if (large && line->steady_form > 0 && f + 1 < line->steady_form) { form += strlen(form) + 1; continue; }
       int w = prv_text_w(form, font);
       if (prv_fit_w(line, f, w, font) <= col_w + INFO_FIT_TOL) { pick = form; pick_w = w; break; }
       form += strlen(form) + 1;
@@ -1547,17 +1603,21 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
   }
 
   GColor info_fg = PBL_IF_COLOR_ELSE(line->color, s_fg);
+  int top_pad = INFO_TOP_PAD, box_h = INFO_LINE_H;
+  int iy = y - INFO_TOP_PAD + (INFO_LINE_H - ICON_W) / 2 - ICON_V_ADJUST;
+#if HAS_LARGE
+  if (large) { top_pad = LG_PAD; box_h = LG_BOX_H; iy = y + 1 + (LG_CAP - 16) / 2; }   // icon centred on the caps
+#endif
   if (show_icon) {
-    int iy = y - INFO_TOP_PAD + (INFO_LINE_H - ICON_W) / 2 - ICON_V_ADJUST;
     graphics_context_set_fill_color(ctx, info_fg);
     if (line->is_debug_sq)      graphics_fill_rect(ctx, GRect(icon_x, iy, ICW, ICW), 0, GCornerNone);
-    else if (line->is_battery)  icon_battery(ctx, icon_x, iy, info_fg, line->icon_extra, ICON_LARGE);
-    else if (line->is_weather)  icon_weather(ctx, icon_x, iy, info_fg, line->icon_extra, ICON_LARGE);
-    else                        line->icon_fn(ctx, icon_x, iy, info_fg, ICON_LARGE);
+    else if (line->is_battery)  icon_battery(ctx, icon_x, iy, info_fg, line->icon_extra, icon_large);
+    else if (line->is_weather)  icon_weather(ctx, icon_x, iy, info_fg, line->icon_extra, icon_large);
+    else                        line->icon_fn(ctx, icon_x, iy, info_fg, icon_large);
   }
   graphics_context_set_text_color(ctx, info_fg);
   // A few px of slack on the right so the last glyph is never clipped by its own box.
-  graphics_draw_text(ctx, pick, font, GRect(text_x, y - INFO_TOP_PAD, pick_w + 4, INFO_LINE_H),
+  graphics_draw_text(ctx, pick, font, GRect(text_x, y - top_pad, pick_w + 4, box_h),
                      GTextOverflowModeFill, GTextAlignmentLeft, NULL);
 }
 
@@ -1714,7 +1774,13 @@ static const char *s_month_names_long[] = {"January","February","March","April",
 // The font never changes on a watch, so this is worked out once.
 static int prv_date_worst_w(GFont font) {
   static int s_worst = 0;
+#if HAS_LARGE
+  static GFont s_worst_font = NULL;   // small and large lines measure in different fonts
+  if (s_worst && s_worst_font == font) return s_worst;
+  s_worst_font = font;
+#else
   if (s_worst) return s_worst;
+#endif
   int day = 0, mon = 0;
   for (int d = 0; d < 7; d++) { int w = prv_text_w(s_day_short[d], font); if (w > day) day = w; }
   for (int m = 0; m < 12; m++) {
@@ -2100,7 +2166,19 @@ static int build_lines(InfoLine *lines, int max, int *slots, const uint8_t *cols
   return count;
 }
 
-static int prv_info_block_h(int n, int step) { return n <= 0 ? 0 : INFO_GLYPH_H + (n-1) * step; }
+// Large wide lines, per side (0 above the digits, 1 below): whether the side draws its one large line, how many
+// lines it can draw, and the height its block takes.
+static bool prv_wide_large(int side) { return HAS_LARGE && (s_cfg_wide_large & (1 << side)); }
+static int  prv_wide_max(int side)   { return prv_wide_large(side) ? 1 : WIDE_LINES; }
+static int  prv_wide_glyph_h(int side) {
+#if HAS_LARGE
+  if (prv_wide_large(side)) return LG_GLYPH_H;
+#endif
+  return INFO_GLYPH_H;
+}
+static int  prv_wide_block_h(int side, int n) {
+  return n <= 0 ? 0 : prv_wide_glyph_h(side) + (n - 1) * INFO_LINE_STEP_WIDE;
+}
 
 // ------------------------------------------------------------
 // Rect wide mode: fitting the digits between the info blocks
@@ -2130,20 +2208,20 @@ static int prv_compute_stacked_h(int ub_h);
 
 // Space the top block takes, from the top of the view to the top of the digit zone.
 static int prv_wide_top_res(int an) {
-  return HALF_UNIT + prv_info_block_h(an, INFO_LINE_STEP_WIDE) + HALF_UNIT;
+  return HALF_UNIT + prv_wide_block_h(0, an) + HALF_UNIT;
 }
 // Space the bottom block takes, from the bottom of the digit zone to the bottom of the view.
 static int prv_wide_bot_res(int bn) {
-  return HALF_UNIT + WIDE_BELOW_EXTRA + prv_info_block_h(bn, INFO_LINE_STEP_WIDE) + HALF_UNIT;
+  return HALF_UNIT + WIDE_BELOW_EXTRA + prv_wide_block_h(1, bn) + HALF_UNIT;
 }
 
 // How many bottom-block lines (counted from the top of the block) are still fully above the peek.
 // The block is placed where it sits at full screen, so ub_h (the top of the peek) is all we need.
 static int prv_wide_visible_below(int ub_h, int bn) {
   if (!QUICK_LOOK_ACTIVE(ub_h)) return bn;
-  int top = SCREEN_H - HALF_UNIT - prv_info_block_h(bn, INFO_LINE_STEP_WIDE);
+  int top = SCREEN_H - HALF_UNIT - prv_wide_block_h(1, bn);
   int k = 0;
-  while (k < bn && top + k * INFO_LINE_STEP_WIDE + INFO_GLYPH_H <= ub_h) k++;
+  while (k < bn && top + k * INFO_LINE_STEP_WIDE + prv_wide_glyph_h(1) <= ub_h) k++;
   return k;
 }
 
@@ -2243,9 +2321,13 @@ static int prv_round_row_cy(int bound, bool top_row, int cy_mid) {
 static int prv_round_wide_h(int ub_h, int an, int bn);
 #endif
 #if defined(PBL_ROUND)
+// A large line sits further in from the bezel than a small one, where the circle is wide enough for the widest day
+// & date (Leco 26 "WED MAY 28", 158 px) with a UNIT to spare at each end.
+#define LG_ROUND_INSET 34
+static int prv_round_inset(int side) { return prv_wide_large(side) ? LG_ROUND_INSET : ROUND_INFO_INSET; }
 static int prv_round_wide_h(int ub_h, int an, int bn) {
-  int top_res = (an > 0) ? ROUND_INFO_INSET + prv_info_block_h(an, INFO_LINE_STEP_WIDE) + HALF_UNIT : 0;
-  int bot_res = (bn > 0) ? ROUND_INFO_INSET + prv_info_block_h(bn, INFO_LINE_STEP_WIDE) + HALF_UNIT + WIDE_BELOW_EXTRA : 0;
+  int top_res = (an > 0) ? prv_round_inset(0) + prv_wide_block_h(0, an) + HALF_UNIT : 0;
+  int bot_res = (bn > 0) ? prv_round_inset(1) + prv_wide_block_h(1, bn) + HALF_UNIT + WIDE_BELOW_EXTRA : 0;
   int h = ub_h - top_res - bot_res;
   if (h > ROUND_INNER_H) h = ROUND_INNER_H;
   return h < H_MIN ? H_MIN : h;
@@ -2271,16 +2353,16 @@ static int prv_compute_target_h(int ub_h, int layout) {
   // Outer columns cap themselves independently in draw_digits_full_round().
   if (layout == LAYOUT_INFO) {
     int na = 0, nb = 0;
-    for (int i = 0; i < 3 && na < WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) na++;
-    for (int i = 3; i < 6 && nb < WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) nb++;
+    for (int i = 0; i < 3 && na < prv_wide_max(0); i++) if (s_cfg_wide[i] != SLOT_EMPTY) na++;
+    for (int i = 3; i < 6 && nb < prv_wide_max(1); i++) if (s_cfg_wide[i] != SLOT_EMPTY) nb++;
     return prv_round_wide_h(ub_h, na, nb);
   }
   return ROUND_INNER_H;   // stacked layouts use prv_compute_stacked_h
 #endif
   if (layout != LAYOUT_INFO) return ub_h - MARGIN_OUTER - BOTTOM_MARGIN(ub_h);
   int n_above = 0, n_below = 0;
-  for (int i = 0; i < 3 && n_above < WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_above++;
-  for (int i = 3; i < 6 && n_below < WIDE_LINES; i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_below++;
+  for (int i = 0; i < 3 && n_above < prv_wide_max(0); i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_above++;
+  for (int i = 3; i < 6 && n_below < prv_wide_max(1); i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_below++;
   return prv_wide_fit(ub_h, n_above, n_below).h;
 }
 
@@ -2436,7 +2518,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
       if (lw > col_w) lw = col_w;
     }
     if (lw <= 20) continue;
-    draw_info_line(ctx, &s_col_lines[i], y, lx + (col_x - col_x_final), lw, align);
+    draw_info_line(ctx, &s_col_lines[i], y, lx + (col_x - col_x_final), lw, align, false);
   }
   return;
   }
@@ -2455,7 +2537,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
   }
   for (int i = 0; i < cn; i++) {
     int y = prv_stack_line_y(i, cn, draw_top, avail_h);
-    draw_info_line(ctx, &s_col_lines[i], y, col_x, col_w, align);
+    draw_info_line(ctx, &s_col_lines[i], y, col_x, col_w, align, false);
   }
 }
 
@@ -2616,12 +2698,12 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 #if defined(PBL_ROUND)
     // Round: short-format lines only (wide=false), capped at WIDE_LINES per side, inset so each
     // line fits the bezel chord. Digits fill the zone between the blocks (columns cap themselves).
-    int an = build_lines(s_above_lines, WIDE_LINES, above_s, WIDE_LINE_COLS(0), 3, tm_now);
-    int bn = build_lines(s_below_lines, WIDE_LINES, below_s, WIDE_LINE_COLS(3), 3, tm_now);
-    int above_start = ub_top + ROUND_INFO_INSET;
-    int above_end   = above_start + prv_info_block_h(an, INFO_LINE_STEP_WIDE);
-    int below_end   = ub_bot - ROUND_INFO_INSET;
-    int below_top   = below_end - prv_info_block_h(bn, INFO_LINE_STEP_WIDE);
+    int an = build_lines(s_above_lines, prv_wide_max(0), above_s, WIDE_LINE_COLS(0), 3, tm_now);
+    int bn = build_lines(s_below_lines, prv_wide_max(1), below_s, WIDE_LINE_COLS(3), 3, tm_now);
+    int above_start = ub_top + prv_round_inset(0);
+    int above_end   = above_start + prv_wide_block_h(0, an);
+    int below_end   = ub_bot - prv_round_inset(1);
+    int below_top   = below_end - prv_wide_block_h(1, bn);
     int zone_top    = (an > 0) ? above_end + HALF_UNIT : ub_top;
     int zone_bot    = (bn > 0) ? below_top - HALF_UNIT - WIDE_BELOW_EXTRA : ub_bot;
     int actual_h    = prv_round_wide_h(ub_h, an, bn);
@@ -2633,8 +2715,9 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int slide = s_info_slide;
     for (int i = 0; i < an; i++) {
       int y = above_start + i*INFO_LINE_STEP_WIDE;
-      int half = prv_round_chord_half(y, y + INFO_GLYPH_H) - UNIT;
-      if (half > 10) draw_info_line(ctx, &s_above_lines[i], y - slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter);
+      int half = prv_round_chord_half(y, y + prv_wide_glyph_h(0)) - UNIT;
+      if (half > 10) draw_info_line(ctx, &s_above_lines[i], y - slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter,
+                                    prv_wide_large(0));
     }
     // Quick View: the layout stays where it is (prv_view_bounds keeps the full circle), the peek
     // covers the bottom lines, and the digit bottoms are cut off just above the peek, the same
@@ -2644,14 +2727,15 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     if (quick_view) bn = 0;
     for (int i = 0; i < bn; i++) {
       int y = below_top + i*INFO_LINE_STEP_WIDE;
-      int half = prv_round_chord_half(y, y + INFO_GLYPH_H) - UNIT;
-      if (half > 10) draw_info_line(ctx, &s_below_lines[i], y + slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter);
+      int half = prv_round_chord_half(y, y + prv_wide_glyph_h(1)) - UNIT;
+      if (half > 10) draw_info_line(ctx, &s_below_lines[i], y + slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter,
+                                    prv_wide_large(1));
     }
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, an > 0, bn > 0 || quick_view, s_shadow_h, s_shadow_m, s_shadow_colon);
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, an > 0, bn > 0 || quick_view, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
-    int an = build_lines(s_above_lines, WIDE_LINES, above_s, WIDE_LINE_COLS(0), 3, tm_now);
-    int bn = build_lines(s_below_lines, WIDE_LINES, below_s, WIDE_LINE_COLS(3), 3, tm_now);
+    int an = build_lines(s_above_lines, prv_wide_max(0), above_s, WIDE_LINE_COLS(0), 3, tm_now);
+    int bn = build_lines(s_below_lines, prv_wide_max(1), below_s, WIDE_LINE_COLS(3), 3, tm_now);
 
     // Compute digit height from actual rendered counts, not configured counts.
     // Slots that hide (no data available) collapse to nothing -- digits expand to fill.
@@ -2667,11 +2751,11 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int draw_h    = (s_phase == PHASE_BLINK) ? s_h : actual_h;
 
     int above_start = ub_top + HALF_UNIT;
-    int above_end   = above_start + prv_info_block_h(an, INFO_LINE_STEP_WIDE);
+    int above_end   = above_start + prv_wide_block_h(0, an);
     // The bottom block is anchored to the screen bottom, not the view bottom, so under Quick View
     // it stays put and the peek covers it. (At full screen the two are the same.)
     int below_end   = ub_top + SCREEN_H - HALF_UNIT;
-    int below_top   = below_end - prv_info_block_h(bn, INFO_LINE_STEP_WIDE);
+    int below_top   = below_end - prv_wide_block_h(1, bn);
     // Digit zone: between the blocks, or between the top block and the peek once the peek covers
     // the bottom block. The digits are centred in it.
     int zone_top    = above_end + HALF_UNIT;
@@ -2692,13 +2776,14 @@ static void draw_layer(Layer *layer, GContext *ctx) {
       if (d_bot > zone_bot) graphics_fill_rect(ctx, GRect(x0, zone_bot, x1 - x0, d_bot - zone_bot), 0, GCornerNone);
     }
     for (int i = 0; i < an; i++)
-      draw_info_line(ctx, &s_above_lines[i], above_start + i*INFO_LINE_STEP_WIDE - slide, col_x, col_w, GTextAlignmentCenter);
+      draw_info_line(ctx, &s_above_lines[i], above_start + i*INFO_LINE_STEP_WIDE - slide, col_x, col_w, GTextAlignmentCenter,
+                     prv_wide_large(0));
     // Bottom lines the peek has started to cover are skipped (they are drawn top-down, so the
     // visible ones are the first few).
     int bn_visible = prv_wide_visible_below(ub_h, bn);
     for (int i = 0; i < bn_visible; i++) {
       int gy = below_top + i * INFO_LINE_STEP_WIDE;
-      draw_info_line(ctx, &s_below_lines[i], gy + slide, col_x, col_w, GTextAlignmentCenter);
+      draw_info_line(ctx, &s_below_lines[i], gy + slide, col_x, col_w, GTextAlignmentCenter, prv_wide_large(1));
     }
 
 #endif
@@ -3321,6 +3406,11 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
   // CfgBtBuzz: 1 double-buzzes when the phone disconnects (the default), 0 stays quiet.
   t = dict_find(iter, MESSAGE_KEY_CfgBtBuzz);
   if(t) { s_cfg_bt_buzz = (t->value->int32 != 0); cfg_changed = true; }
+#if HAS_LARGE
+  // CfgWideLarge: bit 0 a large line above the digits, bit 1 below (see HAS_LARGE; other watches ignore it).
+  t = dict_find(iter, MESSAGE_KEY_CfgWideLarge);
+  if(t) { s_cfg_wide_large = (uint8_t)(t->value->int32 & 3); cfg_changed = true; }
+#endif
   t = dict_find(iter, MESSAGE_KEY_CfgColorMode);
   if(t) { s_cfg_color_mode = prv_valid_color_mode((int)t->value->int32); cfg_changed = true; }
   t = dict_find(iter, MESSAGE_KEY_CfgColorBg);

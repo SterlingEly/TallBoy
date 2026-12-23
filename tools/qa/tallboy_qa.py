@@ -152,6 +152,21 @@ SCENARIOS = {
                        when=datetime.datetime(2026, 7, 10, 10, 8, tzinfo=TZ)),
 }
 
+# 2026-12-23: large wide lines (one large line a side instead of the small ones; not on aplite or chalk, which keep
+# their small lines). "large" is a bitmask: 1 above the digits, 2 below. The worst cases use the widest day & date,
+# Wednesday, May 28 (WED MAY 28) and every slot's longest value.
+_LG_WHEN = datetime.datetime(2025, 5, 28, 10, 8, tzinfo=TZ)
+SCENARIOS.update({
+    "large_both": dict(info=WIDE, large=3, wide=[DAY_DATE, WEATHER, EMPTY, STEPS, PACE, EMPTY], when=_LG_WHEN),
+    "large_above": dict(info=WIDE, large=1, wide=[DAY_DATE, EMPTY, EMPTY, STEPS, PACE, BATTERY], when=_LG_WHEN),
+    "large_below": dict(info=WIDE, large=2, wide=[DAY_DATE, WEATHER, SUN_TIMES, DAY_DATE, EMPTY, EMPTY], when=_LG_WHEN),
+    "large_peek": dict(info=WIDE, large=3, wide=[DAY_DATE, EMPTY, EMPTY, STEPS, EMPTY, EMPTY], when=_LG_WHEN, peek=True),
+    "large_worst": dict(WORST, info=WIDE, large=3, wide=[DAY_DATE, EMPTY, EMPTY, STEPS_EXP, EMPTY, EMPTY], when=_LG_WHEN),
+    "large_worst2": dict(WORST, info=WIDE, large=3, wide=[WEATHER, EMPTY, EMPTY, CALORIES_TOT, EMPTY, EMPTY], when=_LG_WHEN),
+    "large_worst3": dict(WORST, info=WIDE, large=3, wide=[SUN_TIMES, EMPTY, EMPTY, BAT_BT, EMPTY, EMPTY], when=_LG_WHEN),
+    "large_worst4": dict(WORST, info=WIDE, large=3, wide=[DAY_DATE_TEMP, EMPTY, EMPTY, STEPS_PACE, EMPTY, EMPTY], when=_LG_WHEN),
+})
+
 # Wide layout with every split of lines above and below the digits, "split_<above>_<below>" (Sterling, 2026-12-09:
 # "2/2, 1/3, 3/1, 3/3, 1/1 etc"). Lines fill in reading order: above, day & date, then weather, then sun times;
 # below, steps, then pace, then battery. Each watch caps each block (WIDE_LINES in src/main.c: emery 3, chalk 1,
@@ -192,6 +207,7 @@ def header(s):
         "s_cfg_temp_f = %s;" % ("true" if s["temp_f"] else "false"),
         "s_cfg_dist_mi = %s;" % ("true" if s["dist_mi"] else "false"),
         "s_cfg_no_lead_zero = %s;" % ("false" if s["lead_zero"] else "true"),
+        "s_cfg_wide_large = %d;" % s.get("large", 0),   # large wide lines: 1 above, 2 below, 3 both
         "s_weather_temp_f = %d; s_weather_temp_c = %d; s_weather_code = %d;" % (s["temp_f_val"], s["temp_c_val"], s["wcode"]),
         "s_uv_index = %d; s_aqi = %d;" % (s["uv"], s["aqi"]),
         "prv_qa_solar(%d, %d, %d);" % (mins(s["sunrise"]), mins(s["sunset"]), mins(s["sunrise_tom"])),

@@ -187,3 +187,25 @@ runCase('Info set to Off fetches nothing; turning it on fetches at once (round 2
   handlers.webviewclosed({response: encodeURIComponent(JSON.stringify({infoMode: 3}))});
   assert.equal(urls.length, 2);
 });
+runCase('large wide lines: saved, read back and sent as CfgWideLarge; the settings page offers them where drawn', () => {
+  const store={}, sent=[];
+  const localStorage={getItem:(k)=>(k in store ? store[k] : null), setItem:(k,v)=>{store[k]=String(v);}};
+  const context={Pebble:{addEventListener(){}, sendAppMessage(m){ sent.push(m); }}, console:{log(){}}, localStorage,
+    require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
+  vm.createContext(context); vm.runInContext(src,context);
+  const key = vm.runInContext('STORAGE_KEY',context);
+  const load = () => JSON.parse(vm.runInContext('JSON.stringify(loadSettings())',context));
+  assert.equal(load().wideLarge, 0);                          // first run: small lines on both sides
+  store[key] = JSON.stringify({wideLarge: 2}); assert.equal(load().wideLarge, 2);   // large below only
+  store[key] = JSON.stringify({wideLarge: 7}); assert.equal(load().wideLarge, 3);   // only the two side bits
+  vm.runInContext('sendSettings(loadSettings())',context);
+  assert.equal(sent[0].CfgWideLarge, 3);
+  // The page: a Small/Large switch per side on the watches that draw large lines (HAS_LARGE in src/main.c), and the
+  // inline page script still parses.
+  const config = require(path.join(__dirname, '../src/pkjs/config.js'));
+  for (const [plat, has] of [['basalt', true], ['emery', true], ['gabbro', true], ['aplite', false], ['chalk', false]]) {
+    const html = decodeURIComponent(config.buildUrl(load(), plat, false).replace(/^data:text\/html[^,]*,/, ''));
+    assert.equal(html.includes('id="lg00"') && html.includes('id="lg10"'), has, plat);
+    for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);
+  }
+});

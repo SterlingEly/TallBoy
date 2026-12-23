@@ -80,6 +80,7 @@
     "Clock24h": 36,
     "CfgColorShColon": 37,
     "CfgColorShM": 38,
-    "CfgColorLines": 39
+    "CfgColorLines": 39,
+    "CfgWideLarge": 40
   }
 }

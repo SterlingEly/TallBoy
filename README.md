@@ -42,7 +42,7 @@ Three display modes. By default ("Shake", since 2026-12-10; "1 min" from v3.72) 
 | Layout | Description |
 |--------|-------------|
 | Full | Full-screen time; anticipate → squish → expand animation each minute |
-| Wide | Up to 3 info slots above + 3 below time; digits fill remaining space; empty slots collapse |
+| Wide | Up to 3 info slots above + 3 below time; digits fill remaining space; empty slots collapse. Either side can instead show one large line (not on the Classic or the Time Round) |
 | Stacked L / R | Stacked hour/minute digits on one side, up to 8 info slots in a column on the other |
 
 The face opens with a short launch: the digits grow past their size, dip and settle (0.6 s). Every move, the launch, the minute change, the layout changes and the split into stacked, takes a set time measured by the clock, so it looks the same on every Pebble however far the digits travel.

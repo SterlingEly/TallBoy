@@ -41,6 +41,9 @@ var DEFAULT_SETTINGS = {
   tempUnit: 0, distUnit: 0, invert: 0,
   leadingZero: 1,   // 12-hour clock: 1 shows 08:04, 0 shows 8:04
   btBuzz: 1,        // 1 double-buzzes when the phone disconnects, 0 stays quiet
+  // Large wide lines (2026-12-23): bit 0 one large line above the digits, bit 1 below; 0 keeps the small lines.
+  // Only basalt, diorite, flint, emery and gabbro draw them (HAS_LARGE in src/main.c); the others ignore it.
+  wideLarge: 0,
   colorMode: 3,
   // Custom colors, each a 6-bit GColor value (0 black, 63 white). colShadow is the hour digits' shadow;
   // colShColon and colShM (2026-12-11) the colon's and the minutes'. colLines holds one color per info line slot:
@@ -99,6 +102,7 @@ function loadSettings() {
         invert:     p.invert     !== undefined ? p.invert     : d.invert,
         leadingZero: p.leadingZero !== undefined ? p.leadingZero : d.leadingZero,
         btBuzz:     p.btBuzz     !== undefined ? p.btBuzz     : d.btBuzz,
+        wideLarge:  p.wideLarge  !== undefined ? (p.wideLarge & 3) : d.wideLarge,
         // 0 (DYNAMIC) is the pre-v3.6 name for the medium palette; the page has no button for it, so show and send
         // it as 3 (PACE_MED), which the watch draws the same way. Anything else out of range gets the default.
         colorMode:  normalizeColorMode(p.colorMode, d.colorMode),
@@ -153,6 +157,7 @@ function sendSettings(s) {
     CfgInvert: s.invert, CfgColorMode: s.colorMode,
     CfgLeadingZero: s.leadingZero !== undefined ? s.leadingZero : 1,
     CfgBtBuzz: s.btBuzz !== undefined ? s.btBuzz : 1,
+    CfgWideLarge: s.wideLarge || 0,
     CfgColorBg: s.colBg, CfgColorDigH: s.colDigH,
     CfgColorDigM: s.colDigM, CfgColorColon: s.colColon,
     CfgColorShadow: s.colShadow, CfgColorShColon: s.colShColon, CfgColorShM: s.colShM,

@@ -4,6 +4,14 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Large wide info lines (2026-12-23; internal v3.84; preview, not on main)
+- **Each side of the wide layout can show one large line instead of its small ones** (settings: Wide layout > Above size / Below size, Small or Large; Small by default). Sterling's rules: picked per side, never automatic ("you'd pick large and get 1 slot or small and get 2"); small and large never mix on one side; it "should def fit Wed Dec 13 on all applicable platforms" and "should look more like bar graph and the widgets".
+- **Fonts:** Leco 26 Bold, Bar Graph's own date font, on the Time 2 and Round 2, written in capitals ("when using leco, all caps"); Gothic 28 Bold on the Time, Time Steel, Pebble 2 and Pebble 2 Duo, where nothing bigger fits "WED MAY 28". Large lines use the 16 px icons. A large day & date always reads "WED DEC 16".
+- **Not on the Classic** (short of memory; the settings and the code for it are compiled out there, so its free memory is unchanged) **or the Time Round** ("Chalk stays at 1/1 small").
+- **Round 2:** a large line sits 34 px in from the bezel (small lines 13), where the circle is wide enough for the widest date with a unit to spare at each end.
+- **Combos on a large line** show their first value only where both don't fit (Day & date · temp reads as the date; Steps · pace as the steps).
+- New message key `CfgWideLarge` (40), saved in bits 10 and 11 of the flags key, so older settings read as Small on both sides. QA scenarios `large_*` in `tools/qa/tallboy_qa.py`; page and message test in `tests/weather.test.cjs`.
+
 ### Wrist-set move times, and the times now hold on a watch (2026-12-22; internal v3.83)
 - **Sterling's times from the wrist** ("Maybe .6 sec? (So .3 x 2 for wide and .4 & .2 for stacked??) Tallboy time change should be a bit faster. Maybe .5?"): the stacked switch is 0.6 s (0.4 s vertical, 0.2 s sideways; was 0.8 s), the wide and shake layout moves 0.6 s (0.3 s down, 0.3 s up; was 0.8 s), the wide info lines slide in over 0.3 s, and the minute change 0.5 s down and back up (was 0.86 s).
 - **The times are now what the watch shows (TB-LUM2-06).** Each move's timer now wakes once per frame, and a frame is never drawn before the clock says it is due. Before, layout moves woke every 16 ms with frames 33 ms apart and drew a frame on every wake, so the wide move could finish in about half its set time. A wide move may feel a touch slower than the last build even though its set time dropped, because it no longer runs early.
