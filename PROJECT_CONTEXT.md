@@ -65,7 +65,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 | 8 | 2026-12-22 | v1.0 / v3.82 | `86dc7dc` | Quicker stacked switch (0.8 s, was 0.94 s) and minute change (0.86 s, was 1 s). |
 | 9 | 2026-12-22 | v1.0 / v3.83 | `56d3c00` | Stacked and wide 0.6 s, minute change 0.5 s; frame timers keep the set times (TB-LUM2-06). |
 | 10 | 2026-12-23 | v1.0 / v3.84 | `3ca025a` | Preview: large wide lines (Above size / Below size). Built from a side branch, not main, until Sterling's go. |
-| 11 | 2026-12-24 | v1.0 / v3.85 | (this commit) | Preview: large lines drop combos and misfits, a unit of margin, Round 2 line placed by the widest date. Side branch. |
+| 11 | 2026-12-24 | v1.0 / v3.85 | `e2d9f9e` | Preview: large lines drop combos and misfits, a unit of margin, Round 2 line placed by the widest date. Side branch. |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
