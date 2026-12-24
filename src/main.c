@@ -1575,6 +1575,14 @@ static int prv_fit_w(const InfoLine *line, int f, int w, GFont font) {
   return worst > w ? worst : w;
 }
 
+#if HAS_EXTRA
+// True for text that is only a number ("72", "6,234", "4.2"): no unit or label to say what it counts.
+static bool prv_is_bare_number(const char *t) {
+  for (; *t; t++) if (!((*t >= '0' && *t <= '9') || *t == ',' || *t == '.' || *t == '-' || *t == ' ')) return false;
+  return true;
+}
+#endif
+
 // large draws a large wide line (see HAS_LARGE): its own font, the 16 px icons, and only the steady day & date form
 // ("WED DEC 16", like Bar Graph's date) rather than the longer ones.
 static void draw_info_line(GContext *ctx, InfoLine *line, int y,
@@ -1606,12 +1614,13 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
   char pair[INFO_LINE_BUF + INFO_XFORMS_BUF];
   if (!large && line->n_xforms > 0) {
     int dot_w = prv_text_w(DOT, font);
-    // An extra rides along in its compact wording: when it has more than one form, its longest ("UV index 6",
-    // "typical 5,400") is skipped for the next ("UV 6", "typ 5,400"), as the combos wrote it.
+    // The extra keeps its own wording, longest first, as it would read on a line of its own ("72 F · UV index 6",
+    // "412 cal · 72 bpm"), and shortens only when the main value can't make room. It never shrinks to a bare number
+    // ("72"): on a line of its own its icon says what the number is, but as an extra it has no icon, so "412 · 72"
+    // would say nothing. Its last form with a unit or a label is as short as it goes.
     const char *xf = line->xtext;
-    int j0 = line->n_xforms > 1 ? 1 : 0;
-    for (int j = 0; j < j0; j++) xf += strlen(xf) + 1;
-    for (int j = j0; j < line->n_xforms && !pick; j++, xf += strlen(xf) + 1) {
+    for (int j = 0; j < line->n_xforms && !pick; j++, xf += strlen(xf) + 1) {
+      if (prv_is_bare_number(xf)) continue;
       int xw = prv_text_w(xf, font);
       const char *mf = line->text;
       for (int f = 0; f < line->n_forms; f++, mf += strlen(mf) + 1) {
