@@ -1432,22 +1432,22 @@ static void prv_round_bezel_clamp(int bound, int h_col, int cy, int *h_out, int 
 }
 // Each side of the digits has its own edge (Sterling, 2026-12-17: "the digits don't need to distort
 // symmetrically top and bottom. The info lines should push up or down the digits bounds separately").
-// A side with something next to it (info lines, or the Quick View peek below) gets one flat edge for
-// every column: the inner columns' edge, pulled in where needed so the shorter outer columns reach it
-// too. Before, each column was centred on the zone and simply capped at its bezel bound, so the outer
-// columns ended short of the inner ones and the edge stepped along the curve (most visible on Time
-// Round with a line above and below). A side with nothing next to it still follows the curve.
+// A side with something next to it (info lines, or the Quick View peek below) gets one flat edge: the
+// inner columns reach the info block, and every column that the bezel lets reach it does. The time always
+// grows into the room the lines leave (Sterling, 2026-12-24: "Tallboy time should always expand to fill
+// available space: so a single small info line should provide for larger digits"). From 2026-12-17 the edge
+// was pulled in to the outer columns' bezel bound instead, so every column met it but the digits stopped at
+// that height (158 px on the Round 2) however few lines there were. Now, where the zone is taller than the
+// outer columns can go, they stop at the bezel a little short of the edge. A side with nothing next to it
+// still follows the curve.
 //   flat_top / flat_bot  which sides are pushed
 //   h, cy, obs_bot       the shared animation height, the zone centre, the lowest y allowed (peek)
 // Out: the flat top and bottom y (each used only when its side is pushed).
 static void prv_round_flat_edges(bool flat_top, bool flat_bot, int h, int cy, int obs_bot,
                                  int *ref_top, int *ref_bot) {
-  int mid = SCREEN_H / 2;
   int ih, ic;
   prv_round_bezel_clamp(ROUND_INNER_H, prv_round_col_h(h, ROUND_INNER_H, s_target_h), cy, &ih, &ic);
   int top = ic - ih / 2, bot = top + ih;
-  if (flat_top && top < mid - ROUND_OUTER_H / 2) top = mid - ROUND_OUTER_H / 2;   // outer columns reach it
-  if (flat_bot && bot > mid + ROUND_OUTER_H / 2) bot = mid + ROUND_OUTER_H / 2;
   if (flat_bot && bot > obs_bot) bot = obs_bot;
   *ref_top = top; *ref_bot = bot;
 }

@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Round: the time fills the room the lines leave (2026-12-24; internal v3.87; preview, not on main)
+- **On the round watches the digits now grow into whatever space the info lines leave.** Sterling, on the wrist: "Tallboy time should always expand to fill available space: so a single small info line should provide for larger digits." Since 2026-12-17 a side with lines had one flat digit edge pulled in to the outer columns' bezel bound, so the digits stopped there (158 px on the Round 2) however few lines there were. Now the inner columns reach the lines, and the outer columns go as far as the bezel lets them. Round 2 with one line above and one below: 186 px, was 158; one line above: 206, was 190. Two and two, large lines and Quick View are unchanged (there the lines already set the height). Rect watches already filled the space.
+
 ### Large lines: None means none, combos hidden (2026-12-24; internal v3.86; preview, not on main)
 - **Fixed: None on a large line showed the next slot.** Sterling, on the wrist: "Top large line: picking "none" gives temp." A large side fell through to its second slot (hidden on the page, still holding Weather). It now shows only Above 1 or Below 1, and nothing when that is None; the other slots keep their values for Small. Above and below alike, on every watch with large lines.
 - **A Large side's picker hides the combos** instead of greying them out, as the rest of the page hides what a watch can't show (Sterling: "Can you just hide unavailable options for large?"). A combo already chosen stays, marked "(too wide here)".
