@@ -72,7 +72,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 | 15 | 2026-12-24 | v1.0 / v3.89 | `e8abf77` | Preview: main plus extra on wide lines ("+ if there's room"), two-way pairs from related categories; nine combos split. Classic keeps the combos. Side branch. |
 | 16 | 2026-12-24 | v1.0 / v3.90 | `3f2ee32` | Test: live preview at the top of the settings page (Time 2 and Round 2 only), to see whether the Pebble app loads it. Side branch. |
 | 17 | 2026-12-24 | v1.0 / v3.91 | `93a0387` | Preview: pinned live preview with no padding, on black, 1:1 or half size button; Wide Lines, Stacked Lines and Units sections. Side branch. |
-| 18 | 2026-12-24 | v1.0 / v3.92 | (this commit) | Preview: live settings preview on all seven watches (builds gzipped, about 50 KB each); preview kit shared with Radium and Bar Graph; settings message in message.js. Side branch. |
+| 18 | 2026-12-24 | v1.0 / v3.92 | `b755b2c` | Preview: live settings preview on all seven watches (builds gzipped, about 50 KB each); preview kit shared with Radium and Bar Graph; settings message in message.js. Side branch. |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
