@@ -4,6 +4,12 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Large lines: short and simple, more margin (2026-12-24; internal v3.85; preview, not on main)
+- **Sterling's calls on the build 10 preview:** "Combos or anything that doesn't fit can be dropped for large. Large should be short & simple. But the large text needs more margin. Maybe a unit? A large line should take less than two lines". On round, the line moves "so that the worst case day/date fits within 2px. Then that's essentially our character limit." Defaults: "I'll spec defaults per platform later, but thinking just large date & day at bottom", so they stay Small for now.
+- **A large side shows only its first chosen slot**, and nothing when that slot is a combo or none of its forms fits; the digits then take the room. The settings page greys combos out in a Large side's picker.
+- **A full unit of margin** above and below a large line (it was half a unit): 29 px a block on the 144 px watches (two small lines take 31) and 28 px on the Time 2 and Round 2 (40).
+- **Round 2:** the large line moved out from 34 px to 28 px from the edge, where the widest day & date has 2 px to spare at each end of its capitals; that width is the large line's limit there.
+
 ### Large wide info lines (2026-12-23; internal v3.84; preview, not on main)
 - **Each side of the wide layout can show one large line instead of its small ones** (settings: Wide layout > Above size / Below size, Small or Large; Small by default). Sterling's rules: picked per side, never automatic ("you'd pick large and get 1 slot or small and get 2"); small and large never mix on one side; it "should def fit Wed Dec 13 on all applicable platforms" and "should look more like bar graph and the widgets".
 - **Fonts:** Leco 26 Bold, Bar Graph's own date font, on the Time 2 and Round 2, written in capitals ("when using leco, all caps"); Gothic 28 Bold on the Time, Time Steel, Pebble 2 and Pebble 2 Duo, where nothing bigger fits "WED MAY 28". Large lines use the 16 px icons. A large day & date always reads "WED DEC 16".

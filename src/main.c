@@ -1552,11 +1552,6 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
   GFont font = fonts_get_system_font(large ? LG_FONT_KEY : INFO_FONT_KEY);
   const int ICW = large ? 16 : ICON_W;
   const bool icon_large = large || ICON_LARGE;
-#if LG_CAPS
-  // Leco large lines are written in capitals ("when using leco, all caps", Sterling 2026-12-17). Only a-z change;
-  // the degree sign and other UTF-8 bytes are left alone. The forms are rebuilt every frame, so this is safe.
-  if (large) for (char *c = line->text; c < line->text + sizeof(line->text); c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
-#endif
 #else
   (void)large;
   GFont font = fonts_get_system_font(INFO_FONT_KEY);
@@ -1588,6 +1583,7 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
       form += strlen(form) + 1;
     }
   }
+  if (!pick && large) return;   // a large line that doesn't fit isn't drawn (prv_build_wide drops it first)
   if (!pick) { show_icon = false; pick = last; pick_w = prv_text_w(last, font); }
 
   // Place the icon + text block. Right-aligned lines put the icon on the right (the stacked column
@@ -2168,6 +2164,11 @@ static int build_lines(InfoLine *lines, int max, int *slots, const uint8_t *cols
 
 // Large wide lines, per side (0 above the digits, 1 below): whether the side draws its one large line, how many
 // lines it can draw, and the height its block takes.
+// A large line's block also holds LG_MARGIN above and below the line, so the line has a full UNIT to the screen
+// edge and to the digits where small lines have HALF_UNIT (Sterling, 2026-12-24: "the large text needs more
+// margin. Maybe a unit? A large line should take less than two lines"). With it a large block is 29 px on the
+// 144 px watches (two small lines: 31) and 28 px on the Time 2 and Round 2 (two small lines: 40).
+#define LG_MARGIN HALF_UNIT
 static bool prv_wide_large(int side) { return HAS_LARGE && (s_cfg_wide_large & (1 << side)); }
 static int  prv_wide_max(int side)   { return prv_wide_large(side) ? 1 : WIDE_LINES; }
 static int  prv_wide_glyph_h(int side) {
@@ -2176,8 +2177,10 @@ static int  prv_wide_glyph_h(int side) {
 #endif
   return INFO_GLYPH_H;
 }
+// How far a side's first line sits below the top of its block (LG_MARGIN for a large line).
+static int  prv_wide_line_off(int side) { return prv_wide_large(side) ? LG_MARGIN : 0; }
 static int  prv_wide_block_h(int side, int n) {
-  return n <= 0 ? 0 : prv_wide_glyph_h(side) + (n - 1) * INFO_LINE_STEP_WIDE;
+  return n <= 0 ? 0 : prv_wide_glyph_h(side) + (n - 1) * INFO_LINE_STEP_WIDE + 2 * prv_wide_line_off(side);
 }
 
 // ------------------------------------------------------------
@@ -2221,7 +2224,7 @@ static int prv_wide_visible_below(int ub_h, int bn) {
   if (!QUICK_LOOK_ACTIVE(ub_h)) return bn;
   int top = SCREEN_H - HALF_UNIT - prv_wide_block_h(1, bn);
   int k = 0;
-  while (k < bn && top + k * INFO_LINE_STEP_WIDE + prv_wide_glyph_h(1) <= ub_h) k++;
+  while (k < bn && top + prv_wide_line_off(1) + k * INFO_LINE_STEP_WIDE + prv_wide_glyph_h(1) <= ub_h) k++;
   return k;
 }
 
@@ -2321,10 +2324,90 @@ static int prv_round_row_cy(int bound, bool top_row, int cy_mid) {
 static int prv_round_wide_h(int ub_h, int an, int bn);
 #endif
 #if defined(PBL_ROUND)
-// A large line sits further in from the bezel than a small one, where the circle is wide enough for the widest day
-// & date (Leco 26 "WED MAY 28", 158 px) with a UNIT to spare at each end.
-#define LG_ROUND_INSET 34
+// Round 2: a large line sits where the circle is just wide enough for the widest day & date (Leco 26 "WED MAY 28",
+// 158 px) with LG_ROUND_EDGE px to spare at each end of its capitals (Sterling, 2026-12-24: "the one line needs
+// to be moved up/down so that the worst case day/date fits within 2px. Then that's essentially our character
+// limit"). The top line's capitals start at row 29 (101 px above the center, where the 260 px circle is 163 px
+// wide): the block starts 24 px down and the line LG_MARGIN below that. The bottom line mirrors it. A large line
+// wider than this chord isn't drawn (prv_build_wide).
+#define LG_ROUND_INSET 24
+#define LG_ROUND_EDGE  2
 static int prv_round_inset(int side) { return prv_wide_large(side) ? LG_ROUND_INSET : ROUND_INFO_INSET; }
+#endif
+
+// The width a wide line at row y may use. Rect: the screen less a pixel each side. Round: the bezel chord across the
+// line, less a UNIT each end for a small line, or less LG_ROUND_EDGE across a large line's capitals.
+#if HAS_LARGE || defined(PBL_ROUND)
+static int prv_wide_col_w(int side, int y) {
+#if defined(PBL_ROUND)
+#if HAS_LARGE
+  if (prv_wide_large(side)) return 2 * (prv_round_chord_half(y + 1, y + LG_CAP) - LG_ROUND_EDGE);
+#endif
+  return 2 * (prv_round_chord_half(y, y + prv_wide_glyph_h(side)) - UNIT);
+#else
+  (void)side; (void)y;
+  return SCREEN_W - 2;
+#endif
+}
+#endif
+
+#if HAS_LARGE
+// Combos (two or three values on one line) never go on a large line: "Combos or anything that doesn't fit can be
+// dropped for large. Large should be short & simple" (Sterling, 2026-12-24).
+static bool prv_slot_is_combo(int slot) {
+  switch (slot) {
+    case SLOT_SUN_TIMES: case SLOT_STEPS_EXP: case SLOT_EXP_PACE: case SLOT_BAT_BT: case SLOT_UV_LIGHT:
+    case SLOT_WEATHER_UV: case SLOT_TEMP_UV_AQI: case SLOT_STEPS_DIST: case SLOT_CAL_HEART: case SLOT_CAL_SPLIT:
+    case SLOT_DAY_DATE_TEMP: case SLOT_STEPS_PACE: return true;
+    default: return false;
+  }
+}
+
+// Leco large lines are written in capitals ("when using leco, all caps", Sterling 2026-12-17). Only a-z change;
+// the degree sign and other UTF-8 bytes are left alone. The forms are rebuilt every frame, so this is safe.
+static void prv_large_caps(InfoLine *line) {
+#if LG_CAPS
+  for (char *c = line->text; c < line->text + sizeof(line->text); c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+#else
+  (void)line;
+#endif
+}
+
+// Whether some form of a large line fits col_w. A form that fits only without its icon is drawn without it, as
+// draw_info_line does, so the text alone is measured.
+static bool prv_large_fits(InfoLine *line, int col_w) {
+  GFont font = fonts_get_system_font(LG_FONT_KEY);
+  const char *form = line->text;
+  for (int f = 0; f < line->n_forms; f++, form += strlen(form) + 1) {
+    if (line->steady_form > 0 && f + 1 < line->steady_form) continue;   // a large day & date starts at its steady form
+    if (prv_fit_w(line, f, prv_text_w(form, font), font) <= col_w + INFO_FIT_TOL) return true;
+  }
+  return false;
+}
+#endif
+
+// Builds one side's wide lines (0 above the digits, 1 below). A large side shows only its first chosen slot, and
+// nothing when that slot is a combo or none of its forms fits the line at row y (round; rect ignores y), so the
+// digits take the room. Returns the number of lines.
+static int prv_build_wide(int side, InfoLine *lines, int *slots, const uint8_t *cols, struct tm *t, int y) {
+#if HAS_LARGE
+  if (prv_wide_large(side)) {
+    for (int i = 0; i < 3; i++) {
+      if (slots[i] == SLOT_EMPTY) continue;
+      if (prv_slot_is_combo(slots[i])) return 0;
+      if (!build_lines(lines, 1, &slots[i], cols ? &cols[i] : NULL, 1, t)) return 0;
+      prv_large_caps(&lines[0]);
+      return prv_large_fits(&lines[0], prv_wide_col_w(side, y)) ? 1 : 0;
+    }
+    return 0;
+  }
+#else
+  (void)y;
+#endif
+  return build_lines(lines, WIDE_LINES, slots, cols, 3, t);
+}
+
+#if defined(PBL_ROUND)
 static int prv_round_wide_h(int ub_h, int an, int bn) {
   int top_res = (an > 0) ? prv_round_inset(0) + prv_wide_block_h(0, an) + HALF_UNIT : 0;
   int bot_res = (bn > 0) ? prv_round_inset(1) + prv_wide_block_h(1, bn) + HALF_UNIT + WIDE_BELOW_EXTRA : 0;
@@ -2698,11 +2781,13 @@ static void draw_layer(Layer *layer, GContext *ctx) {
 #if defined(PBL_ROUND)
     // Round: short-format lines only (wide=false), capped at WIDE_LINES per side, inset so each
     // line fits the bezel chord. Digits fill the zone between the blocks (columns cap themselves).
-    int an = build_lines(s_above_lines, prv_wide_max(0), above_s, WIDE_LINE_COLS(0), 3, tm_now);
-    int bn = build_lines(s_below_lines, prv_wide_max(1), below_s, WIDE_LINE_COLS(3), 3, tm_now);
     int above_start = ub_top + prv_round_inset(0);
-    int above_end   = above_start + prv_wide_block_h(0, an);
     int below_end   = ub_bot - prv_round_inset(1);
+    // A large line's own row, known before the block's height: the top of its block plus LG_MARGIN.
+    int an = prv_build_wide(0, s_above_lines, above_s, WIDE_LINE_COLS(0), tm_now, above_start + LG_MARGIN);
+    int bn = prv_build_wide(1, s_below_lines, below_s, WIDE_LINE_COLS(3), tm_now,
+                            below_end - LG_MARGIN - prv_wide_glyph_h(1));
+    int above_end   = above_start + prv_wide_block_h(0, an);
     int below_top   = below_end - prv_wide_block_h(1, bn);
     int zone_top    = (an > 0) ? above_end + HALF_UNIT : ub_top;
     int zone_bot    = (bn > 0) ? below_top - HALF_UNIT - WIDE_BELOW_EXTRA : ub_bot;
@@ -2714,8 +2799,8 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int draw_h = (s_phase == PHASE_BLINK) ? s_h : actual_h;
     int slide = s_info_slide;
     for (int i = 0; i < an; i++) {
-      int y = above_start + i*INFO_LINE_STEP_WIDE;
-      int half = prv_round_chord_half(y, y + prv_wide_glyph_h(0)) - UNIT;
+      int y = above_start + prv_wide_line_off(0) + i*INFO_LINE_STEP_WIDE;
+      int half = prv_wide_col_w(0, y) / 2;
       if (half > 10) draw_info_line(ctx, &s_above_lines[i], y - slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter,
                                     prv_wide_large(0));
     }
@@ -2726,16 +2811,16 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int  digit_lim  = quick_view ? obs_bot - HALF_UNIT : ub_bot;
     if (quick_view) bn = 0;
     for (int i = 0; i < bn; i++) {
-      int y = below_top + i*INFO_LINE_STEP_WIDE;
-      int half = prv_round_chord_half(y, y + prv_wide_glyph_h(1)) - UNIT;
+      int y = below_top + prv_wide_line_off(1) + i*INFO_LINE_STEP_WIDE;
+      int half = prv_wide_col_w(1, y) / 2;
       if (half > 10) draw_info_line(ctx, &s_below_lines[i], y + slide, SCREEN_W/2 - half, half*2, GTextAlignmentCenter,
                                     prv_wide_large(1));
     }
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, SHADOW_DX, SHADOW_DY, ub_top, ub_bot, digit_lim, an > 0, bn > 0 || quick_view, s_shadow_h, s_shadow_m, s_shadow_colon);
     draw_digits_full_round(ctx, h_tens, h_ones, m_tens, m_ones, draw_h, time_cy, 0, 0, ub_top, ub_bot, digit_lim, an > 0, bn > 0 || quick_view, s_fg_hr, s_fg_mn, s_fg_colon);
 #else
-    int an = build_lines(s_above_lines, prv_wide_max(0), above_s, WIDE_LINE_COLS(0), 3, tm_now);
-    int bn = build_lines(s_below_lines, prv_wide_max(1), below_s, WIDE_LINE_COLS(3), 3, tm_now);
+    int an = prv_build_wide(0, s_above_lines, above_s, WIDE_LINE_COLS(0), tm_now, 0);
+    int bn = prv_build_wide(1, s_below_lines, below_s, WIDE_LINE_COLS(3), tm_now, 0);
 
     // Compute digit height from actual rendered counts, not configured counts.
     // Slots that hide (no data available) collapse to nothing -- digits expand to fill.
@@ -2776,13 +2861,14 @@ static void draw_layer(Layer *layer, GContext *ctx) {
       if (d_bot > zone_bot) graphics_fill_rect(ctx, GRect(x0, zone_bot, x1 - x0, d_bot - zone_bot), 0, GCornerNone);
     }
     for (int i = 0; i < an; i++)
-      draw_info_line(ctx, &s_above_lines[i], above_start + i*INFO_LINE_STEP_WIDE - slide, col_x, col_w, GTextAlignmentCenter,
+      draw_info_line(ctx, &s_above_lines[i], above_start + prv_wide_line_off(0) + i*INFO_LINE_STEP_WIDE - slide, col_x, col_w,
+                     GTextAlignmentCenter,
                      prv_wide_large(0));
     // Bottom lines the peek has started to cover are skipped (they are drawn top-down, so the
     // visible ones are the first few).
     int bn_visible = prv_wide_visible_below(ub_h, bn);
     for (int i = 0; i < bn_visible; i++) {
-      int gy = below_top + i * INFO_LINE_STEP_WIDE;
+      int gy = below_top + prv_wide_line_off(1) + i * INFO_LINE_STEP_WIDE;
       draw_info_line(ctx, &s_below_lines[i], gy + slide, col_x, col_w, GTextAlignmentCenter, prv_wide_large(1));
     }
 

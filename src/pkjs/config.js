@@ -151,7 +151,7 @@ module.exports = {
     var lines = '<div id="wide-lines">' + K.caption('Wide layout')
       + K.note(wideN < 3 ? 'Up to ' + wideN + ' above the time and ' + wideN + ' below on this watch.'
                           : 'Three lines above the time, three below.')
-      + (HAS_LARGE[platform] ? K.note('Large shows one line on that side, in bigger text.') : '');
+      + (HAS_LARGE[platform] ? K.note('Large shows one short line on that side, in bigger text. Combos, and anything too wide for it, are left out.') : '');
     for (var i = 0; i < 6; i++) {
       // Large watches get a Small/Large switch at the head of each side. With Large picked, the side draws only its
       // first line, so its other rows hide (the page script's relevance(); they keep their values).
@@ -292,12 +292,19 @@ module.exports = {
       // Debug, which steps through every layout. The same goes for the line colors. Dynamic shows its palettes; Standard
       // shows the Presets and Colors sections (Sterling, 2026-12-11). Hidden controls keep their values and are saved.
       + 'function vis(id,on){var e=document.getElementById(id);if(e)e.style.display=on?"":"none";}'
+      // The combo field IDs (settings_kit's INFO_OPTIONS with combo: 1).
+      + 'var COMBOS=' + JSON.stringify(K.INFO_OPTIONS.filter(function (o) { return o.combo; })
+                                                     .map(function (o) { return o.v; })) + ';'
+      + 'function noCombos(id,off){var e=document.getElementById(id);if(!e)return;'
+      +   'for(var i=0;i<e.options.length;i++){var o=e.options[i];if(COMBOS.indexOf(parseInt(o.value,10))>=0)o.disabled=off;}}'
       + 'function relevance(){var m=rad("im"),l=rad("il"),on=m!==1,all=m===0,wide=all||l===0,stk=all||l!==0;'
       +   'vis("layout-pick",on);vis("info-lines",on);vis("wide-lines",wide);vis("stack-lines",stk);'
       +   'vis("fd-lines",on);vis("kd-lines",on);'
       // A Large side draws only its first line, so its second and third rows (and their colors) hide.
       +   'var lgA=has("lg0")&&rad("lg0")===1,lgB=has("lg1")&&rad("lg1")===1;'
       +   'vis("wrow1",!lgA);vis("wrow2",!lgA);vis("wrow4",!lgB);vis("wrow5",!lgB);'
+      // and combos are greyed out in a Large side's picker (the watch leaves them off a large line).
+      +   'noCombos("w0",lgA);noCombos("w3",lgB);'
       +   'var kl=document.getElementById("kd-lines");'   // no color tree on black & white watches
       +   'if(kl){for(var r=0;r<kl.children.length;r++){var big=r<WIDE_ROWS&&WIDE_KEYS[r]%3>0&&(WIDE_KEYS[r]<3?lgA:lgB);'
       +   'kl.children[r].style.display=(r<WIDE_ROWS?wide&&!big:stk)?"":"none";}'
