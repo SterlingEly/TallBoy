@@ -68,7 +68,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 | 11 | 2026-12-24 | v1.0 / v3.85 | `e2d9f9e` | Preview: large lines drop combos and misfits, a unit of margin, Round 2 line placed by the widest date. Side branch. |
 | 12 | 2026-12-24 | v1.0 / v3.86 | `e6a9ba6` | Preview: None on a large line shows nothing (build 11 showed the next slot); combos hidden from a Large side's picker. Side branch. |
 | 13 | 2026-12-24 | v1.0 / v3.87 | `c1c7196` | Preview: round digits grow into the room the info lines leave (inner columns to the lines, outer to the bezel). Side branch. |
-| 14 | 2026-12-24 | v1.0 / v3.88 | (this commit) | Preview: half a unit more room between small info lines and the digits, round and rect; round sizing stays build 13's "plate" rule. Side branch. |
+| 14 | 2026-12-24 | v1.0 / v3.88 | `5d7d52b` | Preview: half a unit more room between small info lines and the digits, round and rect; round sizing stays build 13's "plate" rule. Side branch. |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
