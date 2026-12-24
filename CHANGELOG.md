@@ -4,6 +4,11 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Live preview on every watch (2026-12-24; internal v3.92; preview, not on main)
+- **The settings page's live preview now works on all seven watches** (Sterling: "we should roll out live config to all faces"), not only Time 2 and Round 2. Each watch's build is gzipped before it goes into the app (about 50 KB a watch, was 118), so the app carries all seven for about the size two took before; the page undoes the gzip with the phone browser's `DecompressionStream`, and a phone too old for it gets the page without a preview, and a note.
+- **The preview kit is now shared with Radium and Bar Graph** (`tools/preview/`, `src/pkjs/preview.js`, the same files in each repo): `face.c` builds whichever face's source, `gen_fonts.py` picks up the system fonts the source names, and the SDK stand-in gained what Radium and Bar Graph call (the frame buffer, paths, a small heap, a few services). On Classic (aplite) the SDK's own macros stand for health and Quick View.
+- **`src/pkjs/message.js`:** the settings-to-watch message, moved out of `index.js` so the preview runs the very function the phone sends with (copied into the page as source). It also says what the preview shows that a still picture can't wait for: the info lines appear at once in Shake and 1 min.
+
 ### Settings page: smaller pinned preview, clearer sections (2026-12-24; internal v3.91; preview, not on main)
 - **The live preview opens and updates in the Pebble app** (Sterling, on build 16: "Wow, the live configurator is awesome!"). Since it stays pinned, it now takes less room ("zero internal margin/padding and move disclaimer out of pinned box", "black background on pinned box"): no padding, on black, round faces with clear corners so the black shows as the bezel, and "Preview with sample data." below the box, where it scrolls away.
 - **A button at the bottom left switches the preview between 1:1 pixels and half size** (Sterling: "1:1 pixels vs either half size and/or a fixed (smaller) height"); half size is smoothed, so the text stays readable, and halves the pinned box's height. The page remembers the choice where the phone lets it store one.

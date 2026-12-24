@@ -158,6 +158,8 @@ static int32_t sh_health[16] = {0};    // indexed by HealthMetric
 static int32_t sh_health_avg = 0, sh_health_avg_day = 0;
 __attribute__((export_name("sh_set_health"))) void sh_set_health(int metric, int value) { if (metric >= 0 && metric < 16) sh_health[metric] = value; }
 __attribute__((export_name("sh_set_typical"))) void sh_set_typical(int by_now, int whole_day) { sh_health_avg = by_now; sh_health_avg_day = whole_day; }
+// Classic (aplite) has no Pebble Health: its SDK makes these calls macros, so they are left to it there.
+#if defined(PBL_HEALTH)
 HealthServiceAccessibilityMask health_service_metric_accessible(HealthMetric m, time_t a, time_t b) { return HealthServiceAccessibilityMaskAvailable; }
 HealthServiceAccessibilityMask health_service_metric_averaged_accessible(HealthMetric m, time_t a, time_t b, HealthServiceTimeScope s) { return HealthServiceAccessibilityMaskAvailable; }
 // Heart rate only where the watch has a sensor (Time 2, and the Pebble 2 HR, which the preview can't tell apart).
@@ -174,6 +176,7 @@ HealthValue health_service_peek_current_value(HealthMetric m) { return health_se
 HealthValue health_service_sum_averaged(HealthMetric m, time_t a, time_t b, HealthServiceTimeScope s) {
   return (b - time_start_of_today() >= 86400) ? sh_health_avg_day : sh_health_avg;
 }
+#endif
 static uint8_t sh_batt = 60;
 __attribute__((export_name("sh_set_battery"))) void sh_set_battery(int pct) { sh_batt = (uint8_t)pct; }
 BatteryChargeState battery_state_service_peek(void) { return (BatteryChargeState){ .charge_percent = sh_batt, .is_charging = false, .is_plugged = false }; }
@@ -191,8 +194,10 @@ void accel_tap_service_subscribe(AccelTapHandler h) { sh_tap = h; }
 void accel_tap_service_unsubscribe(void) { sh_tap = NULL; }
 // A flick of the wrist, as the accelerometer would report it.
 __attribute__((export_name("sh_tap"))) void sh_tap_now(void) { if (sh_tap) sh_tap(ACCEL_AXIS_Y, 1); }
+#if !defined(PBL_PLATFORM_APLITE)   // aplite's SDK makes these macros
 void unobstructed_area_service_subscribe(UnobstructedAreaHandlers h, void *c) {}
 void unobstructed_area_service_unsubscribe(void) {}
+#endif
 
 // ---- settings and weather: a dictionary the page fills, handed to the face's own inbox handler ---------------
 static AppMessageInboxReceived sh_inbox;
@@ -239,7 +244,9 @@ void layer_add_child(Layer *p, Layer *c) { p->child = c; }
 void layer_set_update_proc(Layer *l, LayerUpdateProc p) { l->proc = p; }
 void layer_mark_dirty(Layer *l) {}
 GRect layer_get_bounds(const Layer *l) { return GRect(0, 0, l->frame.size.w, l->frame.size.h); }
+#if !defined(PBL_PLATFORM_APLITE)
 GRect layer_get_unobstructed_bounds(const Layer *l) { return layer_get_bounds(l); }
+#endif
 void app_event_loop(void) {}
 
 // ---- drawing -------------------------------------------------------------------------------------------------
@@ -337,6 +344,63 @@ void gpath_draw_filled(GContext *c, GPath *path) {
     }
   }
 }
+// ---- the frame buffer as the face sees it (Radium copies rows of it) ------------------------------------------
+// One GBitmap over sh_fb. On a round watch each row reports the columns inside the circle, as the watch's does;
+// the data pointer still indexes by x, so data[x] is pixel x for min_x <= x <= max_x.
+struct GBitmap { int unused; };
+static struct GBitmap sh_fb_bitmap;
+GBitmap *graphics_capture_frame_buffer(GContext *c) { return &sh_fb_bitmap; }
+bool graphics_release_frame_buffer(GContext *c, GBitmap *b) { return true; }
+GRect gbitmap_get_bounds(const GBitmap *b) { return GRect(0, 0, SH_W, SH_H); }
+GBitmapFormat gbitmap_get_format(const GBitmap *b) {
+#if defined(PBL_ROUND)
+  return GBitmapFormat8BitCircular;
+#else
+  return GBitmapFormat8Bit;
+#endif
+}
+GBitmapDataRowInfo gbitmap_get_data_row_info(const GBitmap *b, uint16_t y) {
+  int min_x = 0, max_x = SH_W - 1;
+#if defined(PBL_ROUND)
+  // The span of pixels whose centres fall inside the circle on this row (Newton's square root: no libm here).
+  double r = SH_W / 2.0, dy = y + 0.5 - SH_H / 2.0, q = r * r - dy * dy;
+  if (q > 0) { double h = r; for (int i = 0; i < 20; i++) h = (h + q / h) / 2;
+    min_x = (int)(r - h + 0.5); max_x = (int)(r + h - 0.5); } else { min_x = SH_W / 2; max_x = SH_W / 2 - 1; }
+#endif
+  return (GBitmapDataRowInfo){ .data = sh_fb + y * SH_W, .min_x = (int16_t)min_x, .max_x = (int16_t)max_x };
+}
+
+// ---- paths -----------------------------------------------------------------------------------------------------
+static GPath sh_paths[8]; static int sh_npaths = 0;
+GPath *gpath_create(const GPathInfo *info) {
+  if (sh_npaths >= 8) return NULL;
+  GPath *p = &sh_paths[sh_npaths++]; memset(p, 0, sizeof *p);
+  p->num_points = info->num_points; p->points = info->points;
+  return p;
+}
+void gpath_destroy(GPath *p) {}
+void gpath_move_to(GPath *p, GPoint o) { p->offset = o; }
+
+// ---- memory: a simple bump allocator (the preview runs one face once; nothing needs to be handed back) ---------
+static uint8_t sh_heap[256 * 1024]; static size_t sh_heap_used = 0;
+void *malloc(size_t n) { n = (n + 7) & ~(size_t)7; if (sh_heap_used + n > sizeof sh_heap) return NULL;
+  void *p = sh_heap + sh_heap_used; sh_heap_used += n; return p; }
+void *calloc(size_t a, size_t b) { void *p = malloc(a * b); if (p) memset(p, 0, a * b); return p; }
+void free(void *p) {}
+size_t heap_bytes_free(void) { return sizeof sh_heap - sh_heap_used; }
+
+// ---- services the preview has no use for ---------------------------------------------------------------------
+const char *i18n_get_system_locale(void) { return "en_US"; }
+#if !defined(PBL_PLATFORM_APLITE)   // a macro on aplite
+bool quiet_time_is_active(void) { return false; }
+#endif
+void app_focus_service_subscribe_handlers(AppFocusHandlers h) {}
+void app_focus_service_unsubscribe(void) {}
+bool connection_service_peek_pebble_app_connection(void) { return true; }
+void connection_service_subscribe(ConnectionHandlers h) {}
+void connection_service_unsubscribe(void) {}
+AppMessageInboxDropped app_message_register_inbox_dropped(AppMessageInboxDropped cb) { return NULL; }
+
 // atan2_lookup / sin / cos: the face may call these; float stand-ins scaled as the SDK's are.
 static double sh_atan2(double y, double x) {
   // a small atan2 with no libm: range-reduced polynomial (good to a fraction of a degree, plenty for a preview)

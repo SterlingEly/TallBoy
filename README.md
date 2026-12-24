@@ -25,6 +25,8 @@ See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the full status, known bugs, an
 
 ---
 
+The settings page shows a live preview at the top: the face drawn by its own code (`src/main.c` built as WebAssembly, see [`tools/preview/README.md`](tools/preview/README.md)), redrawn as the settings change, with sample data.
+
 ## How it works
 
 Everything lives in `src/main.c`. Digits are drawn entirely from geometric primitives (`fill_arc` + `graphics_fill_rect`) — no bitmaps, no system fonts for digit rendering.

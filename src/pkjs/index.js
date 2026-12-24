@@ -21,6 +21,7 @@
 
 var Config = require('./config');
 var K = require('./settings_kit');   // SPLIT: the combos that became a main value and an extra
+var Msg = require('./message');
 
 var STORAGE_KEY = 'tallboy_settings_v362';
 
@@ -168,23 +169,7 @@ function saveSettings(s) {
 }
 
 function sendSettings(s) {
-  var msg = {
-    CfgInfoMode: s.infoMode, CfgInfoLayout: s.infoLayout,
-    CfgTempUnit: s.tempUnit, CfgDistUnit: s.distUnit,
-    CfgInvert: s.invert, CfgColorMode: s.colorMode,
-    CfgLeadingZero: s.leadingZero !== undefined ? s.leadingZero : 1,
-    CfgBtBuzz: s.btBuzz !== undefined ? s.btBuzz : 1,
-    CfgWideLarge: s.wideLarge || 0,
-    CfgColorBg: s.colBg, CfgColorDigH: s.colDigH,
-    CfgColorDigM: s.colDigM, CfgColorColon: s.colColon,
-    CfgColorShadow: s.colShadow, CfgColorShColon: s.colShColon, CfgColorShM: s.colShM,
-    // An array of numbers goes to the watch as a byte array: one key for all fourteen line colors.
-    CfgColorLines: s.colLines
-  };
-  for (var i = 0; i < 6; i++) msg['CfgWide'  + (i+1)] = s.wide[i];
-  // The six extras as one byte array (main plus extra); Classic's watch code ignores it.
-  msg.CfgWideExtra = s.wideX || [0, 0, 0, 0, 0, 0];
-  for (var i = 0; i < 8; i++) msg['CfgStack' + (i+1)] = s.stack[i];
+  var msg = Msg.settingsMessage(s);   // message.js: shared with the settings page's live preview
   Pebble.sendAppMessage(msg,
     function() { console.log('Settings sent OK'); },
     function(e) { console.log('Settings error: ' + sendErrorText(e)); });
