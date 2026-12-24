@@ -6,7 +6,10 @@
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
 // Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
-//   Kit version: 9 (2026-12-22: info line group headings keep only the leading rule, "── ACTIVITY", so a long
+//   Kit version: 10 (2026-12-24: main plus extra. A wide line picks a main value and, optionally, an extra from a
+//                related category that joins it when the pair fits (EXTRA_PAIRS, extraSelect). Nine combos split
+//                into a main and an extra (SPLIT); their wide pickers no longer list them)
+//   Earlier: 9 (2026-12-22: info line group headings keep only the leading rule, "── ACTIVITY", so a long
 //                group name can't wrap a stray "──" onto its own line in the phone's picker)
 //   Earlier: 8 (2026-12-22: presets in rows of four; color tree folds from a +/- box on the left, with a
 //                line down the side of each open group, keeping the capital top-level rows and split swatches)
@@ -140,6 +143,52 @@ var INFO_OPTIONS = [
   { v: 20, g: 6, n: 'Battery · Bluetooth', combo: 1 }
 ];
 
+// ---- Main plus extra (kit 10, 2026-12-24) ----
+// A wide info line picks a main value and, optionally, an extra that joins it ("6,234 steps · 115%") only when the
+// pair fits; when it doesn't, the line shows the main value alone. Sterling, 2026-12-24: "It also allows us more
+// combos without a huge picker", with extras from "similar/related categories", and pairs that "work 2-way".
+// EXTRA_PAIRS lists each pair once; both values offer the other as an extra, except where the second field is
+// false (one way only: the first value offers the second, not the reverse).
+//   Weather (5) is never an extra: its text ("72 F, partly cloudy") is too long to ride along.
+//   Sunrise and sunset don't pair: "Sunrise · sunset" (17) stays one option, since the two shrink together.
+var EXTRA_PAIRS = [
+  [3, 4],                                      // day & date + temperature
+  [4, 22], [4, 29], [22, 29],                  // temperature, UV, air quality
+  [5, 22, false], [5, 29, false],              // weather + UV or air quality (weather is never an extra)
+  [22, 23], [14, 23],                          // UV + day/night left, day length + day/night left
+  [6, 7], [6, 9], [6, 8], [6, 26], [6, 10],    // steps + distance, pace, typical by now, typical day, active cal
+  [7, 9], [8, 9],                              // distance + pace, typical by now + pace
+  [10, 11], [27, 11],                          // active or total calories + heart rate
+  [15, 16]                                     // battery + Bluetooth (Bluetooth shows only when the phone is lost)
+];
+// The combos that split into a main and an extra, and the pair each becomes (index.js moves saved lines over once).
+// Typical · pace becomes pace + typical, so the line still keeps the pace when the pair doesn't fit.
+// The other combos stay single options: Day & date is one idea that changes its own wording as it shrinks, and
+// Sunrise · sunset (17), Active · resting cal (33) and Temp · UV · AQI (30) shrink as a whole.
+var SPLIT = { 34: [3, 4], 31: [6, 7], 35: [6, 9], 18: [6, 8], 19: [9, 8], 32: [10, 11], 25: [4, 22], 24: [22, 23], 20: [15, 16] };
+// The extras a main value offers on this watch, as INFO_OPTIONS entries, in their picker order.
+function extrasFor(main, platform) {
+  var health = hasHealth(platform), hr = hasHR(platform), out = [];
+  for (var i = 0; i < INFO_OPTIONS.length; i++) {
+    var opt = INFO_OPTIONS[i], ok = false;
+    if ((opt.health && !health) || (opt.hr && !hr) || opt.combo) continue;
+    for (var j = 0; j < EXTRA_PAIRS.length && !ok; j++) {
+      var p = EXTRA_PAIRS[j];
+      ok = (p[0] === main && p[1] === opt.v) || (p[2] !== false && p[1] === main && p[0] === opt.v);
+    }
+    if (ok) out.push(opt);
+  }
+  return out;
+}
+// The extra picker for one wide line: "Nothing" and the extras its main value offers. An extra saved for this line
+// that its main no longer offers shows as Nothing (the watch draws no extra for it either way).
+function extraSelect(id, main, cur, platform) {
+  var opts = extrasFor(main, platform), out = '<select id="' + id + '"><option value="0">Nothing</option>';
+  for (var i = 0; i < opts.length; i++)
+    out += '<option value="' + opts[i].v + '"' + (opts[i].v === cur ? ' selected' : '') + '>' + esc(opts[i].n) + '</option>';
+  return out + '</select>';
+}
+
 // Escapes text for use inside HTML (labels and attribute values built from settings).
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -152,6 +201,7 @@ function esc(s) {
 // phones and not others; Sterling asked for headings, 2026-12-10.)
 //   id: the select's id    cur: the saved field ID    o.platform: SDK platform name    o.combos: offer combos here
 //   o.skip: field IDs this face can't draw on this watch (optional; e.g. TallBoy on aplite, short of memory)
+//   o.split: leave out the combos that split into a main and an extra (SPLIT), for lines with an extra picker
 function infoSelect(id, cur, o) {
   var health = hasHealth(o.platform), hr = hasHR(o.platform);
   var out = '<select id="' + id + '"><option value="0"' + (cur === 0 ? ' selected' : '') + '>None</option>';
@@ -160,6 +210,7 @@ function infoSelect(id, cur, o) {
     for (var i = 0; i < INFO_OPTIONS.length; i++) {
       var opt = INFO_OPTIONS[i];
       if (opt.g !== g) continue;
+      if (o.split && SPLIT[opt.v] && opt.v !== cur) continue;
       var why = (opt.health && !health) || (opt.hr && !hr) || (o.skip && o.skip.indexOf(opt.v) >= 0)
                 ? ' (not on this watch)'
               : (opt.combo && !o.combos) ? ' (too wide here)' : '';
@@ -640,12 +691,13 @@ function page(opts) {
 function dataUrl(html) { return 'data:text/html;charset=utf-8,' + encodeURIComponent(html); }
 
 module.exports = {
-  KIT_VERSION: 7,   // keep in step with "Kit version" in the header
+  KIT_VERSION: 10,  // keep in step with "Kit version" in the header
   THEMES: THEMES, THEME_ROWS: THEME_ROWS,
   isColor: isColor, hasHealth: hasHealth, hasHR: hasHR,
   PALETTE: PALETTE, PALETTE_NAMES: PALETTE_NAMES,
   hexToInt: hexToInt, intToHex: intToHex, hexToIndex: hexToIndex, indexToHex: indexToHex,
   INFO_GROUPS: INFO_GROUPS, INFO_OPTIONS: INFO_OPTIONS, infoSelect: infoSelect,
+  EXTRA_PAIRS: EXTRA_PAIRS, SPLIT: SPLIT, extrasFor: extrasFor, extraSelect: extraSelect,
   esc: esc, header: header, section: section, caption: caption, note: note, radios: radios, toggle: toggle,
   field: field, slider: slider, swatch: swatch, colorRow: colorRow, tree: tree, presetGrid: presetGrid,
   page: page, dataUrl: dataUrl

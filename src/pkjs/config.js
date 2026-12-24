@@ -147,11 +147,16 @@ module.exports = {
     var skip = platform === 'aplite' ? [34] : platform === 'chalk' ? [34, 35] : [];
     var wideLabels = ['Above 1', 'Above 2', 'Above 3', 'Below 1', 'Below 2', 'Below 3'];
     var large = HAS_LARGE[platform] ? (s.wideLarge || 0) : 0;
+    // Main plus extra (kit 10): each wide line also has "+ if there's room", an extra that joins the main value
+    // when the pair fits. Classic (aplite) is short of memory for it and keeps the combos instead.
+    var hasExtra = platform !== 'aplite';
+    var wideX = s.wideX || [0, 0, 0, 0, 0, 0];
     // Each layout's lines sit in their own block, so the page script (relevance()) can show only the chosen one.
     var lines = '<div id="wide-lines">' + K.caption('Wide layout')
       + K.note(wideN < 3 ? 'Up to ' + wideN + ' above the time and ' + wideN + ' below on this watch.'
                           : 'Three lines above the time, three below.')
-      + (HAS_LARGE[platform] ? K.note('Large shows one short line on that side, in bigger text. Combos, and anything too wide for it, are left out.') : '');
+      + (hasExtra ? K.note('"+ if there\'s room" adds a second reading to a line, when both fit. When they don\'t, the line shows its main value alone.') : '')
+      + (HAS_LARGE[platform] ? K.note('Large shows one short line on that side, in bigger text, with no extra. Combos, and anything too wide for it, are left out.') : '');
     for (var i = 0; i < 6; i++) {
       // Large watches get a Small/Large switch at the head of each side. With Large picked, the side draws only its
       // first line, so its other rows hide (the page script's relevance(); they keep their values).
@@ -161,7 +166,9 @@ module.exports = {
                          K.radios('lg' + side, [{ label: 'Small', value: 0 }, { label: 'Large', value: 1 }], (large >> side) & 1));
       }
       lines += '<div id="wrow' + i + '">'
-        + K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true, skip: skip }), (i % 3) >= wideN)
+        + K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true, skip: skip, split: hasExtra }), (i % 3) >= wideN)
+        + (hasExtra && (i % 3) < wideN
+            ? '<div id="xrow' + i + '">' + K.field('+ if there\'s room', K.extraSelect('x' + i, s.wide[i], wideX[i], platform)) + '</div>' : '')
         + '</div>';
     }
     lines += '</div>';
@@ -254,7 +261,7 @@ module.exports = {
     // Page script. Values the page doesn't show (theme colors on a black & white watch, invert on a color one)
     // are sent back as they were saved.
     var script = 'var SAVED=' + JSON.stringify({ invert: s.invert, colorMode: s.colorMode, distUnit: s.distUnit,
-                                             wideLarge: s.wideLarge || 0,
+                                             wideLarge: s.wideLarge || 0, wideX: wideX,
                                              leadingZero: s.leadingZero !== undefined ? s.leadingZero : 1 }) + ';'
       + 'COLORS=' + JSON.stringify(colors) + ';'
       + 'var LINES=' + JSON.stringify(LINE_KEYS) + ';'
@@ -279,9 +286,10 @@ module.exports = {
       // '#rrggbb' to the watch's 6-bit color.
       + 'function idx(h){var n=K.int(h);return (Math.round((n>>16&255)/85)<<4)|(Math.round((n>>8&255)/85)<<2)|Math.round((n&255)/85);}'
       + 'function has(n){return !!document.querySelector(\'input[name="\'+n+\'"]\');}'
-      + 'function save(){var wide=[],stack=[],i;'
-      +   'for(i=0;i<6;i++)wide.push(sel("w"+i));for(i=0;i<8;i++)stack.push(sel("s"+i));'
-      +   'var o={v:2,infoMode:rad("im"),infoLayout:rad("il"),wide:wide,stack:stack,tempUnit:rad("tu"),'
+      + 'function save(){var wide=[],wideX=[],stack=[],i;'
+      +   'for(i=0;i<6;i++){wide.push(sel("w"+i));wideX.push(document.getElementById("x"+i)?sel("x"+i):SAVED.wideX[i]);}'
+      +   'for(i=0;i<8;i++)stack.push(sel("s"+i));'
+      +   'var o={v:3,infoMode:rad("im"),infoLayout:rad("il"),wide:wide,wideX:wideX,stack:stack,tempUnit:rad("tu"),'
       +   'distUnit:has("du")?rad("du"):SAVED.distUnit,wideLarge:has("lg0")?(rad("lg0")|rad("lg1")<<1):SAVED.wideLarge,leadingZero:document.getElementById("lz")?tog("lz"):SAVED.leadingZero,btBuzz:tog("bb"),invert:has("inv")?rad("inv"):SAVED.invert,'
       +   'colorMode:has("cs")?(rad("cs")===1?1:rad("cm")):SAVED.colorMode,colLines:[]};'
       +   'for(var k in COLORS){if(LINES.indexOf(k)<0)o[k]=idx(COLORS[k]);}'
@@ -308,12 +316,28 @@ module.exports = {
       +   'for(var j=e.options.length-1;j>=0;j--){var h=e.options[j],nx=e.options[j+1];'
       +     'if(h.disabled&&(!nx||nx.disabled))e.remove(j);}}'
       +   'e.value=cur;}'
+      // Main plus extra: the extras each main value offers on this watch (kit's extrasFor), as [value, name] pairs.
+      // Picking a new main value refills its line's extra picker, keeping the extra if the new main offers it too.
+      + 'var EXTRAS=' + JSON.stringify((function () {
+          var map = {};
+          K.INFO_OPTIONS.forEach(function (o) {
+            var x = K.extrasFor(o.v, platform).map(function (e) { return [e.v, e.n]; });
+            if (x.length) map[o.v] = x;
+          });
+          return map;
+        })()) + ';'
+      + 'function fillExtra(i){var x=document.getElementById("x"+i);if(!x)return;var cur=x.value,list=EXTRAS[sel("w"+i)]||[];'
+      +   'x.options.length=0;x.add(new Option("Nothing","0"));'
+      +   'for(var k=0;k<list.length;k++)x.add(new Option(list[k][1],String(list[k][0])));'
+      +   'x.value=cur;if(x.value!==cur)x.value="0";}'
       + 'function relevance(){var m=rad("im"),l=rad("il"),on=m!==1,all=m===0,wide=all||l===0,stk=all||l!==0;'
       +   'vis("layout-pick",on);vis("info-lines",on);vis("wide-lines",wide);vis("stack-lines",stk);'
       +   'vis("fd-lines",on);vis("kd-lines",on);'
       // A Large side draws only its first line, so its second and third rows (and their colors) hide.
       +   'var lgA=has("lg0")&&rad("lg0")===1,lgB=has("lg1")&&rad("lg1")===1;'
       +   'vis("wrow1",!lgA);vis("wrow2",!lgA);vis("wrow4",!lgB);vis("wrow5",!lgB);'
+      // An extra row shows when its main value offers extras and its side is Small (a large line takes no extra).
+      +   'for(var xi=0;xi<6;xi++)vis("xrow"+xi,!!EXTRAS[sel("w"+xi)]&&!(xi<3?lgA:lgB));'
       // and a Large side's picker leaves the combos out (the watch leaves them off a large line).
       +   'noCombos("w0",lgA);noCombos("w3",lgB);'
       +   'var kl=document.getElementById("kd-lines");'   // no color tree on black & white watches
@@ -321,6 +345,7 @@ module.exports = {
       +   'kl.children[r].style.display=(r<WIDE_ROWS?wide&&!big:stk)?"":"none";}'
       +   'onColors();}'
       +   'if(has("cs")){var th=rad("cs")===1;vis("pace-opts",!th);vis("theme-note",th);vis("presets-sect",th);vis("colors-sect",th);}}'
+      + 'for(var wi=0;wi<6;wi++)(function(i){var w=document.getElementById("w"+i);if(w)w.addEventListener("change",function(){fillExtra(i);relevance();});})(wi);'
       + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="im"],input[name="il"],input[name="cs"],input[name="lg0"],input[name="lg1"]\'),'
       +   'function(e){e.addEventListener("change",relevance);});'
       + 'relevance();K.paintAll();';

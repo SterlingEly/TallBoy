@@ -162,13 +162,36 @@ runCase('an unknown saved slot ID takes the default instead of None (round 2: AR
     require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
   vm.createContext(context); vm.runInContext(src,context);
   const d = JSON.parse(vm.runInContext('JSON.stringify(defaultSettings())',context));
-  store[vm.runInContext('STORAGE_KEY',context)] = JSON.stringify({wide: [99, 35, -1], colLines: [64, 63]});
+  // v: 3, so the main-plus-extra move (next case) leaves the combo alone and this checks only the bounds.
+  store[vm.runInContext('STORAGE_KEY',context)] = JSON.stringify({v: 3, wide: [99, 35, -1], colLines: [64, 63]});
   const s = JSON.parse(vm.runInContext('JSON.stringify(loadSettings())',context));
   assert.equal(s.wide[0], d.wide[0]);       // 99: past the last ID
   assert.equal(s.wide[1], 35);              // the last ID is kept
   assert.equal(s.wide[2], d.wide[2]);       // negative
   assert.equal(s.colLines[0], d.colLines[0]);
   assert.equal(s.colLines[1], 63);
+});
+runCase('main plus extra: saved combos become a main value and an extra, and the extras reach the watch', () => {
+  const store={}, sent=[], localStorage={getItem:(k)=>(k in store ? store[k] : null), setItem:(k,v)=>{store[k]=String(v);}};
+  const context={Pebble:{addEventListener(){},sendAppMessage(m){ sent.push(m); },getActiveWatchInfo(){ return {platform:'emery'}; }},
+    console:{log(){}}, localStorage, require:(m)=>require(path.join(__dirname,'../src/pkjs',m))};
+  vm.createContext(context); vm.runInContext(src,context);
+  // A v2 save: steps · pace, sunrise · sunset (stays one option), typical · pace, temp · UV.
+  store[vm.runInContext('STORAGE_KEY',context)] = JSON.stringify({v: 2, wide: [35, 17, 19, 25, 0, 0]});
+  const s = JSON.parse(vm.runInContext('JSON.stringify(loadSettings())',context));
+  assert.deepEqual(s.wide,  [6, 17, 9, 4, 0, 0]);
+  assert.deepEqual(s.wideX, [9, 0, 8, 22, 0, 0]);   // typical · pace keeps the pace as its main value
+  vm.runInContext('sendSettings(loadSettings())',context);
+  assert.deepEqual(Array.from(sent[0].CfgWideExtra), [9, 0, 8, 22, 0, 0]);
+  // Two-way pairs: steps offers distance, and distance offers steps; weather is never an extra.
+  const K = require(path.join(__dirname,'../src/pkjs/settings_kit.js'));
+  assert.ok(K.extrasFor(6,'emery').some(o => o.v === 7) && K.extrasFor(7,'emery').some(o => o.v === 6));
+  assert.ok(!K.extrasFor(22,'emery').some(o => o.v === 5));
+  // A Classic watch keeps its combos (it draws no extras).
+  const c2={...context, Pebble:{...context.Pebble, getActiveWatchInfo(){ return {platform:'aplite'}; }}};
+  vm.createContext(c2); vm.runInContext(src,c2);
+  const s2 = JSON.parse(vm.runInContext('JSON.stringify(loadSettings())',c2));
+  assert.deepEqual(s2.wide, [35, 17, 19, 25, 0, 0]);
 });
 runCase('Info set to Off fetches nothing; turning it on fetches at once (round 2: TB-LUM2-01)', () => {
   const store={}, urls=[], handlers={};

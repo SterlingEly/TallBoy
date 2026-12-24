@@ -20,6 +20,7 @@
 // ============================================================
 
 var Config = require('./config');
+var K = require('./settings_kit');   // SPLIT: the combos that became a main value and an extra
 
 var STORAGE_KEY = 'tallboy_settings_v362';
 
@@ -32,11 +33,14 @@ var STORAGE_KEY = 'tallboy_settings_v362';
 //   5 = PACE_VIVID  (boldest palette, black fg)
 
 var DEFAULT_SETTINGS = {
-  v: 2,   // settings format: 2 = v3.71 slot IDs (see loadSettings)
+  v: 3,   // settings format: 2 = v3.71 slot IDs, 3 = main plus extra on wide lines (see loadSettings)
   infoMode:   3, infoLayout: 1,   // 3 = "Shake" (default since 2026-12-10; "1 min" (4) from v3.72, debug (0) before)
   // First-run lines; must match s_cfg_wide / s_cfg_stack in src/main.c (see there for what each is, and
   // ROUND_DEFAULTS and APLITE_LINES below for the round and aplite ones). Set by Sterling 2026-12-11.
-  wide:    [3, 5, 0, 31, 17, 0],
+  wide:    [3, 5, 0, 6, 17, 0],
+  // Each wide line's extra (main plus extra, 2026-12-24; 0 none): steps + distance, as the old steps · distance
+  // combo drew. Must match s_cfg_wide_x in src/main.c. Classic (aplite) takes no extras.
+  wideX:   [0, 0, 0, 7, 0, 0],
   stack:   [3, 6, 7, 9, 10, 5, 23, 15],
   tempUnit: 0, distUnit: 0, invert: 0,
   leadingZero: 1,   // 12-hour clock: 1 shows 08:04, 0 shows 8:04
@@ -62,7 +66,7 @@ var APLITE_LINES = { wide: [3, 5, 0, 17, 20, 0], stack: [1, 2, 5, 22, 12, 13, 23
 // Round watches shake to the wide view (Sterling, 2026-12-11); must match s_cfg_info_layout and the
 // PBL_PLATFORM_CHALK s_cfg_wide in src/main.c. Gabbro keeps the 2/2 wide lines above; chalk fits one each way.
 var ROUND_INFO_LAYOUT = 0;   // Wide
-var CHALK_WIDE = [3, 0, 0, 31, 0, 0];
+var CHALK_WIDE = [3, 0, 0, 6, 0, 0];   // with DEFAULT_SETTINGS.wideX: steps + distance below
 
 // The SDK platform name of the connected watch ('aplite', 'basalt', ...), or '' if the phone can't say.
 function watchPlatform() {
@@ -74,7 +78,7 @@ function watchPlatform() {
 function defaultSettings() {
   var d = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   var p = watchPlatform();
-  if (p === 'aplite') { d.wide = APLITE_LINES.wide.slice(); d.stack = APLITE_LINES.stack.slice(); }
+  if (p === 'aplite') { d.wide = APLITE_LINES.wide.slice(); d.stack = APLITE_LINES.stack.slice(); d.wideX = [0, 0, 0, 0, 0, 0]; }
   if (p === 'chalk' || p === 'gabbro') d.infoLayout = ROUND_INFO_LAYOUT;
   if (p === 'chalk') d.wide = CHALK_WIDE.slice();
   return d;
@@ -91,11 +95,24 @@ function loadSettings() {
         var moved = { 6: 31, 10: 32, 27: 33, 9: 19 };
         for (var w = 0; w < p.wide.length; w++) if (moved[p.wide[w]]) p.wide[w] = moved[p.wide[w]];
       }
+      // Main plus extra (v3): a wide line saved with a combo that now splits becomes its main value and extra,
+      // once (settings_kit SPLIT). Classic (aplite) keeps its combos: it takes no extras.
+      var wide = fillSlots(p.wide, d.wide, SLOT_ID_COUNT), wideX = fillSlots(p.wideX, d.wideX, SLOT_ID_COUNT);
+      if (p.v !== 3) {
+        wideX = [0, 0, 0, 0, 0, 0];
+        if (watchPlatform() !== 'aplite') {
+          for (var x = 0; x < wide.length; x++) {
+            var pair = K.SPLIT[wide[x]];
+            if (pair) { wide[x] = pair[0]; wideX[x] = pair[1]; }
+          }
+        }
+      }
       return {
-        v:          2,
+        v:          3,
         infoMode:   p.infoMode   !== undefined ? p.infoMode   : d.infoMode,
         infoLayout: p.infoLayout !== undefined ? p.infoLayout : d.infoLayout,
-        wide:       fillSlots(p.wide,  d.wide,  SLOT_ID_COUNT),
+        wide:       wide,
+        wideX:      wideX,
         stack:      fillSlots(p.stack, d.stack, SLOT_ID_COUNT),
         tempUnit:   p.tempUnit   !== undefined ? p.tempUnit   : d.tempUnit,
         distUnit:   p.distUnit   !== undefined ? p.distUnit   : d.distUnit,
@@ -165,6 +182,8 @@ function sendSettings(s) {
     CfgColorLines: s.colLines
   };
   for (var i = 0; i < 6; i++) msg['CfgWide'  + (i+1)] = s.wide[i];
+  // The six extras as one byte array (main plus extra); Classic's watch code ignores it.
+  msg.CfgWideExtra = s.wideX || [0, 0, 0, 0, 0, 0];
   for (var i = 0; i < 8; i++) msg['CfgStack' + (i+1)] = s.stack[i];
   Pebble.sendAppMessage(msg,
     function() { console.log('Settings sent OK'); },

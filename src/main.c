@@ -298,6 +298,17 @@ typedef enum {
 #endif
 #define INFO_FIT_TOL    2
 #define INFO_LINES_MAX  8
+// Main plus extra (2026-12-24, Sterling: "I think we should try that picker for real"). Each wide line picks a main
+// value and, optionally, an extra from a related category that joins it, "6,234 steps · 115%", only when the pair
+// fits. When it doesn't, the extra drops and the main value fits itself as usual. The pair replaces most of the
+// combo options on wide lines; the old combo IDs still draw, for saved settings and for Classic (aplite), which is
+// short of memory and keeps the combos instead (HAS_EXTRA 0). The extra's forms go in their own small buffer.
+#if defined(PBL_PLATFORM_APLITE)
+#define HAS_EXTRA       0
+#else
+#define HAS_EXTRA       1
+#define INFO_XFORMS_BUF 40   // an extra's forms; the longest, day & date, is cut to the forms that fit
+#endif
 
 #define STACK_INFO_TOP_MARGIN   (UNIT * 2)
 #define WIDE_BELOW_EXTRA        HALF_UNIT
@@ -453,6 +464,10 @@ typedef struct {
   uint8_t n_forms;
   bool has_icon;
   uint8_t steady_form;         // 1-based form that must fit every date, not just today's (0: none; see draw_info_line)
+#if HAS_EXTRA
+  char xtext[INFO_XFORMS_BUF]; // the extra's forms, packed like text (wide lines only; see "Main plus extra")
+  uint8_t n_xforms;            // 0: no extra, or the extra has nothing to show (no data, or Bluetooth connected)
+#endif
   IconFn icon_fn;
   bool is_battery;
   bool is_weather;
@@ -544,11 +559,16 @@ static InfoLine * const s_below_lines = &s_col_lines[WIDE_BLOCK_LINES];
 static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 17, 20, 0 };
 static int  s_cfg_stack[STACK_SLOTS] = { 1, 2, 5, 22, 12, 13, 23, 15 };
 #elif defined(PBL_PLATFORM_CHALK)
-static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 0, 0, 31, 0, 0 };
+static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 0, 0, 6, 0, 0 };
 static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 7, 9, 10, 5, 23, 15 };
 #else
-static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 31, 17, 0 };
+static int  s_cfg_wide[WIDE_SLOTS]   = { 3, 5, 0, 6, 17, 0 };
 static int  s_cfg_stack[STACK_SLOTS] = { 3, 6, 7, 9, 10, 5, 23, 15 };
+#endif
+#if HAS_EXTRA
+// Each wide slot's extra (SLOT_EMPTY: none). The first-run steps line is steps plus distance, as the old
+// steps · distance combo was.
+static uint8_t s_cfg_wide_x[WIDE_SLOTS] = { 0, 0, 0, 7, 0, 0 };
 #endif
 static bool s_cfg_temp_f    = true;
 static bool s_cfg_dist_mi   = true;
@@ -582,6 +602,7 @@ static const int DEBUG_CYCLE_LAYOUTS[] = { LAYOUT_INFO, LAYOUT_STACK_R, LAYOUT_S
 #define PERSIST_CFG_SLOTS    7   // v3.71: one byte per slot, WIDE_SLOTS then STACK_SLOTS
 #define PERSIST_ENV_CACHE    8   // 2026-12-07: last weather, UV, AQI and sun times (see EnvCache)
 #define PERSIST_CFG_COLORS2  9   // 2026-12-11, color watches: colon shadow, minute shadow, then LINE_COLORS bytes
+#define PERSIST_CFG_WIDE_X   10  // 2026-12-24: each wide slot's extra, one byte each (see "Main plus extra")
 #define CFG_VERSION          7   // bumped v3.71: slot IDs above 31 need a byte each, not 5 bits
 #define CFG_VERSION_PACKED   6   // v3.62-v3.70: slots packed 5 bits each in keys 2-4 (still read)
 
@@ -641,6 +662,9 @@ static void prv_save_config(void) {
   for (int i = 0; i < WIDE_SLOTS;  i++) slots[i] = (uint8_t)s_cfg_wide[i];
   for (int i = 0; i < STACK_SLOTS; i++) slots[WIDE_SLOTS + i] = (uint8_t)s_cfg_stack[i];
   prv_persist_data_if_changed(PERSIST_CFG_SLOTS, slots, sizeof(slots));
+#if HAS_EXTRA
+  prv_persist_data_if_changed(PERSIST_CFG_WIDE_X, s_cfg_wide_x, sizeof(s_cfg_wide_x));
+#endif
   // The old 5-bit keys are no longer written; drop them, once, so they can't be read back by mistake.
   if (persist_exists(PERSIST_CFG_WIDE))     persist_delete(PERSIST_CFG_WIDE);
   if (persist_exists(PERSIST_CFG_STACK))    persist_delete(PERSIST_CFG_STACK);
@@ -706,6 +730,12 @@ static void prv_load_config(void) {
       for (int i = 0; i < WIDE_SLOTS;  i++) s_cfg_wide[i]  = prv_valid_slot(slots[i]);
       for (int i = 0; i < STACK_SLOTS; i++) s_cfg_stack[i] = prv_valid_slot(slots[WIDE_SLOTS + i]);
     }
+#if HAS_EXTRA
+    // Settings saved before extras existed have none: their lines keep the main value (or the combo) they had.
+    uint8_t x[WIDE_SLOTS];
+    bool have_x = persist_read_data(PERSIST_CFG_WIDE_X, x, sizeof(x)) == (int)sizeof(x);
+    for (int i = 0; i < WIDE_SLOTS; i++) s_cfg_wide_x[i] = have_x ? (uint8_t)prv_valid_slot(x[i]) : SLOT_EMPTY;
+#endif
   } else if (version == CFG_VERSION_PACKED) {
     if (persist_exists(PERSIST_CFG_WIDE)) {
       int32_t wp = persist_read_int(PERSIST_CFG_WIDE);
@@ -1568,6 +1598,34 @@ static void draw_info_line(GContext *ctx, InfoLine *line, int y,
   const char *form = line->text, *pick = NULL, *last = line->text;
   int pick_w = 0;
   bool show_icon = has_icon;
+#if HAS_EXTRA
+  // Main plus extra: the pair, with the icon, if any pairing of the two values' forms fits. The extra's forms go in
+  // the outer loop, so the main value shortens first ("6,234 steps · 115%", then "6,234 · 115%"), as the combos
+  // did; then the extra shortens, and the main value tries each of its forms again. If no pair fits, the extra
+  // drops and the main value fits on its own below, exactly as a line without an extra.
+  char pair[INFO_LINE_BUF + INFO_XFORMS_BUF];
+  if (!large && line->n_xforms > 0) {
+    int dot_w = prv_text_w(DOT, font);
+    // An extra rides along in its compact wording: when it has more than one form, its longest ("UV index 6",
+    // "typical 5,400") is skipped for the next ("UV 6", "typ 5,400"), as the combos wrote it.
+    const char *xf = line->xtext;
+    int j0 = line->n_xforms > 1 ? 1 : 0;
+    for (int j = 0; j < j0; j++) xf += strlen(xf) + 1;
+    for (int j = j0; j < line->n_xforms && !pick; j++, xf += strlen(xf) + 1) {
+      int xw = prv_text_w(xf, font);
+      const char *mf = line->text;
+      for (int f = 0; f < line->n_forms; f++, mf += strlen(mf) + 1) {
+        int w = prv_text_w(mf, font);
+        if (prv_fit_w(line, f, w, font) + dot_w + xw + icon_w <= col_w + INFO_FIT_TOL) {
+          snprintf(pair, sizeof(pair), "%s" DOT "%s", mf, xf);
+          pick = pair; pick_w = w + dot_w + xw;
+          break;
+        }
+      }
+    }
+  }
+  if (!pick)
+#endif
   for (int f = 0; f < line->n_forms; f++) {
     if (large && line->steady_form > 0 && f + 1 < line->steady_form) { last = form; form += strlen(form) + 1; continue; }
     int w = prv_text_w(form, font);
@@ -2137,9 +2195,25 @@ static IconFn prv_slot_icon(SlotType slot, bool *is_battery, bool *is_weather, b
   }
 }
 
+#if HAS_LARGE || HAS_EXTRA
+// Combos (two or three values on one line) never go on a large line: "Combos or anything that doesn't fit can be
+// dropped for large. Large should be short & simple" (Sterling, 2026-12-24). Nor are they ever an extra.
+static bool prv_slot_is_combo(int slot) {
+  switch (slot) {
+    case SLOT_SUN_TIMES: case SLOT_STEPS_EXP: case SLOT_EXP_PACE: case SLOT_BAT_BT: case SLOT_UV_LIGHT:
+    case SLOT_WEATHER_UV: case SLOT_TEMP_UV_AQI: case SLOT_STEPS_DIST: case SLOT_CAL_HEART: case SLOT_CAL_SPLIT:
+    case SLOT_DAY_DATE_TEMP: case SLOT_STEPS_PACE: return true;
+    default: return false;
+  }
+}
+#endif
+
 // Fills up to max lines from the configured slots, skipping empty and hidden ones. cols holds each slot's custom
 // color (NULL on black & white watches); a line keeps its slot's color even when it moves up into a gap.
-static int build_lines(InfoLine *lines, int max, int *slots, const uint8_t *cols, int n_slots, struct tm *t) {
+// xslots holds each slot's extra (see "Main plus extra"), or is NULL where lines take no extra (the stacked column,
+// a large line, Classic). An extra that is a combo, or the main value itself, is ignored.
+static int build_lines(InfoLine *lines, int max, int *slots, const uint8_t *cols, int n_slots, struct tm *t,
+                       const uint8_t *xslots) {
   int count = 0;
   for (int i = 0; i < n_slots && count < max; i++) {
     SlotType slot = (SlotType)slots[i];
@@ -2149,6 +2223,16 @@ static int build_lines(InfoLine *lines, int max, int *slots, const uint8_t *cols
     if (!prv_slot_forms(&fb, slot, t)) continue;
     line->n_forms = (uint8_t)fb.n;
     line->steady_form = (uint8_t)fb.steady;
+#if HAS_EXTRA
+    line->n_xforms = 0;
+    SlotType xslot = xslots ? (SlotType)xslots[i] : SLOT_EMPTY;
+    if (xslot != SLOT_EMPTY && xslot != slot && !prv_slot_is_combo(xslot)) {
+      FormBuf xf = { line->xtext, sizeof(line->xtext), 0, 0, 0 };
+      if (prv_slot_forms(&xf, xslot, t)) line->n_xforms = (uint8_t)xf.n;
+    }
+#else
+    (void)xslots;
+#endif
     bool ib, iw, id; int ie;
     line->icon_fn    = prv_slot_icon(slot, &ib, &iw, &id, &ie);
     line->is_battery = ib; line->is_weather = iw; line->is_debug_sq = id; line->icon_extra = ie;
@@ -2361,17 +2445,6 @@ static int prv_wide_col_w(int side, int y) {
 #endif
 
 #if HAS_LARGE
-// Combos (two or three values on one line) never go on a large line: "Combos or anything that doesn't fit can be
-// dropped for large. Large should be short & simple" (Sterling, 2026-12-24).
-static bool prv_slot_is_combo(int slot) {
-  switch (slot) {
-    case SLOT_SUN_TIMES: case SLOT_STEPS_EXP: case SLOT_EXP_PACE: case SLOT_BAT_BT: case SLOT_UV_LIGHT:
-    case SLOT_WEATHER_UV: case SLOT_TEMP_UV_AQI: case SLOT_STEPS_DIST: case SLOT_CAL_HEART: case SLOT_CAL_SPLIT:
-    case SLOT_DAY_DATE_TEMP: case SLOT_STEPS_PACE: return true;
-    default: return false;
-  }
-}
-
 // Leco large lines are written in capitals ("when using leco, all caps", Sterling 2026-12-17). Only a-z change;
 // the degree sign and other UTF-8 bytes are left alone. The forms are rebuilt every frame, so this is safe.
 static void prv_large_caps(InfoLine *line) {
@@ -2415,14 +2488,18 @@ static int prv_build_wide(int side, InfoLine *lines, int *slots, const uint8_t *
 #if HAS_LARGE
   if (prv_wide_large(side)) {
     if (slots[0] == SLOT_EMPTY || prv_slot_is_combo(slots[0])) return 0;
-    if (!build_lines(lines, 1, slots, cols, 1, t)) return 0;
+    if (!build_lines(lines, 1, slots, cols, 1, t, NULL)) return 0;   // a large line takes no extra
     prv_large_caps(&lines[0]);
     return prv_large_fits(&lines[0], prv_wide_col_w(side, y)) ? 1 : 0;
   }
 #else
   (void)y;
 #endif
-  return build_lines(lines, WIDE_LINES, slots, cols, 3, t);
+#if HAS_EXTRA
+  return build_lines(lines, WIDE_LINES, slots, cols, 3, t, &s_cfg_wide_x[side * 3]);
+#else
+  return build_lines(lines, WIDE_LINES, slots, cols, 3, t, NULL);
+#endif
 }
 
 #if defined(PBL_ROUND)
@@ -2594,7 +2671,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
 #if defined(PBL_ROUND)
   {
   (void)ub_top; (void)ub_bot; (void)ub_h;
-  int cn = build_lines(s_col_lines, ROUND_STACK_LINES, s_cfg_stack, STACK_LINE_COLS, STACK_SLOTS, tm_now);
+  int cn = build_lines(s_col_lines, ROUND_STACK_LINES, s_cfg_stack, STACK_LINE_COLS, STACK_SLOTS, tm_now, NULL);
   if (cn <= 0) return;
   // Lines sit inside the outer columns' full-view extent, centered (prv_stack_line_y); each is clamped to the bezel
   // chord (1 UNIT margin).
@@ -2619,7 +2696,7 @@ static void prv_draw_stacked_info(GContext *ctx, struct tm *tm_now,
   return;
   }
 #endif
-  int cn = build_lines(s_col_lines, INFO_LINES_MAX, s_cfg_stack, STACK_LINE_COLS, STACK_SLOTS, tm_now);
+  int cn = build_lines(s_col_lines, INFO_LINES_MAX, s_cfg_stack, STACK_LINE_COLS, STACK_SLOTS, tm_now, NULL);
   if (cn <= 0) return;
   int draw_top = ub_top + STACK_INFO_TOP_MARGIN;
   int draw_bot = ub_bot - BOTTOM_MARGIN(ub_h);
@@ -3541,6 +3618,15 @@ static void inbox_received(DictionaryIterator *iter, void *context) {
     t = dict_find(iter, MESSAGE_KEY_CfgWide1 + i);
     if(t) { s_cfg_wide[i] = prv_valid_slot((int)t->value->int32); cfg_changed = true; }
   }
+#if HAS_EXTRA
+  // Each wide slot's extra, one byte each (a byte array, like the line colors).
+  t = dict_find(iter, MESSAGE_KEY_CfgWideExtra);
+  if(t && t->type == TUPLE_BYTE_ARRAY) {
+    const uint8_t *d = t->value->data;
+    for (int i = 0; i < WIDE_SLOTS; i++) s_cfg_wide_x[i] = (uint8_t)prv_valid_slot(i < t->length ? d[i] : 0);
+    cfg_changed = true;
+  }
+#endif
   for (int i = 0; i < STACK_SLOTS; i++) {
     t = dict_find(iter, MESSAGE_KEY_CfgStack1 + i);
     if(t) { s_cfg_stack[i] = prv_valid_slot((int)t->value->int32); cfg_changed = true; }

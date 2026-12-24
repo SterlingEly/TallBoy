@@ -81,6 +81,7 @@
     "CfgColorShColon": 37,
     "CfgColorShM": 38,
     "CfgColorLines": 39,
-    "CfgWideLarge": 40
+    "CfgWideLarge": 40,
+    "CfgWideExtra": 41
   }
 }
