@@ -1,3 +1,5 @@
 build/
 .lock-waf*
 __pycache__/
+tools/preview/fonts.inc
+tools/preview/*.wasm

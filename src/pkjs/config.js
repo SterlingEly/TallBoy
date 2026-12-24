@@ -15,6 +15,7 @@
 // and the mode and layout values must match InfoMode and InfoLayout there.
 // ============================================================
 var K = require('./settings_kit');
+var Preview = require('./preview');
 
 // Most wide lines each watch draws above the digits, and the most below (WIDE_LINES in src/main.c; Sterling,
 // 2026-12-10): emery 3, chalk 1, every other watch 2. The rows past the limit are hidden on the page but keep their
@@ -248,7 +249,12 @@ module.exports = {
           K.caption('Theme')
           + K.radios('inv', [{ label: 'White on black', value: 0 }, { label: 'Black on white', value: 1 }], s.invert));
 
+    // The live preview (preview.js): the face drawn by its own code, at the top of the page. Only watches with a
+    // preview build get one; the rest of the page is the same either way.
+    var pv = Preview.previewParts(platform);
+
     var body = K.header('TallBoy')
+      + (pv ? pv.html : '')
       + K.section('Info Display', infoDisplay)
       + K.section('Info Lines', lines, 'info-lines')
       + look
@@ -286,7 +292,8 @@ module.exports = {
       // '#rrggbb' to the watch's 6-bit color.
       + 'function idx(h){var n=K.int(h);return (Math.round((n>>16&255)/85)<<4)|(Math.round((n>>8&255)/85)<<2)|Math.round((n&255)/85);}'
       + 'function has(n){return !!document.querySelector(\'input[name="\'+n+\'"]\');}'
-      + 'function save(){var wide=[],wideX=[],stack=[],i;'
+      // collect() reads the page into the object the watch gets; Save sends it, and the live preview draws it.
+      + 'function collect(){var wide=[],wideX=[],stack=[],i;'
       +   'for(i=0;i<6;i++){wide.push(sel("w"+i));wideX.push(document.getElementById("x"+i)?sel("x"+i):SAVED.wideX[i]);}'
       +   'for(i=0;i<8;i++)stack.push(sel("s"+i));'
       +   'var o={v:3,infoMode:rad("im"),infoLayout:rad("il"),wide:wide,wideX:wideX,stack:stack,tempUnit:rad("tu"),'
@@ -294,7 +301,8 @@ module.exports = {
       +   'colorMode:has("cs")?(rad("cs")===1?1:rad("cm")):SAVED.colorMode,colLines:[]};'
       +   'for(var k in COLORS){if(LINES.indexOf(k)<0)o[k]=idx(COLORS[k]);}'
       +   'for(i=0;i<LINES.length;i++)o.colLines.push(idx(COLORS[LINES[i]]));'
-      +   'K.close(o);}'
+      +   'return o;}'
+      + 'function save(){K.close(collect());}'
       // Hide what the current choices make irrelevant (Sterling, 2026-12-09: "options that are not relevant ... should
       // be hidden"): with the info Off, the layout and every line; otherwise only the chosen layout's lines, except in
       // Debug, which steps through every layout. The same goes for the line colors. Dynamic shows its palettes; Standard
@@ -348,14 +356,15 @@ module.exports = {
       + 'for(var wi=0;wi<6;wi++)(function(i){var w=document.getElementById("w"+i);if(w)w.addEventListener("change",function(){fillExtra(i);relevance();});})(wi);'
       + 'Array.prototype.forEach.call(document.querySelectorAll(\'input[name="im"],input[name="il"],input[name="cs"],input[name="lg0"],input[name="lg1"]\'),'
       +   'function(e){e.addEventListener("change",relevance);});'
-      + 'relevance();K.paintAll();';
+      + 'relevance();K.paintAll();'
+      + (pv ? pv.script : '');
 
     return K.dataUrl(K.page({
       title: 'TallBoy',
       // TallBoy's theme: a tall, tight name like its digits, in the teal it has always used.
       theme: { accent: '#44aa99', ink: '#000000',
                css: 'h1{font-size:32px;font-weight:800;letter-spacing:-1px;line-height:1;margin-bottom:6px;'
-                  + 'transform:scaleY(1.3);transform-origin:0 100%}' },
+                  + 'transform:scaleY(1.3);transform-origin:0 100%}' + (pv ? pv.css : '') },
       body: body,
       script: script,
       colors: color
