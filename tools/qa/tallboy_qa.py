@@ -165,6 +165,9 @@ SCENARIOS.update({
     "large_worst2": dict(WORST, info=WIDE, large=3, wide=[WEATHER, EMPTY, EMPTY, CALORIES_TOT, EMPTY, EMPTY], when=_LG_WHEN),
     "large_worst3": dict(WORST, info=WIDE, large=3, wide=[SUN_TIMES, EMPTY, EMPTY, BAT_BT, EMPTY, EMPTY], when=_LG_WHEN),
     "large_worst4": dict(WORST, info=WIDE, large=3, wide=[DAY_DATE_TEMP, EMPTY, EMPTY, STEPS_PACE, EMPTY, EMPTY], when=_LG_WHEN),
+    # None in Above 1 / Below 1 on a large side shows nothing there, even with more slots set behind it (build 11
+    # showed the weather; Sterling, 2026-12-24).
+    "large_none": dict(info=WIDE, large=3, wide=[EMPTY, WEATHER, SUN_TIMES, EMPTY, STEPS, BATTERY], when=_LG_WHEN),
 })
 
 # Wide layout with every split of lines above and below the digits, "split_<above>_<below>" (Sterling, 2026-12-09:

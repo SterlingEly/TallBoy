@@ -2170,7 +2170,6 @@ static int build_lines(InfoLine *lines, int max, int *slots, const uint8_t *cols
 // 144 px watches (two small lines: 31) and 28 px on the Time 2 and Round 2 (two small lines: 40).
 #define LG_MARGIN HALF_UNIT
 static bool prv_wide_large(int side) { return HAS_LARGE && (s_cfg_wide_large & (1 << side)); }
-static int  prv_wide_max(int side)   { return prv_wide_large(side) ? 1 : WIDE_LINES; }
 static int  prv_wide_glyph_h(int side) {
 #if HAS_LARGE
   if (prv_wide_large(side)) return LG_GLYPH_H;
@@ -2386,20 +2385,29 @@ static bool prv_large_fits(InfoLine *line, int col_w) {
 }
 #endif
 
-// Builds one side's wide lines (0 above the digits, 1 below). A large side shows only its first chosen slot, and
-// nothing when that slot is a combo or none of its forms fits the line at row y (round; rect ignores y), so the
-// digits take the room. Returns the number of lines.
+// How many lines a side's chosen slots ask for, before any data is known (prv_build_wide has the rules).
+static int prv_wide_count(int side) {
+  const int *slots = &s_cfg_wide[side * 3];
+#if HAS_LARGE
+  if (prv_wide_large(side)) return (slots[0] != SLOT_EMPTY && !prv_slot_is_combo(slots[0])) ? 1 : 0;
+#endif
+  int n = 0;
+  for (int i = 0; i < 3 && n < WIDE_LINES; i++) if (slots[i] != SLOT_EMPTY) n++;
+  return n;
+}
+
+// Builds one side's wide lines (0 above the digits, 1 below). A large side shows only its first slot (Above 1 or
+// Below 1, the one row the settings page shows for it), and nothing when that slot is None, a combo or too wide for
+// the line at row y (round; rect ignores y), so the digits take the room. Its other slots keep their values for
+// Small but are never drawn: build 11 fell through to them, so None on a large top line showed the temperature
+// (Sterling, 2026-12-24). Returns the number of lines.
 static int prv_build_wide(int side, InfoLine *lines, int *slots, const uint8_t *cols, struct tm *t, int y) {
 #if HAS_LARGE
   if (prv_wide_large(side)) {
-    for (int i = 0; i < 3; i++) {
-      if (slots[i] == SLOT_EMPTY) continue;
-      if (prv_slot_is_combo(slots[i])) return 0;
-      if (!build_lines(lines, 1, &slots[i], cols ? &cols[i] : NULL, 1, t)) return 0;
-      prv_large_caps(&lines[0]);
-      return prv_large_fits(&lines[0], prv_wide_col_w(side, y)) ? 1 : 0;
-    }
-    return 0;
+    if (slots[0] == SLOT_EMPTY || prv_slot_is_combo(slots[0])) return 0;
+    if (!build_lines(lines, 1, slots, cols, 1, t)) return 0;
+    prv_large_caps(&lines[0]);
+    return prv_large_fits(&lines[0], prv_wide_col_w(side, y)) ? 1 : 0;
   }
 #else
   (void)y;
@@ -2435,18 +2443,12 @@ static int prv_compute_target_h(int ub_h, int layout) {
   // On round, target height is the inner column max (inner pair fits the circle at dx=30).
   // Outer columns cap themselves independently in draw_digits_full_round().
   if (layout == LAYOUT_INFO) {
-    int na = 0, nb = 0;
-    for (int i = 0; i < 3 && na < prv_wide_max(0); i++) if (s_cfg_wide[i] != SLOT_EMPTY) na++;
-    for (int i = 3; i < 6 && nb < prv_wide_max(1); i++) if (s_cfg_wide[i] != SLOT_EMPTY) nb++;
-    return prv_round_wide_h(ub_h, na, nb);
+    return prv_round_wide_h(ub_h, prv_wide_count(0), prv_wide_count(1));
   }
   return ROUND_INNER_H;   // stacked layouts use prv_compute_stacked_h
 #endif
   if (layout != LAYOUT_INFO) return ub_h - MARGIN_OUTER - BOTTOM_MARGIN(ub_h);
-  int n_above = 0, n_below = 0;
-  for (int i = 0; i < 3 && n_above < prv_wide_max(0); i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_above++;
-  for (int i = 3; i < 6 && n_below < prv_wide_max(1); i++) if (s_cfg_wide[i] != SLOT_EMPTY) n_below++;
-  return prv_wide_fit(ub_h, n_above, n_below).h;
+  return prv_wide_fit(ub_h, prv_wide_count(0), prv_wide_count(1)).h;
 }
 
 static int prv_compute_stacked_h(int ub_h) {

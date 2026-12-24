@@ -4,9 +4,13 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Large lines: None means none, combos hidden (2026-12-24; internal v3.86; preview, not on main)
+- **Fixed: None on a large line showed the next slot.** Sterling, on the wrist: "Top large line: picking "none" gives temp." A large side fell through to its second slot (hidden on the page, still holding Weather). It now shows only Above 1 or Below 1, and nothing when that is None; the other slots keep their values for Small. Above and below alike, on every watch with large lines.
+- **A Large side's picker hides the combos** instead of greying them out, as the rest of the page hides what a watch can't show (Sterling: "Can you just hide unavailable options for large?"). A combo already chosen stays, marked "(too wide here)".
+
 ### Large lines: short and simple, more margin (2026-12-24; internal v3.85; preview, not on main)
 - **Sterling's calls on the build 10 preview:** "Combos or anything that doesn't fit can be dropped for large. Large should be short & simple. But the large text needs more margin. Maybe a unit? A large line should take less than two lines". On round, the line moves "so that the worst case day/date fits within 2px. Then that's essentially our character limit." Defaults: "I'll spec defaults per platform later, but thinking just large date & day at bottom", so they stay Small for now.
-- **A large side shows only its first chosen slot**, and nothing when that slot is a combo or none of its forms fits; the digits then take the room. The settings page greys combos out in a Large side's picker.
+- **A large side shows only its first chosen slot**, and nothing when that slot is a combo or none of its forms fits; the digits then take the room. The settings page greyed combos out in a Large side's picker (hidden since v3.86).
 - **A full unit of margin** above and below a large line (it was half a unit): 29 px a block on the 144 px watches (two small lines take 31) and 28 px on the Time 2 and Round 2 (40).
 - **Round 2:** the large line moved out from 34 px to 28 px from the edge, where the widest day & date has 2 px to spare at each end of its capitals; that width is the large line's limit there.
 

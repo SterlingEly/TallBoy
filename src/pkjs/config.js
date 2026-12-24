@@ -295,15 +295,26 @@ module.exports = {
       // The combo field IDs (settings_kit's INFO_OPTIONS with combo: 1).
       + 'var COMBOS=' + JSON.stringify(K.INFO_OPTIONS.filter(function (o) { return o.combo; })
                                                      .map(function (o) { return o.v; })) + ';'
+      // A Large side's picker leaves the combos out, as the rest of the page leaves out what this watch can't show
+      // (Sterling, 2026-12-24: "just hide unavailable options for large"), and drops a group heading left empty.
+      // A combo already chosen stays, marked "(too wide here)" as the kit marks it elsewhere. Back on Small, the
+      // full list returns (FULL keeps each picker's options as built).
+      + 'var FULL={};'
       + 'function noCombos(id,off){var e=document.getElementById(id);if(!e)return;'
-      +   'for(var i=0;i<e.options.length;i++){var o=e.options[i];if(COMBOS.indexOf(parseInt(o.value,10))>=0)o.disabled=off;}}'
+      +   'var cur=e.value;if(!(id in FULL))FULL[id]=e.innerHTML;e.innerHTML=FULL[id];'
+      +   'if(off){for(var i=e.options.length-1;i>=0;i--){var o=e.options[i];'
+      +     'if(COMBOS.indexOf(parseInt(o.value,10))<0)continue;'
+      +     'if(o.value===cur)o.text+=" (too wide here)";else e.remove(i);}'
+      +   'for(var j=e.options.length-1;j>=0;j--){var h=e.options[j],nx=e.options[j+1];'
+      +     'if(h.disabled&&(!nx||nx.disabled))e.remove(j);}}'
+      +   'e.value=cur;}'
       + 'function relevance(){var m=rad("im"),l=rad("il"),on=m!==1,all=m===0,wide=all||l===0,stk=all||l!==0;'
       +   'vis("layout-pick",on);vis("info-lines",on);vis("wide-lines",wide);vis("stack-lines",stk);'
       +   'vis("fd-lines",on);vis("kd-lines",on);'
       // A Large side draws only its first line, so its second and third rows (and their colors) hide.
       +   'var lgA=has("lg0")&&rad("lg0")===1,lgB=has("lg1")&&rad("lg1")===1;'
       +   'vis("wrow1",!lgA);vis("wrow2",!lgA);vis("wrow4",!lgB);vis("wrow5",!lgB);'
-      // and combos are greyed out in a Large side's picker (the watch leaves them off a large line).
+      // and a Large side's picker leaves the combos out (the watch leaves them off a large line).
       +   'noCombos("w0",lgA);noCombos("w3",lgB);'
       +   'var kl=document.getElementById("kd-lines");'   // no color tree on black & white watches
       +   'if(kl){for(var r=0;r<kl.children.length;r++){var big=r<WIDE_ROWS&&WIDE_KEYS[r]%3>0&&(WIDE_KEYS[r]<3?lgA:lgB);'
