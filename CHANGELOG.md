@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### More room between small lines and the time (2026-12-24; internal v3.88; preview, not on main)
+- **Small info lines in the wide layout now sit half a unit further from the digits** (4 px on Time 2 and Round 2, 3 px on Time Round and the 144 px rects), with no change to the spacing between the lines themselves. Sterling, on the wrist: "I do wish there were just a bit more margin around small info lines… but not necessity more between them, just them and time." A large side keeps its own margin (`LG_MARGIN`), and an empty side adds nothing. Round and rect alike; the digits give up the gap's height (8 px shorter on the Round 2 with small lines above and below).
+- **Round sizing settled on build 13's rule** after a mock where each digit sized on its own (Sterling: "kinda cool, but feels chaotic. Seems best to expand to fill the circle and compress evenly as if being pushed by a full line “plate”"). The digits fill the circle; info lines push them as a flat plate the full width of the face, so the middle columns are as tall as the outer ones or taller, and once the plate reaches the outer columns all four compress evenly.
+
 ### Round: the time fills the room the lines leave (2026-12-24; internal v3.87; preview, not on main)
 - **On the round watches the digits now grow into whatever space the info lines leave.** Sterling, on the wrist: "Tallboy time should always expand to fill available space: so a single small info line should provide for larger digits." Since 2026-12-17 a side with lines had one flat digit edge pulled in to the outer columns' bezel bound, so the digits stopped there (158 px on the Round 2) however few lines there were. Now the inner columns reach the lines, and the outer columns go as far as the bezel lets them. Round 2 with one line above and one below: 186 px, was 158; one line above: 206, was 190. Two and two, large lines and Quick View are unchanged (there the lines already set the height). Rect watches already filled the space.
 

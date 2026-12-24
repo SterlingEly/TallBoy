@@ -1439,7 +1439,9 @@ static void prv_round_bezel_clamp(int bound, int h_col, int cy, int *h_out, int 
 // was pulled in to the outer columns' bezel bound instead, so every column met it but the digits stopped at
 // that height (158 px on the Round 2) however few lines there were. Now, where the zone is taller than the
 // outer columns can go, they stop at the bezel a little short of the edge. A side with nothing next to it
-// still follows the curve.
+// still follows the curve. Sterling settled this as the rule on 2026-12-24, after a mock where each column sized
+// on its own ("kinda cool, but feels chaotic"): "expand to fill the circle and compress evenly as if being pushed
+// by a full line “plate”". So the middle columns are as tall as the outer ones or taller, never shorter.
 //   flat_top / flat_bot  which sides are pushed
 //   h, cy, obs_bot       the shared animation height, the zone centre, the lowest y allowed (peek)
 // Out: the flat top and bottom y (each used only when its side is pushed).
@@ -2208,13 +2210,21 @@ static int  prv_wide_block_h(int side, int n) {
 
 static int prv_compute_stacked_h(int ub_h);
 
+// Extra room between a side's small lines and the digits, on top of the usual HALF_UNIT. It only widens the gap
+// next to the digits; the lines keep their own spacing (Sterling, 2026-12-24: "a bit more margin around small
+// info lines… but not necessity more between them, just them and time"). A large side gets none: its block
+// already carries LG_MARGIN at each end. An empty side gets none either, so the digits still reach the edge.
+#define WIDE_SMALL_GAP  HALF_UNIT
+static int prv_wide_small_gap(int side, int n) {
+  return (n > 0 && !prv_wide_large(side)) ? WIDE_SMALL_GAP : 0;
+}
 // Space the top block takes, from the top of the view to the top of the digit zone.
 static int prv_wide_top_res(int an) {
-  return HALF_UNIT + prv_wide_block_h(0, an) + HALF_UNIT;
+  return HALF_UNIT + prv_wide_block_h(0, an) + HALF_UNIT + prv_wide_small_gap(0, an);
 }
 // Space the bottom block takes, from the bottom of the digit zone to the bottom of the view.
 static int prv_wide_bot_res(int bn) {
-  return HALF_UNIT + WIDE_BELOW_EXTRA + prv_wide_block_h(1, bn) + HALF_UNIT;
+  return HALF_UNIT + WIDE_BELOW_EXTRA + prv_wide_small_gap(1, bn) + prv_wide_block_h(1, bn) + HALF_UNIT;
 }
 
 // How many bottom-block lines (counted from the top of the block) are still fully above the peek.
@@ -2417,8 +2427,9 @@ static int prv_build_wide(int side, InfoLine *lines, int *slots, const uint8_t *
 
 #if defined(PBL_ROUND)
 static int prv_round_wide_h(int ub_h, int an, int bn) {
-  int top_res = (an > 0) ? prv_round_inset(0) + prv_wide_block_h(0, an) + HALF_UNIT : 0;
-  int bot_res = (bn > 0) ? prv_round_inset(1) + prv_wide_block_h(1, bn) + HALF_UNIT + WIDE_BELOW_EXTRA : 0;
+  int top_res = (an > 0) ? prv_round_inset(0) + prv_wide_block_h(0, an) + HALF_UNIT + prv_wide_small_gap(0, an) : 0;
+  int bot_res = (bn > 0) ? prv_round_inset(1) + prv_wide_block_h(1, bn) + HALF_UNIT + WIDE_BELOW_EXTRA
+                           + prv_wide_small_gap(1, bn) : 0;
   int h = ub_h - top_res - bot_res;
   if (h > ROUND_INNER_H) h = ROUND_INNER_H;
   return h < H_MIN ? H_MIN : h;
@@ -2791,8 +2802,8 @@ static void draw_layer(Layer *layer, GContext *ctx) {
                             below_end - LG_MARGIN - prv_wide_glyph_h(1));
     int above_end   = above_start + prv_wide_block_h(0, an);
     int below_top   = below_end - prv_wide_block_h(1, bn);
-    int zone_top    = (an > 0) ? above_end + HALF_UNIT : ub_top;
-    int zone_bot    = (bn > 0) ? below_top - HALF_UNIT - WIDE_BELOW_EXTRA : ub_bot;
+    int zone_top    = (an > 0) ? above_end + HALF_UNIT + prv_wide_small_gap(0, an) : ub_top;
+    int zone_bot    = (bn > 0) ? below_top - HALF_UNIT - WIDE_BELOW_EXTRA - prv_wide_small_gap(1, bn) : ub_bot;
     int actual_h    = prv_round_wide_h(ub_h, an, bn);
     int time_cy     = (zone_top + zone_bot) / 2;
     if (s_phase == PHASE_DONE && actual_h != s_target_h) {
@@ -2845,7 +2856,7 @@ static void draw_layer(Layer *layer, GContext *ctx) {
     int below_top   = below_end - prv_wide_block_h(1, bn);
     // Digit zone: between the blocks, or between the top block and the peek once the peek covers
     // the bottom block. The digits are centred in it.
-    int zone_top    = above_end + HALF_UNIT;
+    int zone_top    = above_end + HALF_UNIT + prv_wide_small_gap(0, an);
     int zone_bot    = ub_top + prv_wide_zone_bot(ub_h, bn);
     int time_cy = (zone_top + zone_bot) / 2;
     int col_x = 1, col_w = SCREEN_W - 2;
