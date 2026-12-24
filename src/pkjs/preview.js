@@ -23,12 +23,22 @@ function previewParts(platform) {
   var face = FACES.builds[platform];
   if (!face) return null;
   var round = face.round ? 1 : 0;
+  // The button at its bottom left switches between 1:1 pixels and a smaller size (Sterling, 2026-12-24: "a lil
+  // button on bottom left to swap between 1:1 pixels and a smaller size ... to optically reduce the live preview").
   var html = '<div id="pvw"><div id="pvb"><canvas id="pv" width="' + face.w + '" height="' + face.h + '"></canvas></div>'
-           + '<span class="note" id="pvn">Preview with sample data.</span></div>';
-  // Sticky at the top, so the face stays in view while the settings below it change.
-  var css = '#pvw{position:sticky;top:0;z-index:5;background:#808080;padding:8px 0 4px;margin:0 -16px 12px;text-align:center}'
-          + '#pvb{display:inline-block;line-height:0}#pv{image-rendering:pixelated;image-rendering:crisp-edges}'
-          + '#pvn{display:block;color:#222;margin:4px 0 0}';
+           + '<button type="button" id="pvz" onclick="pvZoom()" aria-label="Preview size">Half size</button></div>'
+           + '<span class="note" id="pvn">Preview with sample data.</span>';
+  // Pinned at the top, so the face stays in view while the settings below it change. It takes as little room as it
+  // can: no padding, on black, with its note below it rather than inside (Sterling, 2026-12-24: "zero internal
+  // margin/padding and move disclaimer out of pinned box", "black background on pinned box").
+  var css = '#pvw{position:sticky;top:0;z-index:5;background:#000;padding:0;margin:0 -16px;text-align:center;line-height:0}'
+          + '#pvb{display:inline-block}#pv{image-rendering:pixelated;image-rendering:crisp-edges}'
+          + '#pvn{display:block;text-align:center;padding:4px 0 0}'
+          // Half size (Sterling: "1:1 pixels vs either half size and/or a fixed (smaller) height"), smoothed:
+          // dropping every other pixel would garble the text. Half the height too, so the pinned box is half as tall.
+          + '#pvw.sm #pv{width:' + Math.round(face.w / 2) + 'px;height:' + Math.round(face.h / 2) + 'px;image-rendering:auto}'
+          + '#pvz{position:absolute;left:6px;bottom:6px;margin:0;width:auto;padding:3px 8px;font-size:11px;line-height:1.2;'
+          +   'background:#222;color:#aaa;border:1px solid #444;border-radius:6px}';
   var script = ''
     + 'var PV_W=' + face.w + ',PV_H=' + face.h + ',PV_ROUND=' + round + ',PV_KEYS=' + JSON.stringify(FACES.keys) + ';'
     + 'var PV_WASM="' + face.wasm + '";'
@@ -60,19 +70,24 @@ function previewParts(platform) {
     +   'for(i=0;i<6;i++)x.sh_dict_int(K.CfgWide1+i,o.wide[i]);for(i=0;i<8;i++)x.sh_dict_int(K.CfgStack1+i,o.stack[i]);'
     +   'x.sh_dict_send();x.sh_dict_clear();pvBytes(x,K.CfgWideExtra,o.wideX||[]);x.sh_dict_send();'
     +   'x.sh_dict_clear();pvBytes(x,K.CfgColorLines,o.colLines||[]);x.sh_dict_send();}'
-    // Draws the face's framebuffer (one GColor8 byte a pixel: 2 bits each of alpha, red, green, blue) on the canvas,
-    // with grey outside the circle on a round watch.
+    // Draws the face's framebuffer (one GColor8 byte a pixel: 2 bits each of alpha, red, green, blue) on the canvas.
+    // On a round watch the corners outside the circle are left clear, so the black behind them shows, as the bezel.
     + 'function pvPaint(x){var fb=new Uint8Array(x.memory.buffer,x.sh_fb_ptr(),PV_W*PV_H),cv=document.getElementById("pv"),'
     +   'g=cv.getContext("2d"),img=g.createImageData(PV_W,PV_H),L=[0,85,170,255],r2=(PV_W/2)*(PV_W/2);'
     +   'for(var i=0;i<fb.length;i++){var v=fb[i],r=L[(v>>4)&3],gg=L[(v>>2)&3],b=L[v&3];'
-    +   'if(PV_ROUND){var dx=i%PV_W+0.5-PV_W/2,dy=Math.floor(i/PV_W)+0.5-PV_H/2;if(dx*dx+dy*dy>r2){r=gg=b=128;}}'
-    +   'img.data[i*4]=r;img.data[i*4+1]=gg;img.data[i*4+2]=b;img.data[i*4+3]=255;}g.putImageData(img,0,0);}'
+    +   'var out=false;if(PV_ROUND){var dx=i%PV_W+0.5-PV_W/2,dy=Math.floor(i/PV_W)+0.5-PV_H/2;out=dx*dx+dy*dy>r2;}'
+    +   'img.data[i*4]=r;img.data[i*4+1]=gg;img.data[i*4+2]=b;img.data[i*4+3]=out?0:255;}g.putImageData(img,0,0);}'
     // Redraws: the settings go in, any animation they start runs to its end in simulated time, then one frame.
     + 'function pv(){if(!pvX){return;}if(pvBusy){pvAgain=true;return;}pvBusy=true;'
     +   'try{pvSend(pvX);for(var i=0;i<40&&pvX.sh_advance(500)>0;i++);pvX.sh_draw();pvPaint(pvX);}catch(e){pvFail(e);}'
     +   'pvBusy=false;if(pvAgain){pvAgain=false;pv();}}'
+    // The size button; the choice is kept for next time where the page may store it.
+    + 'function pvZoom(set){var w=document.getElementById("pvw"),sm=set===undefined?!w.classList.contains("sm"):set;'
+    +   'w.classList.toggle("sm",sm);document.getElementById("pvz").textContent=sm?"1:1":"Half size";'
+    +   'if(set===undefined){try{localStorage.setItem("tbPvSmall",sm?"1":"0");}catch(e){}}}'
+    + 'try{if(localStorage.getItem("tbPvSmall")==="1")pvZoom(true);}catch(e){}'
     + 'function pvFail(e){var n=document.getElementById("pvn");if(n)n.textContent="The preview can\'t run here ("+(e&&e.message?e.message:e)+").";'
-    +   'var b=document.getElementById("pvb");if(b)b.style.display="none";}'
+    +   'var b=document.getElementById("pvb");if(b)b.style.display="none";b=document.getElementById("pvz");if(b)b.style.display="none";}'
     // Start: decode the build, then redraw on every change. Color picks call onColors(), so the preview wraps it.
     + '(function(){if(typeof WebAssembly!=="object"){pvFail("no WebAssembly on this phone");return;}'
     +   'var s=atob(PV_WASM),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);'

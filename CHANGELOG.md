@@ -4,6 +4,11 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Settings page: smaller pinned preview, clearer sections (2026-12-24; internal v3.91; preview, not on main)
+- **The live preview opens and updates in the Pebble app** (Sterling, on build 16: "Wow, the live configurator is awesome!"). Since it stays pinned, it now takes less room ("zero internal margin/padding and move disclaimer out of pinned box", "black background on pinned box"): no padding, on black, round faces with clear corners so the black shows as the bezel, and "Preview with sample data." below the box, where it scrolls away.
+- **A button at the bottom left switches the preview between 1:1 pixels and half size** (Sterling: "1:1 pixels vs either half size and/or a fixed (smaller) height"); half size is smoothed, so the text stays readable, and halves the pinned box's height. The page remembers the choice where the phone lets it store one.
+- **Wide and stacked lines each get their own section**, Wide Lines and Stacked Lines, with Units (temperature, distance) after them, in place of one Info Lines card with two captions (Sterling: "wide vs stacked mode config get lost with each other"). Each section shows only when its layout is in use; Debug shows both.
+
 ### Live preview on the settings page (2026-12-24; internal v3.90; test build, not on main)
 - **The settings page shows the face at the top and redraws it as you change things.** Sterling: "I'd also be very interested to see the live preview in the config page." The preview is TallBoy's own `src/main.c` built as WebAssembly with a small stand-in for the SDK (`tools/preview/`), so it is the watch's own layout and text, not a copy (on the emulator's shots it matched to within a pixel at round edges). It uses fixed sample data, labelled on the page, and stays in view at the top while the settings below it change.
 - **This build is a test of whether the Pebble app's settings page can load it.** Only Time 2 and Round 2 carry a preview (about 118 KB each in the page); other watches get the page as before. If the phone can't run it, the page says so and works as before.

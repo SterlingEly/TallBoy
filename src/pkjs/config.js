@@ -152,9 +152,10 @@ module.exports = {
     // when the pair fits. Classic (aplite) is short of memory for it and keeps the combos instead.
     var hasExtra = platform !== 'aplite';
     var wideX = s.wideX || [0, 0, 0, 0, 0, 0];
-    // Each layout's lines sit in their own block, so the page script (relevance()) can show only the chosen one.
-    var lines = '<div id="wide-lines">' + K.caption('Wide layout')
-      + K.note(wideN < 3 ? 'Up to ' + wideN + ' above the time and ' + wideN + ' below on this watch.'
+    // Each layout's lines get a section of their own, Wide Lines and Stacked Lines, so the two read apart when both
+    // show (Debug) and the page script (relevance()) can show only the chosen one. Sterling, 2026-12-24: "wide vs
+    // stacked mode config get lost with each other".
+    var wideLines = K.note(wideN < 3 ? 'Up to ' + wideN + ' above the time and ' + wideN + ' below on this watch.'
                           : 'Three lines above the time, three below.')
       + (hasExtra ? K.note('"+ if there\'s room" adds a second reading to a line, when both fit. When they don\'t, the line shows its main value alone.') : '')
       + (HAS_LARGE[platform] ? K.note('Large shows one short line on that side, in bigger text, with no extra. Combos, and anything too wide for it, are left out.') : '');
@@ -163,25 +164,23 @@ module.exports = {
       // first line, so its other rows hide (the page script's relevance(); they keep their values).
       if (HAS_LARGE[platform] && i % 3 === 0) {
         var side = i < 3 ? 0 : 1;
-        lines += K.field(side ? 'Below size' : 'Above size',
+        wideLines += K.field(side ? 'Below size' : 'Above size',
                          K.radios('lg' + side, [{ label: 'Small', value: 0 }, { label: 'Large', value: 1 }], (large >> side) & 1));
       }
-      lines += '<div id="wrow' + i + '">'
+      wideLines += '<div id="wrow' + i + '">'
         + K.field(wideLabels[i], K.infoSelect('w' + i, s.wide[i], { platform: platform, combos: true, skip: skip, split: hasExtra }), (i % 3) >= wideN)
         + (hasExtra && (i % 3) < wideN
             ? '<div id="xrow' + i + '">' + K.field('+ if there\'s room', K.extraSelect('x' + i, s.wide[i], wideX[i], platform)) + '</div>' : '')
         + '</div>';
     }
-    lines += '</div>';
     var stackN = ROUND_STACK_LINES[platform];
-    lines += '<div id="stack-lines">' + K.caption('Stacked layout')
-      + K.note('Shared by Stacked Left and Stacked Right.'
+    var stackLines = K.note('Shared by Stacked Left and Stacked Right.'
                + (stackN && stackN < 8 ? ' This watch shows up to ' + stackN + '; a line with no data makes room for the next.' : ''));
     for (var j = 0; j < 8; j++) {
-      lines += K.field('Line ' + (j + 1), K.infoSelect('s' + j, s.stack[j], { platform: platform, combos: false, skip: skip }));
+      stackLines += K.field('Line ' + (j + 1), K.infoSelect('s' + j, s.stack[j], { platform: platform, combos: false, skip: skip }));
     }
-    lines += '</div>';
-    lines += K.caption('Temperature')
+    // Units apply to both layouts.
+    var units = K.caption('Temperature')
       + K.radios('tu', [{ label: '°F', value: 0 }, { label: '°C', value: 1 }], s.tempUnit)
       + (K.hasHealth(platform)
           ? K.caption('Distance') + K.radios('du', [{ label: 'Miles', value: 0 }, { label: 'Kilometers', value: 1 }], s.distUnit)
@@ -256,7 +255,9 @@ module.exports = {
     var body = K.header('TallBoy')
       + (pv ? pv.html : '')
       + K.section('Info Display', infoDisplay)
-      + K.section('Info Lines', lines, 'info-lines')
+      + K.section('Wide Lines', wideLines, 'wide-lines')
+      + K.section('Stacked Lines', stackLines, 'stack-lines')
+      + K.section('Units', units, 'units-sect')
       + look
       // Time sits low in the menu (Sterling, 2026-12-22: "let's move it lower in the menu"): it holds
       // only the leading zero switch, which most people set once. 12-hour watches only
@@ -339,7 +340,7 @@ module.exports = {
       +   'for(var k=0;k<list.length;k++)x.add(new Option(list[k][1],String(list[k][0])));'
       +   'x.value=cur;if(x.value!==cur)x.value="0";}'
       + 'function relevance(){var m=rad("im"),l=rad("il"),on=m!==1,all=m===0,wide=all||l===0,stk=all||l!==0;'
-      +   'vis("layout-pick",on);vis("info-lines",on);vis("wide-lines",wide);vis("stack-lines",stk);'
+      +   'vis("layout-pick",on);vis("units-sect",on);vis("wide-lines",on&&wide);vis("stack-lines",on&&stk);'
       +   'vis("fd-lines",on);vis("kd-lines",on);'
       // A Large side draws only its first line, so its second and third rows (and their colors) hide.
       +   'var lgA=has("lg0")&&rad("lg0")===1,lgB=has("lg1")&&rad("lg1")===1;'
