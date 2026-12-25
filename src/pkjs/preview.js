@@ -49,6 +49,10 @@ function previewParts(platform) {
     + 'var pvSettingsMessage=' + Msg.settingsMessage.toString() + ';'
     + 'var pvPreviewMessage=' + Msg.previewMessage.toString() + ';'
     // Sample data: a typical morning. The weather goes in as the phone would send it, to the keys this face has.
+    // Clear (weather code 0) so the Weather line's longest form, "72 F, clear", is short enough to show where a line
+    // has room and drop to "72 F" where it hasn't, as on the watch; "partly cloudy" never fit a stacked line, so
+    // Weather looked the same as Temperature there (Sterling, 2026-12-25: "Can the live preview use the same
+    // truncation rules as the face?").
     + 'var PV_DATA={when:[2026,9,30,8,40],steps:6234,expected:5400,typical_day:10850,distance_m:4870,cal_active:412,'
     +   'cal_resting:1380,hr:72,sleep_s:25920,battery:60};'
     + 'var pvX=null,pvBusy=false,pvAgain=false;'
@@ -67,7 +71,7 @@ function previewParts(platform) {
     +   'if(x.sh_set_health){x.sh_set_health(0,d.steps);x.sh_set_health(2,d.distance_m);x.sh_set_health(6,d.cal_active);'
     +   'x.sh_set_health(5,d.cal_resting);x.sh_set_health(7,d.hr);x.sh_set_health(3,d.sleep_s);x.sh_set_typical(d.expected,d.typical_day);}'
     +   'x.sh_set_battery(d.battery);x.sh_boot();var day=pvEpoch(w[0],w[1],w[2],0,0);'
-    +   'pvDeliver(x,{WeatherTempF:72,WeatherTempC:22,WeatherCode:2,UvIndex:6,AqiIndex:42,SunriseTime:day+6*3600+52*60,'
+    +   'pvDeliver(x,{WeatherTempF:72,WeatherTempC:22,WeatherCode:0,UvIndex:6,AqiIndex:42,SunriseTime:day+6*3600+52*60,'
     +   'SunsetTime:day+18*3600+41*60,SunriseTomorrow:day+86400+6*3600+53*60});}'
     // Draws the face's framebuffer (one GColor8 byte a pixel: 2 bits each of alpha, red, green, blue) on the canvas.
     // On a round watch the corners outside the circle are left clear, so the black behind them shows, as the bezel.

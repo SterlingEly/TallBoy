@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Preview: Weather shows its fit, like the watch (2026-12-25; internal v3.93; preview, not on main)
+- **The preview's sample weather is now clear, not partly cloudy.** Sterling, comparing the preview with his Round 2: "Can the live preview use the same truncation rules as the face?" It already ran the face's own fit code, but "72 F, partly cloudy" never fits a stacked line, so the Weather line always fell back to "72 F" and looked the same as Temperature. "72 F, clear" now shows where a line has room and drops to "72 F" on the shorter top and bottom lines of the Round 2, as his watch does with "60 F, rainy". A sweep of every info option on four watches found no other line whose sample text hides a form. Bluetooth shows nothing because the preview's phone is connected, as on the watch.
+- The SDK stand-in now logs every string drawn (`sh_text_log`), so a test can read which form of each line the face chose.
+
 ### Live preview on every watch (2026-12-24; internal v3.92; preview, not on main)
 - **The settings page's live preview now works on all seven watches** (Sterling: "we should roll out live config to all faces"), not only Time 2 and Round 2. Each watch's build is gzipped before it goes into the app (about 50 KB a watch, was 118), so the app carries all seven for about the size two took before; the page undoes the gzip with the phone browser's `DecompressionStream`, and a phone too old for it gets the page without a preview, and a note.
 - **The preview kit is now shared with Radium and Bar Graph** (`tools/preview/`, `src/pkjs/preview.js`, the same files in each repo): `face.c` builds whichever face's source, `gen_fonts.py` picks up the system fonts the source names, and the SDK stand-in gained what Radium and Bar Graph call (the frame buffer, paths, a small heap, a few services). On Classic (aplite) the SDK's own macros stand for health and Quick View.

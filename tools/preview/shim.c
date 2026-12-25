@@ -482,8 +482,14 @@ GSize graphics_text_layout_get_content_size(const char *text, GFont const font, 
   const ShFont *f = (const ShFont *)font; int w = sh_text_w(f, text);
   return GSize(w < box.size.w ? w : box.size.w, f->max_h);
 }
+// Every string drawn since the last sh_draw, one after another, each ending in a newline: tests read it to see
+// which form of each info line the face chose (sh_text_log).
+static char sh_tlog[4096]; static int sh_tlog_n = 0;
+__attribute__((export_name("sh_text_log"))) const char *sh_text_log(void) { sh_tlog[sh_tlog_n] = 0; return sh_tlog; }
 void graphics_draw_text(GContext *c, const char *text, GFont const font, const GRect box,
                         const GTextOverflowMode mode, const GTextAlignment align, GTextAttributes *attr) {
+  for (const char *t = text; *t && sh_tlog_n < (int)sizeof sh_tlog - 2; t++) sh_tlog[sh_tlog_n++] = *t;
+  if (sh_tlog_n < (int)sizeof sh_tlog - 1) sh_tlog[sh_tlog_n++] = '\n';
   const ShFont *f = (const ShFont *)font; int w = sh_text_w(f, text);
   int x = box.origin.x;
   if (align == GTextAlignmentCenter) x += (box.size.w - w) / 2; else if (align == GTextAlignmentRight) x += box.size.w - w;
@@ -502,6 +508,7 @@ __attribute__((export_name("sh_boot"))) void sh_boot(void) { init(); }
 __attribute__((export_name("sh_draw"))) void sh_draw(void) {
   struct Window *w = sh_top; if (!w) return;
   for (int i = 0; i < SH_W * SH_H; i++) sh_fb[i] = w->bg.argb;
+  sh_tlog_n = 0;
   sh_ctx = (struct GContext){ GColorWhite, GColorWhite, GColorWhite, 1 };
   struct Layer *l = w->root.child ? w->root.child : &w->root;
   if (l->proc) l->proc((Layer *)l, &sh_ctx);
