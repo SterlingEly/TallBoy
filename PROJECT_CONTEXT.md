@@ -16,6 +16,20 @@ The watchface supports all seven Pebble hardware platforms, three display layout
 
 **Provenance:** TallBoy is an original Sterling Ely design (unlike Radium 2 and Bar Graph 2, which are rebuilds of older faces). On round watches it delivers about 90% of what the Monogram concept was meant to be, which is why Monogram was deferred on 2026-10-24 (see Related Projects).
 
+## Timeline
+
+TallBoy is an original 2026 design by Sterling Ely with no predecessor face; its round layouts are a sibling of [Monogram](https://github.com/SterlingEly/Monogram) (deferred). Main milestones (the dated timeline is in `docs/timeline.md`, the design story in `docs/history.md`):
+
+| When | What |
+|---|---|
+| 8–10 April 2026 | Sterling's brief, unit grid and digit drawings. |
+| 17–24 April 2026 | Raster digits from his drawings. |
+| 24 April – 15 May 2026 | Vector digits drawn in code. |
+| 15 May – 24 June 2026 | Sizing to fill, pace color, settings page, weather, stacked split, round support. |
+| 10–11 August 2026 | Pace palettes, colon color, air quality. |
+| December 2026 | All seven platforms, fitted info lines, shared presets, own app ID (December 5), launch animation, phone installs, builds 1–19. |
+| not yet | First store release (planned v1.0). |
+
 ## Design intent
 
 TallBoy sits at the **easy-to-read** end of Sterling's watchfaces: the time is as large and plain as the screen allows, and the extra information is either ambient (the background color tracks today's step pace) or optional (info lines that the digits make room for). Sterling (2026-09-28): "tallboy makes the time super easy to read, while embedding steps into the background color... and then having optional info-dense display."

@@ -49,8 +49,8 @@ PLATFORMS:
 Pebble Classic/Steel · Pebble Time/Steel · Pebble Time Round · Pebble 2 · Pebble Time 2 · Pebble 2 Duo · Pebble Round 2
 
 ---
-Design: Sterling Ely
-2026: Implemented by Sterling Ely & Claude (Anthropic)
+2026: TallBoy designed by Sterling Ely, digits and all
+2026: Built by Sterling Ely & Claude (Anthropic)
 
 Weather, UV and air quality data from Open-Meteo. Air quality data is CAMS ENSEMBLE (Copernicus Atmosphere Monitoring Service) via Open-Meteo.
 

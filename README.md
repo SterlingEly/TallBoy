@@ -131,6 +131,18 @@ See [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) for the build details, CloudPebbl
 
 ---
 
+## History
+
+TallBoy is an original 2026 design by Sterling Ely: his own digits, drawn to a unit grid, built with Claude. It has no predecessor face. Its round layouts are a sibling of Sterling's [Monogram](https://github.com/SterlingEly/Monogram), which is deferred.
+
+- **April 2026 — design:** Sterling's brief and digit drawings (April 8–10); raster digits from his drawings (April 17–24); then vector digits drawn in code (from April 24).
+- **May–June 2026:** the step pace background color, digits sized to fill the height, the custom settings page, weather, the split into stacked, and round support (June 24).
+- **August 2026:** pace palettes, a colon color, air quality.
+- **December 2026:** builds on all seven platforms, info lines that fit their space, the shared presets, its own app ID, the launch animation, installs from the phone, large wide lines, main plus extra, and a live preview on the settings page.
+- **Not yet:** the first store release (planned as v1.0).
+
+The dated timeline is in [docs/timeline.md](docs/timeline.md), and the design story, with the approaches that were tried and dropped, in [docs/history.md](docs/history.md).
+
 ## Related projects
 
 | Repository | Description |
