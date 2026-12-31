@@ -88,7 +88,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 | 17 | 2026-12-24 | v1.0 / v3.91 | `93a0387` | Preview: pinned live preview with no padding, on black, 1:1 or half size button; Wide Lines, Stacked Lines and Units sections. Side branch. |
 | 18 | 2026-12-24 | v1.0 / v3.92 | `b755b2c` | Preview: live settings preview on all seven watches (builds gzipped, about 50 KB each); preview kit shared with Radium and Bar Graph; settings message in message.js. Side branch. |
 | 19 | 2026-12-25 | v1.0 / v3.93 | `e2a4e18` | Preview: sample weather is clear, so the Weather line shows "72 F, clear" where it fits and "72 F" where it doesn't, as on the watch. Side branch. |
-| 20 | 2026-12-31 | v1.0 / v3.94 | (this commit) | Preview: the .pbw leaves out the phone code's source map (0.72 MB, was 1.2). Same face. Side branch. |
+| 20 | 2026-12-31 | v1.0 / v3.94 | `7b041c5` | Preview: the .pbw leaves out the phone code's source map (0.72 MB, was 1.2). Same face. Side branch. |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
