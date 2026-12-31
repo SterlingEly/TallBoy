@@ -49,6 +49,12 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ## Current Status
 
+### Current state and next steps (2026-12-31)
+
+- **Code:** internal v3.94 (build 20). `main` holds v3.83 (wrist-set move times, 2026-12-22); v3.84 onward is on the side branch `claude/project-thread-30dkkr` until Sterling's go: large wide info lines (picked per side; not on aplite or chalk), main plus extra on wide lines, the live settings preview on all seven watches, and a smaller package (the phone code's source map left out of the `.pbw`). Sterling has worn builds installed from his phone since 2026-12-21; the newest builds are emulator-checked on all seven platforms.
+- **aplite heap:** 1,872 B free by the build report (2026-12-31, build 20).
+- **Next:** a housekeeping pass and another peer review round, then the store listing. The 2026-12-12 notes below are kept for the history.
+
 ### Current state and next steps (2026-12-12)
 
 - **Code:** `main.c` is v3.74 (the shared color rules: pace hues from Radium's ring, readable digits on every step, 32 presets for custom colors, 2026-12-04) on v3.73 (wide digits fit between three lines above and below on 144×168, 2026-12-04) on v3.72 ("1 min" default info mode and the shared settings kit, 2026-12-04) on v3.71 (info lines fit to their space) on top of the 2026-12-03 build repair, QA hooks and Quick View fit. It builds on all 7 platforms with a local SDK; v3.65–v3.74 and every fix since have only been seen in the emulator, not on a watch.
@@ -261,7 +267,7 @@ Brought current in the 2026-12-09 docs pass and checked again in the 2026-12-12 
 - **Not yet on a watch.** v3.65–v3.74 and every fix since 2026-12-03 have only run in the emulator. The wrist test is deferred until the review rounds settle.
 - **Round stacked under Quick View** (known since v3.70): the panel covers most of the minutes. **Settled (Sterling, 2026-12-09):** stays as is. Switching to the wide layout under the panel was considered and rejected, because it would break the Always on intent of the stacked layout.
 - **Medium pace yellow** (TB-LUM-06): white digits on `#AAAA00` are 2.48:1 by the numbers. Vivid (black digits) exists since 2026-12-09; check Medium on the Time 2 in daylight before changing it.
-- **aplite heap is tight:** 1,904 B free by the linker report on 2026-12-15, after "Always SUN 14" (about 220 B). 2,120 B on 2026-12-13, after the round 2 fixes (saving only what changed, the weather cache rule and the 33 ms minute frames cost about 360 B); 2,484 B just before them, once the Bluetooth and haze icons became pixel tables (TB-LUM2-08, TB-CDU-01). Before that: 1,412 B free by the build report on 2026-12-12 (toolchain 0.1.19), after the shared line pool (TB-CD-15) freed about 530 B; it was 880 B before that, 948 B on 2026-12-11 after leaving the heart-rate and calories icons off aplite, and down to 156 B after the Bluetooth buzz. Earlier reports: about 1,720 B on SDK 4.47.3, 1,140 B on 4.44. Build after every aplite-visible change and keep an eye on this number (Sterling, 2026-12-11: "test and trim and keep an eye").
+- **aplite heap is tight:** 1,872 B free by the build report on 2026-12-31 (build 20). 1,904 B free by the linker report on 2026-12-15, after "Always SUN 14" (about 220 B). 2,120 B on 2026-12-13, after the round 2 fixes (saving only what changed, the weather cache rule and the 33 ms minute frames cost about 360 B); 2,484 B just before them, once the Bluetooth and haze icons became pixel tables (TB-LUM2-08, TB-CDU-01). Before that: 1,412 B free by the build report on 2026-12-12 (toolchain 0.1.19), after the shared line pool (TB-CD-15) freed about 530 B; it was 880 B before that, 948 B on 2026-12-11 after leaving the heart-rate and calories icons off aplite, and down to 156 B after the Bluetooth buzz. Earlier reports: about 1,720 B on SDK 4.47.3, 1,140 B on 4.44. Build after every aplite-visible change and keep an eye on this number (Sterling, 2026-12-11: "test and trim and keep an eye").
 - **Settings page keyboard focus** (shared kit, BG2-LUM-02): fixed in kit 4 (2026-12-09). Presets, swatches, fold rows and palette cells take Tab, Enter and Space, Escape closes the picker, and focus shows an outline. Checked by parsing the page only; not yet tried in a phone browser or screen reader.
 
 ### Unresolved questions
