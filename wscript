@@ -30,6 +30,22 @@ def check_resources_declared(ctx):
                   'sideload the .pbw.' % where)
 
 
+# Leave the PebbleKit JS source map out of the .pbw. The SDK writes pebble-js-app.js.map next to the bundled
+# phone code and packs both. The map only turns phone-side error traces back into source lines, which nobody reads
+# on a user's phone, and since the live settings preview it is about 360 KB: close to half of every package. The
+# map is still written to build/ for debugging; only the .pbw goes without it (2026-12-31).
+from waflib.TaskGen import after_method, before_method, feature
+
+
+@feature('js')
+@after_method('process_js')
+@before_method('make_pbl_bundle')
+def leave_out_js_source_map(task_gen):
+    js = getattr(task_gen, 'js', None)
+    if js:
+        task_gen.js = [node for node in task_gen.to_nodes(js) if not node.name.endswith('.js.map')]
+
+
 def options(ctx):
     ctx.load('pebble_sdk')
 

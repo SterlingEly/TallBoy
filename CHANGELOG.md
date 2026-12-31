@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Preview: smaller package (2026-12-31; internal v3.94; preview, not on main)
+- **The .pbw no longer carries `pebble-js-app.js.map`**, the source map the SDK writes next to the phone code. It only maps phone-side error traces back to source lines, and since the live settings preview it was about 360 KB, close to half the package; the package is now about 0.72 MB, was 1.2 MB. `wscript` drops it from the bundle (`leave_out_js_source_map`); the map is still written to `build/` for debugging. The watch code is unchanged, and the build installs and runs on the Classic and Time Round emulators (Pebble's 2016 firmware).
+
 ### Preview: Weather shows its fit, like the watch (2026-12-25; internal v3.93; preview, not on main)
 - **The preview's sample weather is now clear, not partly cloudy.** Sterling, comparing the preview with his Round 2: "Can the live preview use the same truncation rules as the face?" It already ran the face's own fit code, but "72 F, partly cloudy" never fits a stacked line, so the Weather line always fell back to "72 F" and looked the same as Temperature. "72 F, clear" now shows where a line has room and drops to "72 F" on the shorter top and bottom lines of the Round 2, as his watch does with "60 F, rainy". A sweep of every info option on four watches found no other line whose sample text hides a form. Bluetooth shows nothing because the preview's phone is connected, as on the watch.
 - The SDK stand-in now logs every string drawn (`sh_text_log`), so a test can read which form of each line the face chose.
