@@ -51,7 +51,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 
 ### Current state and next steps (2026-12-31)
 
-- **Code:** internal v3.94 (build 20). `main` holds v3.83 (wrist-set move times, 2026-12-22); v3.84 onward is on the side branch `claude/project-thread-30dkkr` until Sterling's go: large wide info lines (picked per side; not on aplite or chalk), main plus extra on wide lines, the live settings preview on all seven watches, and a smaller package (the phone code's source map left out of the `.pbw`). Sterling has worn builds installed from his phone since 2026-12-21; the newest builds are emulator-checked on all seven platforms.
+- **Code:** internal v3.94 (build 20). `main` holds it: v3.84 onward was made on the side branch `claude/project-thread-30dkkr` and merged into `main` on 2026-12-31 on Sterling's word ("Yes, merge all three"). Since v3.83 that brought large wide info lines (picked per side; not on aplite or chalk), main plus extra on wide lines, the live settings preview on all seven watches, and a smaller package (the phone code's source map left out of the `.pbw`). Sterling has worn builds installed from his phone since 2026-12-21; the newest builds are emulator-checked on all seven platforms.
 - **aplite heap:** 1,872 B free by the build report (2026-12-31, build 20).
 - **Next:** a housekeeping pass and another peer review round, then the store listing. The 2026-12-12 notes below are kept for the history.
 
