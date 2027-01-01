@@ -362,11 +362,15 @@ module.exports = {
 
     return K.dataUrl(K.page({
       title: 'TallBoy',
-      // TallBoy's theme: a tall, tight name like its digits, in the teal it has always used; the line under the name
-      // is that teal, plain (the kit's default).
+      // TallBoy's theme: a tall, tight name like its digits, in the teal it has always used. The line under the name
+      // evokes the pace colors (Sterling, 2027-01-01: "mostly green with yellow and blue on the sides"): on-pace green
+      // with the Medium palette's neighbors at the ends, yellow just behind, blue just ahead. Plain teal on
+      // black-and-white watches, which have no pace colors.
       theme: { accent: '#44aa99', ink: '#000000',
                css: 'h1{font-size:32px;font-weight:800;letter-spacing:-1px;line-height:1;margin-bottom:6px;'
-                  + 'transform:scaleY(1.3);transform-origin:0 100%}' + (pv ? pv.css : '') },
+                  + 'transform:scaleY(1.3);transform-origin:0 100%}'
+                  + (color ? '.rule{background:linear-gradient(90deg,#aaaa00,#00aa00 15%,#00aa00 85%,#0055ff)}' : '')
+                  + (pv ? pv.css : '') },
       body: body,
       script: script,
       colors: color

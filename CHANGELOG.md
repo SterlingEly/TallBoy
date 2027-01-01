@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Settings page: a pace line under the name (2027-01-01; internal v3.97; build 22)
+- **TallBoy's line under the name now evokes its pace colors**: on-pace green with the Medium palette's neighbors at the ends, yellow (just behind) on the left and blue (just ahead) on the right (Sterling: "mostly green with yellow and blue on the sides"). Plain teal on black-and-white watches.
+
 ### Settings page: a line under the name (2027-01-01; internal v3.96; build 21)
 - **Every settings page now has a full-width line between the name and the preview**, the same 3 px line on all three faces, each in its own color and treatment (Sterling: "let's do the full width lines for all… keep them simple with the same size line for all and differentiate by color / treatment"). Here it is TallBoy's teal, plain. It comes from settings kit 11, the copy all three faces ship.
 
