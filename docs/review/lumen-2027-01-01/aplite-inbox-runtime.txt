@@ -1,0 +1,15 @@
+Unmodified main 0aca12a4d064503d284dbb3c442a16ef49c101eb; Pebble Tool 5.5.1 / production SDK 4.44 / ARM GCC 14.2.1 / QEMU 10.1.5-pebble19.
+Aplite linker nominal free: 1500 B.
+[08:46:12] process_manager.c:417> Heap Usage for App <TallBoy>: Total Size <824B> Used <408B> Still allocated <24B>
+[08:46:13] main.c:3718> inbox open failed
+[08:46:13] pkjs> TallBoy JS ready
+[08:46:13] pkjs> Settings error: {"data":{"transactionId":3}}
+Explicit ACK-waiting client, CfgInfoMode=2 / CfgInfoLayout=1:
+MESSAGE_RESULT: NACK, transaction 2, UUID 526b3750-3c97-444d-bde3-ad89829833af; no timeout.
+Face stayed in full-time view, not always-on stacked.
+[08:46:20] process_manager.c:417> Heap Usage for App <TallBoy>: Total Size <824B> Used <408B> Still allocated <24B>
+After exiting and reopening:
+[08:46:22] main.c:3718> inbox open failed
+[08:46:23] pkjs> TallBoy JS ready
+[08:46:23] pkjs> Settings error: {"data":{"transactionId":4}}
+Exit heap report is not a live minimum. No physical-watch or paired-phone test in this run.
