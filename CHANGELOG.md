@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Settings page: switches keep their size (2027-01-01; internal v3.98; build 23)
+- **Every on/off switch on the settings page had stretched across its row**, with the knob left near the middle whether it was on or off: a row label's style (`flex:1`) outranked the switch's own. Found by rendering the pages in a real browser during the round 3 self test; fixed in settings kit 12, the copy all three faces ship.
+
 ### Settings page: a pace line under the name (2027-01-01; internal v3.97; build 22)
 - **TallBoy's line under the name now evokes its pace colors**: on-pace green with the Medium palette's neighbors at the ends, yellow (just behind) on the left and blue (just ahead) on the right (Sterling: "mostly green with yellow and blue on the sides"). Plain teal on black-and-white watches.
 

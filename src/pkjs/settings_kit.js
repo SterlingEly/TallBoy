@@ -6,7 +6,8 @@
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
 // Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
-//   Kit version: 11 (2027-01-01: a full-width line under the name on every page, the same 3 px line everywhere;
+//   Kit version: 12 (2027-01-01: switches keep their 44 px size; a row's label style was stretching them)
+//   Earlier: 11 (2027-01-01: a full-width line under the name on every page, the same 3 px line everywhere;
 //                each face themes it by color and treatment in its own .rule CSS (Sterling: "the
 //                same size line for all and differentiate by color / treatment"))
 //   Earlier: 10 (2026-12-24: main plus extra. A wide line picks a main value and, optionally, an extra from a
@@ -573,7 +574,9 @@ var CSS = ''
   + '.seg input{display:none}'
   + '.seg label{flex:1;text-align:center;padding:8px 4px;border-radius:7px;background:#242424;font-size:13px;cursor:pointer;color:#aaa;line-height:1.25}'
   + '.seg input:checked+label{background:var(--accent);color:var(--ink);font-weight:bold}'
-  + '.sw{position:relative;width:44px;height:26px;flex-shrink:0;flex:none}'
+  // '.row .sw' outranks '.row label' (which gives row labels flex:1); with '.sw' alone every switch stretched
+  // across the row, its knob left near the middle (found rendering the pages, 2027-01-01).
+  + '.row .sw,.sw{position:relative;width:44px;height:26px;flex:none}'
   + '.sw input{opacity:0;width:0;height:0}'
   + '.knob{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#333;border-radius:13px;transition:.2s}'
   + '.knob:before{content:"";position:absolute;width:20px;height:20px;left:3px;bottom:3px;background:#777;border-radius:50%;transition:.2s}'
@@ -697,7 +700,7 @@ function page(opts) {
 function dataUrl(html) { return 'data:text/html;charset=utf-8,' + encodeURIComponent(html); }
 
 module.exports = {
-  KIT_VERSION: 11,  // keep in step with "Kit version" in the header
+  KIT_VERSION: 12,  // keep in step with "Kit version" in the header
   THEMES: THEMES, THEME_ROWS: THEME_ROWS,
   isColor: isColor, hasHealth: hasHealth, hasHR: hasHR,
   PALETTE: PALETTE, PALETTE_NAMES: PALETTE_NAMES,
