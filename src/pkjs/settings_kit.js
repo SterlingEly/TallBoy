@@ -6,7 +6,10 @@
 // Each face gives its own theme (accent color and a few touches of its own) and its own sections. When you change
 // this file, copy it to the other faces unchanged; the line below is how to tell the copies apart.
 // Monogram is parked (2026-12-09) and still ships kit 3: copy this file there when work on it resumes.
-//   Kit version: 10 (2026-12-24: main plus extra. A wide line picks a main value and, optionally, an extra from a
+//   Kit version: 11 (2027-01-01: a full-width line under the name on every page, the same 3 px line everywhere;
+//                each face themes it by color and treatment in its own .rule CSS (Sterling: "the
+//                same size line for all and differentiate by color / treatment"))
+//   Earlier: 10 (2026-12-24: main plus extra. A wide line picks a main value and, optionally, an extra from a
 //                related category that joins it when the pair fits (EXTRA_PAIRS, extraSelect). Nine combos split
 //                into a main and an extra (SPLIT); their wide pickers no longer list them)
 //   Earlier: 9 (2026-12-22: info line group headings keep only the leading rule, "── ACTIVITY", so a long
@@ -228,9 +231,11 @@ function infoSelect(id, cur, o) {
 // Building blocks. Each returns an HTML string. Ids must be unique on the page.
 // ------------------------------------------------------------
 
-// Page title: the face's name, then an optional second part drawn in the accent color ('Radium' + '2').
+// Page title: the face's name, then an optional second part drawn in the accent color ('Radium' + '2'), then the
+// line that runs the width of the page between the name and the rest (themed per face: see .rule in the CSS).
 function header(name, accentPart) {
   return '<h1>' + esc(name) + (accentPart ? ' <span>' + esc(accentPart) + '</span>' : '') + '</h1>'
+       + '<div class="rule"></div>'
        + '<p class="sub">Watchface Settings</p>';
 }
 
@@ -553,6 +558,7 @@ var CSS = ''
   + 'body{font-family:-apple-system,Roboto,Helvetica,Arial,sans-serif;background:#111;color:#fff;margin:0 auto;padding:16px 16px 28px;max-width:480px}'
   + 'h1{font-size:24px;margin:0 0 2px;letter-spacing:-0.5px}'
   + 'h1 span{color:var(--accent)}'
+  + '.rule{height:3px;border-radius:2px;margin:8px 0 10px;background:var(--accent)}'
   + 'p.sub{color:#999;font-size:13px;margin:0 0 18px}'
   + 'h2{font-size:11px;text-transform:uppercase;color:#999;letter-spacing:1.5px;margin:20px 0 6px}'
   + '.card{background:#1a1a1a;border-radius:10px;overflow:hidden}'
@@ -691,7 +697,7 @@ function page(opts) {
 function dataUrl(html) { return 'data:text/html;charset=utf-8,' + encodeURIComponent(html); }
 
 module.exports = {
-  KIT_VERSION: 10,  // keep in step with "Kit version" in the header
+  KIT_VERSION: 11,  // keep in step with "Kit version" in the header
   THEMES: THEMES, THEME_ROWS: THEME_ROWS,
   isColor: isColor, hasHealth: hasHealth, hasHR: hasHR,
   PALETTE: PALETTE, PALETTE_NAMES: PALETTE_NAMES,

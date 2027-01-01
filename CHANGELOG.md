@@ -4,6 +4,9 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Settings page: a line under the name (2027-01-01; internal v3.96; build 21)
+- **Every settings page now has a full-width line between the name and the preview**, the same 3 px line on all three faces, each in its own color and treatment (Sterling: "let's do the full width lines for all… keep them simple with the same size line for all and differentiate by color / treatment"). Here it is TallBoy's teal, plain. It comes from settings kit 11, the copy all three faces ship.
+
 ### Self review before round 3 (2027-01-01; internal v3.95)
 - **Bluetooth goes through `connection_service`**, the API Radium and Bar Graph use, instead of the older `bluetooth_connection_service` alias; the handler and what it does are unchanged (aplite heap 1,864 B free, 8 B less).
 - **Tidier notes:** the pace palette comment says what each tier is and leaves its history to `PROJECT_CONTEXT.md`. The preview build came out the same.

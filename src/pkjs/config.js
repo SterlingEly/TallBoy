@@ -362,7 +362,8 @@ module.exports = {
 
     return K.dataUrl(K.page({
       title: 'TallBoy',
-      // TallBoy's theme: a tall, tight name like its digits, in the teal it has always used.
+      // TallBoy's theme: a tall, tight name like its digits, in the teal it has always used; the line under the name
+      // is that teal, plain (the kit's default).
       theme: { accent: '#44aa99', ink: '#000000',
                css: 'h1{font-size:32px;font-weight:800;letter-spacing:-1px;line-height:1;margin-bottom:6px;'
                   + 'transform:scaleY(1.3);transform-origin:0 100%}' + (pv ? pv.css : '') },
