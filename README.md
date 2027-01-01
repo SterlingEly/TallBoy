@@ -7,7 +7,7 @@ A Pebble watchface built around oversized vector-drawn digits that dynamically s
 **Design:** Sterling Ely  
 **Implementation:** Sterling Ely + Claude  
 **Primary device:** Pebble Time 2 (emery, 200×228, color)  
-**Status:** Active development — internal v3.74, not yet formally released
+**Status:** Active development — internal v3.95, not yet formally released
 
 ---
 
@@ -17,7 +17,7 @@ A Pebble watchface built around oversized vector-drawn digits that dynamically s
 
 ## Current status
 
-Internal version **v3.74** targets all 7 Pebble platforms. Animated digits, three display layouts, health and weather data, and pace-based background color are all working. Round platform support was added in v3.60–v3.61 with per-column digit heights that follow the circular bezel; in v3.64 the Pebble Round 2 (gabbro, 260×260) got its own geometry instead of sharing the original Time Round's (chalk, 180×180), and v3.65 / v3.66 tightened the digit-to-colon spacing on gabbro and chalk to match the Time 2 design. **v3.67 raised the round digit heights (measured against the bezel) and brought the wide and stacked left/right layouts to both round watches.** v3.68 widened the gabbro digit and colon spacing to 2 units and v3.69 made the gabbro stacked layouts follow it. **v3.70 relaxes the gabbro spacing from 2 units to 1.5 units** (the 2U spread looked good in full view but crunched the stacked digits; the digits get taller again, with outer columns 158 px and inner columns 224 px), **and changes how round watches handle Quick View: full-time mode pins the digit tops and shortens only the bottoms to fit above the panel, while wide and stacked info modes ignore Quick View entirely so nothing moves** (chalk uses the same code path; its spacing is unchanged). **v3.71 fits every info line to its space** (the longest version of its text that fits, never "…") and reorganizes the info options into groups. **v3.72 gives TallBoy a settings page laid out like Radium 2's and makes "1 min" the default: the time alone at rest, the info lines for a minute after a shake.** v3.73 lets wide digits shrink to clear three info lines above and three below on 144×168 screens. v3.74 brings the color rules shared with the other faces: pace colors in Radium 2's ring hues with digits that read on every step, and the 32 shared presets for custom colors. The v3.65–v3.74 changes still need device verification. A config page (PebbleKit JS) covers layouts, units, info slots and colors; v3.62 added three pace palettes (dark / medium / light) and a colon color, and v3.63 added air quality (AQI) from Open-Meteo, now confirmed working on device.
+Internal version **v3.95** (2027-01-01) targets all 7 Pebble platforms. Animated digits that fill the screen, three display layouts (full time, wide and stacked info lines, with large wide lines on the newer watches), health and weather data, pace-based background color, the 32 shared color presets and a live preview on the settings page are all working. Sterling has worn builds installed from his phone since December 2026; the newest builds are checked in the emulator on every platform. The version-by-version story is in [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) and [`docs/history.md`](docs/history.md).
 
 TallBoy is not on any store yet. [`STORE_LISTING.md`](STORE_LISTING.md) holds its store listing (while unpublished the file is the listing; once published, edits become update drafts).
 
@@ -49,7 +49,7 @@ Three display modes. By default ("Shake", since 2026-12-10; "1 min" from v3.72) 
 
 The face opens with a short launch: the digits grow past their size, dip and settle (0.6 s). Every move, the launch, the minute change, the layout changes and the split into stacked, takes a set time measured by the clock, so it looks the same on every Pebble however far the digits travel.
 
-For 12-hour time the settings page offers "08:04" (the default) or "8:04"; the choice is hidden when the watch is set to 24-hour.
+For 12-hour time the settings page has one "Leading zero" switch: on shows "08:04" (the default), off shows "8:04". It is hidden when the watch is set to 24-hour.
 
 When the phone disconnects the watch double-buzzes (Alerts > "Buzz on Bluetooth loss", on by default; never during Quiet Time). A Bluetooth info line, if chosen, shows "no bt".
 
