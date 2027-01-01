@@ -143,6 +143,10 @@ TallBoy is an original 2026 design by Sterling Ely: his own digits, drawn to a u
 
 The dated timeline is in [docs/timeline.md](docs/timeline.md), and the design story, with the approaches that were tried and dropped, in [docs/history.md](docs/history.md).
 
+## Releasing
+
+How a release is made: [`docs/RELEASING.md`](docs/RELEASING.md).
+
 ## Related projects
 
 | Repository | Description |
