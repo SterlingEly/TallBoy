@@ -837,12 +837,9 @@ static int prv_pace_pct(void) {
 //             can't (#AAAA00 at 2.5:1 is the closest; it was #FFAA00 at 1.9:1 before v3.74)
 //   VIVID  -- the boldest colors; black digits on every step (5:1 or more), so bright yellow and green work
 //   LIGHT  -- soft pastels; black digits at 8:1 contrast or more
-// DYNAMIC mode uses MEDIUM for backward compatibility.
-// 2026-12-09 (Sterling's picks from the pace trials): Light became the softer pastels (red, green, violet and
-// magenta a step paler), and Vivid joined as a fourth tier. Dark keeps olive #555500 for yellow, the only solid
-// yellow-ish color that keeps white digits readable.
-// v3.74 (2026-12-04, the shared color rules): the hues now match Radium's ring (violet and magenta were dim
-// purples; medium blue is #0055FF), and dark yellow and green are deeper so white reads on them.
+// DYNAMIC mode uses MEDIUM for backward compatibility. Dark keeps olive #555500 for yellow, the only solid
+// yellow-ish color that keeps white digits readable. The tiers are Sterling's picks from the pace trials
+// (2026-12-09); PROJECT_CONTEXT.md (v3.74) and CHANGELOG.md have how they got here.
 
 // pct is prv_pace_pct(): -1 (no pace yet) and 0 are black, like the start of the day.
 static GColor prv_pace_color(int pct, int mode) {
@@ -3710,8 +3707,8 @@ static void init(void) {
   tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
   battery_state_service_subscribe(battery_handler);
   battery_handler(battery_state_service_peek());
-  bluetooth_connection_service_subscribe(bt_handler);
-  s_bt_connected = bluetooth_connection_service_peek();
+  connection_service_subscribe((ConnectionHandlers){ .pebble_app_connection_handler = bt_handler });
+  s_bt_connected = connection_service_peek_pebble_app_connection();
 #if defined(PBL_HEALTH)
   prv_update_health();
 #endif
@@ -3723,7 +3720,7 @@ static void init(void) {
 static void deinit(void) {
   tick_timer_service_unsubscribe();
   battery_state_service_unsubscribe();
-  bluetooth_connection_service_unsubscribe();
+  connection_service_unsubscribe();
   prv_cancel_shake1();
   window_destroy(s_window);
 }

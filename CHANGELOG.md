@@ -4,6 +4,10 @@ Version-by-version history: `docs/history.md` (v0.1–v3.61) and the version sec
 
 ## Unreleased
 
+### Self review before round 3 (2027-01-01; internal v3.95)
+- **Bluetooth goes through `connection_service`**, the API Radium and Bar Graph use, instead of the older `bluetooth_connection_service` alias; the handler and what it does are unchanged (aplite heap 1,864 B free, 8 B less).
+- **Tidier notes:** the pace palette comment says what each tier is and leaves its history to `PROJECT_CONTEXT.md`. The preview build came out the same.
+
 ### Preview: smaller package (2026-12-31; internal v3.94; preview, not on main)
 - **The .pbw no longer carries `pebble-js-app.js.map`**, the source map the SDK writes next to the phone code. It only maps phone-side error traces back to source lines, and since the live settings preview it was about 360 KB, close to half the package; the package is now about 0.72 MB, was 1.2 MB. `wscript` drops it from the bundle (`leave_out_js_source_map`); the map is still written to `build/` for debugging. The watch code is unchanged, and the build installs and runs on the Classic and Time Round emulators (Pebble's 2016 firmware).
 
