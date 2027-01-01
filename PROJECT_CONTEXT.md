@@ -97,7 +97,7 @@ Full early history (founding brief, raster era, vector rewrite, v0.1–v3.61) an
 | 20 | 2026-12-31 | v1.0 / v3.94 | `7b041c5` | Preview: the .pbw leaves out the phone code's source map (0.72 MB, was 1.2). Same face. Side branch. |
 | 21 | 2027-01-01 | v1.0 / v3.96 | `02e7f30` | Self review before round 3 and the settings page's line under the name (kit 11). Watch face unchanged apart from the cleanup in the CHANGELOG. |
 | 22 | 2027-01-01 | v1.0 / v3.97 | `e98a75f` | Settings page: the line under the name is a pace gradient (yellow, green, blue; teal on black and white). Watch face unchanged. |
-| 23 | 2027-01-01 | v1.0 / v3.98 | (this commit) | Settings page: switches keep their 44 px size (kit 12). Watch face unchanged. |
+| 23 | 2027-01-01 | v1.0 / v3.98 | `f09268a` | Settings page: switches keep their 44 px size (kit 12). Watch face unchanged. |
 
 ### What is working
 - **Build (2026-12-03):** `main` builds on all 7 platforms with a local SDK 4.47.3 (built from PebbleOS source) and on all 5 platforms the old SDK 4.3 has (aplite, basalt, chalk, diorite, emery). Before commit 9e95b76 `main` did not build at all on a current SDK (`wscript` used `os` without importing it, and the manifest lacked the Health permission). See "2026-12-02/03 build repair and emulator QA" below
