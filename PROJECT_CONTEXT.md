@@ -733,7 +733,7 @@ Other Pebble watchface and tool repositories by Sterling Ely:
 | Repository | URL | Relationship |
 |---|---|---|
 | Radium2 | https://github.com/SterlingEly/Radium2 | Sibling watchface; radial time display with weather, health, UV/AQI and pace features; the most mature released project in the portfolio. Radium 2's pace color and info-line set were ported from TallBoy; TallBoy's round wide mode (short lines only, few per side) follows Radium's approach |
-| BarGraph2 | https://github.com/SterlingEly/BarGraph2 | Sibling watchface; time as vertical bar graphs; rebuild of the original 2013 Pebble concept |
+| BarGraph2 | https://github.com/SterlingEly/BarGraph2 | Sibling watchface; time as vertical bar graphs; rebuild of the original 2013 Pebble concept. Released as v2.0 on 2027-01-01: Pebble App Store https://apps.repebble.com/6b37cae1efe9a20009ea2d26 · Rebble https://apps.rebble.io/en_US/application/6b37cae1efe9a20009ea2d26 |
 | Monogram | https://github.com/SterlingEly/Monogram | **Deferred 2026-10-24.** Concept: custom monogram-style digits filling the circle. TallBoy on round delivers about 90% of it, so Monogram was deferred (repo kept). If a fit-to-circle technique is ever pursued, Monogram would be branched off TallBoy |
 | PixelSampler | https://github.com/SterlingEly/PixelSampler | Developer reference tool; samples fonts, colors, and hardware capabilities across Pebble platforms |
 

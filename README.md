@@ -152,7 +152,7 @@ How a release is made: [`docs/RELEASING.md`](docs/RELEASING.md).
 | Repository | Description |
 |---|---|
 | [Radium2](https://github.com/SterlingEly/Radium2) | Radial time display watchface — the most mature released project in the portfolio |
-| [BarGraph2](https://github.com/SterlingEly/BarGraph2) | Time as vertical bar graphs — rebuild of the original 2013 concept |
+| [BarGraph2](https://github.com/SterlingEly/BarGraph2) | Time as vertical bar graphs — rebuild of the original 2013 concept; released as Bar Graph 2 v2.0 on 2027-01-01 ([Pebble App Store](https://apps.repebble.com/6b37cae1efe9a20009ea2d26) · [Rebble](https://apps.rebble.io/en_US/application/6b37cae1efe9a20009ea2d26)) |
 | [Monogram](https://github.com/SterlingEly/Monogram) | Custom monogram-style digit watchface — **deferred** (2026-10-24); TallBoy on round covers about 90% of its intent, and any revival would branch off TallBoy |
 | [PixelSampler](https://github.com/SterlingEly/PixelSampler) | Developer reference tool for Pebble fonts, colors, and hardware |
 
